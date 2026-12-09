@@ -1,0 +1,72 @@
+name: Firebase deploy
+
+# Deploys Firestore rules + indexes when they change, and (on request) the app shell to
+# Firebase Hosting and the optional Cloud Functions. Does nothing until the repository
+# variable FIREBASE_PROJECT_ID is set. Auth is keyless (Workload Identity Federation).
+on:
+  push:
+    branches: [main]
+    paths: ["firebase/firestore.rules", "firebase/firestore.indexes.json", "firebase/storage.rules"]
+  workflow_dispatch:
+    inputs:
+      hosting:
+        description: "Also deploy the app shell to Firebase Hosting"
+        type: boolean
+        default: false
+      functions:
+        description: "Also deploy Cloud Functions (Blaze plan)"
+        type: boolean
+        default: false
+      storage:
+        description: "Also deploy Storage rules (Blaze plan)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: firebase-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.FIREBASE_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - name: "Build app shell (data stays on GitHub Pages)"
+        if: inputs.hosting
+        env:
+          DATA_BASE_URL: ${{ vars.DATA_BASE_URL }}     # e.g. https://nagohusa.github.io/ONS_SOHOHUNTER/data/
+        run: |
+          set -euo pipefail
+          test -n "$DATA_BASE_URL" || { echo "::error::Set the DATA_BASE_URL repository variable first"; exit 1; }
+          rm -rf _site && mkdir _site && cp -r web/. _site/ && rm -f _site/CNAME
+          python - <<'PY'
+          import os, pathlib, re
+          p = pathlib.Path("_site/config.js")
+          s, n = re.subn(r'dataBase:\s*"[^"]*"', f'dataBase: "{os.environ["DATA_BASE_URL"]}"', p.read_text())
+          assert n == 1, "could not rewrite dataBase in config.js"
+          p.write_text(s)
+          PY
+      - name: Deploy
+        working-directory: firebase
+        env:
+          PROJECT: ${{ vars.FIREBASE_PROJECT_ID }}
+          WITH_HOSTING: ${{ inputs.hosting }}
+          WITH_FUNCTIONS: ${{ inputs.functions }}
+          WITH_STORAGE: ${{ inputs.storage }}
+        run: |
+          set -euo pipefail
+          only="firestore:rules,firestore:indexes"
+          [ "$WITH_HOSTING" = "true" ] && only="$only,hosting"
+          [ "$WITH_STORAGE" = "true" ] && only="$only,storage"
+          if [ "$WITH_FUNCTIONS" = "true" ]; then (cd functions && npm install --omit=dev --no-audit --no-fund); only="$only,functions"; fi
+          npx --yes firebase-tools@latest deploy --only "$only" --project "$PROJECT" --non-interactive

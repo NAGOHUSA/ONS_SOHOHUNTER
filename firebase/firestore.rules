@@ -1,0 +1,125 @@
+rules_version = '2';
+
+// Cost model behind these rules
+// -----------------------------
+// * Anonymous visitors never touch Firestore: the public site reads static JSON
+//   (data/*.json, data/reviews.json). So the 50K reads/day Spark quota is spent only
+//   by signed-in people, and every list query is capped.
+// * The pipeline writes with a service account (Admin SDK), which bypasses rules.
+// * Roles live in users/{uid}.role and can only be changed in the Firebase console
+//   (or by an admin): "viewer" (default) < "reviewer" < "admin".
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function role() {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role : 'viewer';
+    }
+    function isReviewer() { return role() in ['reviewer', 'admin']; }
+    function isAdmin() { return role() == 'admin'; }
+    function validStatus(s) { return s in ['confirmed', 'probable', 'artifact', 'duplicate']; }
+    function isoLike(s) { return s is string && s.size() >= 16 && s.size() <= 30; }
+
+    // ---- users: own profile readable; role is never self-assignable -------
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin() && request.query.limit <= 100;
+      allow create: if signedIn() && request.auth.uid == uid
+                    && request.resource.data.keys().hasOnly(['displayName', 'createdAt'])
+                    && request.resource.data.displayName is string && request.resource.data.displayName.size() <= 80;
+      allow update: if isAdmin() && request.resource.data.role in ['viewer', 'reviewer', 'admin'];
+      allow delete: if false;
+
+      match /bookmarks/{id} {
+        allow read: if signedIn() && request.auth.uid == uid && (request.method == 'get' || request.query.limit <= 100);
+        allow create, update: if signedIn() && request.auth.uid == uid
+                              && request.resource.data.size() <= 12
+                              && request.resource.data.id is string && request.resource.data.id.size() <= 120;
+        allow delete: if signedIn() && request.auth.uid == uid;
+      }
+    }
+
+    // ---- candidates: machine fields (auto) come from the pipeline only ------
+    // Reviewers may set/replace the `review` map and nothing else.
+    match /candidates/{id} {
+      allow get: if signedIn();
+      allow list: if signedIn() && request.query.limit <= 60;
+      allow create: if isReviewer() && reviewOnly() && validReview();
+      allow update: if isReviewer() && reviewOnly() && validReview()
+                    && (!('auto' in resource.data) || request.resource.data.auto == resource.data.auto);
+      allow delete: if false;
+
+      function reviewOnly() {
+        return request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys()
+                 .hasOnly(['review', 'instrument', 'firstSeen', 'updatedAt']);
+      }
+      function validReview() {
+        let r = request.resource.data.review;
+        return r.keys().hasOnly(['status', 'note', 'by', 'byName', 'at'])
+            && validStatus(r.status) && r.by == request.auth.uid
+            && r.note is string && r.note.size() <= 500
+            && r.byName is string && r.byName.size() <= 80
+            && r.at == request.time
+            && request.resource.data.instrument in ['C2', 'C3']
+            && isoLike(request.resource.data.firstSeen);
+      }
+    }
+
+    // ---- annotations: append-only audit trail of every verdict ---------------
+    match /annotations/{id} {
+      allow get: if signedIn();
+      allow list: if signedIn() && request.query.limit <= 50;
+      allow create: if isReviewer()
+                    && request.resource.data.keys().hasOnly(['candidateId', 'status', 'note', 'uid', 'byName', 'createdAt', 'score', 'tier'])
+                    && request.resource.data.uid == request.auth.uid
+                    && validStatus(request.resource.data.status)
+                    && request.resource.data.candidateId is string && request.resource.data.candidateId.size() <= 120
+                    && request.resource.data.note is string && request.resource.data.note.size() <= 500
+                    && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ---- sweep requests: a queue the scheduled workflow drains ---------------
+    // Size limits here are the quota guardrail: nobody can queue a year of imagery.
+    match /sweepRequests/{id} {
+      allow get: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow list: if signedIn() && request.query.limit <= 20
+                  && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isReviewer()
+                    && request.resource.data.keys().hasOnly(['instrument', 'start', 'end', 'note', 'status', 'uid', 'byName', 'createdAt'])
+                    && request.resource.data.instrument in ['C2', 'C3']
+                    && isoLike(request.resource.data.start) && isoLike(request.resource.data.end)
+                    && request.resource.data.status == 'queued'
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.note is string && request.resource.data.note.size() <= 200
+                    && request.resource.data.createdAt == request.time;
+      allow update: if false;          // status changes are made by the pipeline's service account
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid && resource.data.status == 'queued');
+    }
+
+    // ---- hand-entered known objects + Horizons watch-list --------------------
+    match /knownObjects/{id} {
+      allow get: if signedIn();
+      allow list: if signedIn() && request.query.limit <= 200;
+      allow create, update: if isReviewer()
+                            && request.resource.data.name is string && request.resource.data.name.size() <= 80
+                            && request.resource.data.positions is list && request.resource.data.positions.size() <= 60;
+      allow delete: if isReviewer();
+    }
+    match /meta/{doc} {
+      allow get: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // ---- run summaries: written by the pipeline, readable when signed in -----
+    match /runs/{id} {
+      allow get: if signedIn();
+      allow list: if signedIn() && request.query.limit <= 50;
+      allow write: if false;
+    }
+
+    match /{document=**} { allow read, write: if false; }
+  }
+}

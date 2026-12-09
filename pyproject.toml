@@ -1,0 +1,16 @@
+[project]
+name = "ons-sohohunter"
+version = "2.0.0"
+description = "Comet and transient hunting in SOHO/LASCO coronagraph frames"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26", "scipy>=1.11", "pillow>=10.3"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.setuptools.packages.find]
+include = ["hunter*"]
+
+[tool.setuptools.package-data]
+hunter = ["data/*.json"]

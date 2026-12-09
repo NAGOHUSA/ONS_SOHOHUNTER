@@ -1,0 +1,43 @@
+name: Accuracy check (injection-recovery)
+
+# Weekly: plant synthetic comets in that day's real frames and measure what the pipeline
+# recovers. If recall drops or false candidates climb after a threshold change or an
+# instrument change, this is where it shows up. Results go to the run summary only.
+on:
+  schedule:
+    - cron: "29 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inject:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        instrument: [C3, C2]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install --disable-pip-version-check -q -r requirements.txt
+      - name: Injection-recovery on the last 8 hours
+        run: |
+          python -m hunter inject --instrument ${{ matrix.instrument }} --hours 8 --trials 3 --per-trial 10 \
+            --cache .cache --json result.json | tee table.txt
+          { echo '### ${{ matrix.instrument }}'; echo '```'; cat table.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Fail if bright comets are being missed
+        run: |
+          python - <<'PY'
+          import json, sys
+          rows = {r["snr"]: r for r in json.load(open("result.json"))["recall_by_snr"]}
+          bright = [rows[s]["possible_or_better"] for s in (8.0, 12.0) if s in rows]
+          if bright and min(bright) < 0.6:
+              sys.exit(f"recall for SNR>=8 fell to {min(bright):.2f}: check thresholds / upstream format")
+          PY

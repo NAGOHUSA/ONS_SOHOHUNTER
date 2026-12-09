@@ -1,0 +1,37 @@
+name: Publish site
+description: Assemble web/ + data/ and deploy it as a GitHub Pages artifact (no commits), then save the data cache.
+outputs:
+  url:
+    description: Deployed Pages URL
+    value: ${{ steps.deploy.outputs.page_url }}
+runs:
+  using: composite
+  steps:
+    - name: Assemble site
+      shell: bash
+      run: |
+        set -euo pipefail
+        rm -rf _site && mkdir -p _site
+        cp -r web/. _site/
+        mkdir -p data && cp -r data _site/data
+        size_mb=$(du -sm _site | cut -f1)
+        echo "Site size: ${size_mb} MB (GitHub Pages hard limit: 1024 MB)" | tee -a "$GITHUB_STEP_SUMMARY"
+        # Guardrail: refuse to publish something that is on its way to the Pages limit.
+        if [ "$size_mb" -gt 700 ]; then
+          echo "::error::Published tree is ${size_mb} MB. Lower --keep-frames / --keep-days before it reaches the 1 GB Pages limit."
+          exit 1
+        fi
+    - uses: actions/configure-pages@v5
+    - uses: actions/upload-pages-artifact@v4
+      with:
+        path: _site
+        retention-days: 1
+    - id: deploy
+      uses: actions/deploy-pages@v4
+    - uses: actions/cache/save@v5
+      if: always()
+      with:
+        path: |
+          data
+          .cache/http
+        key: hunter-data-${{ github.run_id }}-${{ github.run_attempt }}

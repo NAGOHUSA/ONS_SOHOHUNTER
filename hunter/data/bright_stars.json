@@ -1,0 +1,227 @@
+{
+ "_note": "Bright stars near the ecliptic (J2000 RA/Dec in degrees, V mag). Label aid only: stars are removed kinematically, not by this list. Antares, tau Sco, theta Oph, Sabik, 44 Oph and 36 Oph were checked against real C3 frames of 2026-12-09.",
+ "stars": [
+  {
+   "name": "Aldebaran",
+   "ra": 68.9802,
+   "dec": 16.5093,
+   "mag": 0.87
+  },
+  {
+   "name": "Regulus",
+   "ra": 152.093,
+   "dec": 11.9672,
+   "mag": 1.36
+  },
+  {
+   "name": "Spica",
+   "ra": 201.2983,
+   "dec": -11.1613,
+   "mag": 0.98
+  },
+  {
+   "name": "Antares",
+   "ra": 247.3519,
+   "dec": -26.432,
+   "mag": 1.06
+  },
+  {
+   "name": "Alcyone (Pleiades)",
+   "ra": 56.8711,
+   "dec": 24.1051,
+   "mag": 2.85
+  },
+  {
+   "name": "Elnath",
+   "ra": 81.573,
+   "dec": 28.6075,
+   "mag": 1.65
+  },
+  {
+   "name": "zeta Tau",
+   "ra": 84.4112,
+   "dec": 21.1425,
+   "mag": 2.97
+  },
+  {
+   "name": "Zubenelgenubi",
+   "ra": 222.7196,
+   "dec": -16.0418,
+   "mag": 2.75
+  },
+  {
+   "name": "Dschubba",
+   "ra": 240.0834,
+   "dec": -22.6217,
+   "mag": 2.29
+  },
+  {
+   "name": "Acrab",
+   "ra": 241.3593,
+   "dec": -19.8055,
+   "mag": 2.56
+  },
+  {
+   "name": "pi Sco",
+   "ra": 239.713,
+   "dec": -26.1141,
+   "mag": 2.89
+  },
+  {
+   "name": "sigma Sco",
+   "ra": 245.2971,
+   "dec": -25.5928,
+   "mag": 2.9
+  },
+  {
+   "name": "tau Sco",
+   "ra": 248.9706,
+   "dec": -28.216,
+   "mag": 2.82
+  },
+  {
+   "name": "Nunki",
+   "ra": 283.8164,
+   "dec": -26.2967,
+   "mag": 2.05
+  },
+  {
+   "name": "Kaus Borealis",
+   "ra": 276.9927,
+   "dec": -25.4217,
+   "mag": 2.82
+  },
+  {
+   "name": "pi Sgr",
+   "ra": 287.441,
+   "dec": -21.0236,
+   "mag": 2.88
+  },
+  {
+   "name": "Dabih",
+   "ra": 305.2528,
+   "dec": -14.7814,
+   "mag": 3.05
+  },
+  {
+   "name": "Algedi",
+   "ra": 304.5136,
+   "dec": -12.5449,
+   "mag": 3.58
+  },
+  {
+   "name": "Deneb Algedi",
+   "ra": 326.7602,
+   "dec": -16.1273,
+   "mag": 2.85
+  },
+  {
+   "name": "Nashira",
+   "ra": 325.0227,
+   "dec": -16.6623,
+   "mag": 3.69
+  },
+  {
+   "name": "lambda Aqr",
+   "ra": 343.1537,
+   "dec": -7.5796,
+   "mag": 3.73
+  },
+  {
+   "name": "Alhena",
+   "ra": 99.4279,
+   "dec": 16.3993,
+   "mag": 1.93
+  },
+  {
+   "name": "Tejat",
+   "ra": 95.7401,
+   "dec": 22.5136,
+   "mag": 2.87
+  },
+  {
+   "name": "Propus",
+   "ra": 93.7194,
+   "dec": 22.5068,
+   "mag": 3.3
+  },
+  {
+   "name": "Mebsuta",
+   "ra": 100.983,
+   "dec": 25.1311,
+   "mag": 3.06
+  },
+  {
+   "name": "Wasat",
+   "ra": 110.0307,
+   "dec": 21.9823,
+   "mag": 3.53
+  },
+  {
+   "name": "Pollux",
+   "ra": 116.329,
+   "dec": 28.0262,
+   "mag": 1.16
+  },
+  {
+   "name": "Asellus Australis",
+   "ra": 131.1712,
+   "dec": 18.1543,
+   "mag": 3.94
+  },
+  {
+   "name": "Zavijava",
+   "ra": 177.6738,
+   "dec": 1.7647,
+   "mag": 3.61
+  },
+  {
+   "name": "Porrima",
+   "ra": 190.4152,
+   "dec": -1.4494,
+   "mag": 2.74
+  },
+  {
+   "name": "Zaniah",
+   "ra": 184.9765,
+   "dec": -0.6668,
+   "mag": 3.89
+  },
+  {
+   "name": "Sabik",
+   "ra": 257.5945,
+   "dec": -15.7249,
+   "mag": 2.43
+  },
+  {
+   "name": "theta Oph",
+   "ra": 260.5024,
+   "dec": -24.9995,
+   "mag": 3.27
+  },
+  {
+   "name": "Zubeneschamali",
+   "ra": 229.2517,
+   "dec": -9.3829,
+   "mag": 2.61
+  },
+  {
+   "name": "rho Leo",
+   "ra": 158.2028,
+   "dec": 9.3066,
+   "mag": 3.85
+  },
+  {
+   "name": "44 Oph",
+   "ra": 261.5926,
+   "dec": -24.1753,
+   "mag": 4.16
+  },
+  {
+   "name": "36 Oph",
+   "ra": 258.837,
+   "dec": -26.6028,
+   "mag": 4.3
+  }
+ ]
+}

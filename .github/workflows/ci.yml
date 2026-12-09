@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "*.md"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install --disable-pip-version-check -q -r requirements-dev.txt
+      - name: Unit + synthetic end-to-end tests (no network)
+        run: python -m pytest
+      - name: Pipeline self-test
+        run: python -m hunter selftest
+      - name: Web modules parse
+        run: |
+          for f in web/config.js web/js/*.js; do node --input-type=module --check < "$f"; done
+      - name: JSON / TOML are valid
+        run: |
+          python - <<'PY'
+          import json, tomllib, pathlib
+          for p in list(pathlib.Path("hunter/data").glob("*.json")) + [pathlib.Path("config/known_objects.json"),
+                    pathlib.Path("firebase/firebase.json"), pathlib.Path("firebase/firestore.indexes.json")]:
+              json.loads(p.read_text())
+          tomllib.loads(pathlib.Path("config/hunter.toml").read_text())
+          PY
+      - name: No binaries or large files sneaked into git
+        run: |
+          big=$(git ls-files -z | xargs -0 du -k 2>/dev/null | awk '$1 > 400 {print}')
+          if [ -n "$big" ]; then echo "::error::Files over 400 KB are tracked:"; echo "$big"; exit 1; fi
+          if git ls-files | grep -E '\.(fits?|fts|mp4|gif|npz|jp2)$'; then echo "::error::Imagery/binary files must not be committed"; exit 1; fi

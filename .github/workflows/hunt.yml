@@ -1,0 +1,99 @@
+name: Hunt (live)
+
+# Every 4 hours, off the top of the hour (scheduled runs at :00 are the most delayed).
+# Public repository + standard runner = no Actions minutes charged. One run takes ~3 min.
+on:
+  schedule:
+    - cron: "17 */4 * * *"
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: "Window length in hours"
+        default: "8"
+      end:
+        description: "Window end (ISO UTC). Empty = now"
+        default: ""
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write      # Pages deployment + keyless Google auth (Workload Identity Federation)
+  actions: write       # keep-alive (re-enable this workflow)
+
+# One writer at a time for data/ and the Pages deployment. Never cancel a run that is publishing.
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  hunt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+
+      - name: Detect
+        env:                       # inputs go through the environment, never straight into the shell line
+          HOURS: ${{ inputs.hours || '8' }}
+          END: ${{ inputs.end }}
+        run: python -m hunter hunt --out data --cache .cache --hours "$HOURS" ${END:+--end "$END"}
+
+      # ---- optional Firebase (skipped entirely until the repo variable is set) ----
+      - name: Google auth (keyless)
+        if: vars.FIREBASE_PROJECT_ID != ''
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - name: Sync candidates and review state with Firestore
+        if: vars.FIREBASE_PROJECT_ID != ''
+        continue-on-error: true      # a Firebase hiccup must not block the detection publish
+        run: |
+          python -m pip install -q -r requirements-firebase.txt
+          python -m hunter sync --out data --project "${{ vars.FIREBASE_PROJECT_ID }}"
+
+      - name: Summary
+        if: always()
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, pathlib
+          p = pathlib.Path("data/status.json")
+          if not p.exists():
+              print("No status.json was written."); raise SystemExit
+          s = json.loads(p.read_text())
+          print("| Camera | State | Newest frame | Frames | Strong | Possible | Known/reported |\n|---|---|---|---|---|---|---|")
+          for k, v in s["instruments"].items():
+              print(f"| {k} | {'ok' if v.get('ok') else v.get('error','failed')} | {v.get('last_frame','-')} | {v.get('frames','-')} | {v.get('strong','-')} | {v.get('possible','-')} | {v.get('known_or_reported','-')} |")
+          print(f"\nPublished data: {s.get('data_mb','?')} MB")
+          PY
+
+      - id: publish
+        uses: ./.github/actions/publish
+
+      - name: Alert on new strong candidates
+        if: env.ALERT_WEBHOOK_URL != ''
+        env:
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, urllib.request
+          s = json.loads(pathlib.Path("data/status.json").read_text())
+          strong = {k: v.get("strong", 0) for k, v in s["instruments"].items() if v.get("strong")}
+          if strong:
+              text = "Comet Hunter: " + ", ".join(f"{n} strong unexplained candidate(s) in {k}" for k, n in strong.items()) + " https://comets.ournightsky.us/"
+              body = json.dumps({"text": text, "content": text}).encode()      # Slack reads "text", Discord reads "content"
+              req = urllib.request.Request(os.environ["ALERT_WEBHOOK_URL"], body, {"Content-Type": "application/json"})
+              urllib.request.urlopen(req, timeout=15)
+          PY
+
+      # GitHub disables scheduled workflows in public repos after 60 days without repository
+      # activity. This pipeline commits nothing, so it re-enables itself on every run instead.
+      - name: Keep the schedule alive
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/hunt.yml/enable" || echo "::warning::keep-alive call failed"

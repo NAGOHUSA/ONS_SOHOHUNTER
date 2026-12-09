@@ -1,0 +1,23 @@
+# ONS_SOHOHUNTER tunables. Every key is optional; defaults are in hunter/config.py.
+# Per-instrument overrides go in [C2.*] / [C3.*] tables.
+# After changing anything, run:  python -m hunter inject --instrument C3 --hours 8
+# and compare recall / false-candidate counts with docs/TUNING.md.
+
+window_hours = 8.0
+
+[detect]
+k_detect = 4.5        # lower = fainter comets AND more noise tracks. 4.0 is the practical floor.
+
+[track]
+min_points = 4
+max_misses = 2
+
+[score]
+strong = 70.0
+possible = 50.0
+keep_min = 35.0
+
+# C2 has ~50x more seed pairs than C3 (fast objects => wide search radius),
+# so 4-point tracks there are dominated by chance alignments.
+[C2.track]
+min_points = 5

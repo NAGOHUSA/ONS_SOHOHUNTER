@@ -1,0 +1,5 @@
+{
+  "_help": "Objects you already know are in the field. 'objects' are matched by pixel position (1024px frames, origin upper-left). 'horizons' maps JPL Horizons designations to labels, e.g. {\"DES=96P;CAP\": \"96P/Machholz\"}, and is looked up from SOHO on every run. When Firebase sync is enabled this file is regenerated from the knownObjects collection.",
+  "objects": [],
+  "horizons": {}
+}

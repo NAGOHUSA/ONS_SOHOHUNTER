@@ -1,0 +1,96 @@
+name: Archive sweep
+
+# Manual: fill in the form (Actions -> Archive sweep -> Run workflow).
+# Hourly (optional, see the commented schedule below): drains sweep requests queued from
+# the web app once Firebase is configured.
+on:
+  workflow_dispatch:
+    inputs:
+      instrument:
+        description: "Camera"
+        type: choice
+        options: [C3, C2]
+        default: C3
+      start:
+        description: "Start (ISO UTC), e.g. 2011-12-14T00:00:00Z"
+        default: ""
+      end:
+        description: "End (ISO UTC), at most 7 days after start"
+        default: ""
+      sweep_id:
+        description: "Optional id (letters, digits, dashes)"
+        default: ""
+      queue:
+        description: "Ignore the fields above and drain the web app's queued requests instead"
+        type: boolean
+        default: false
+  # Enable this once Firebase is configured (docs/FIREBASE.md, step 9). Left off until then
+  # so the Actions tab is not filled with an hourly skipped run.
+  # schedule:
+  #   - cron: "43 * * * *"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    if: github.event_name == 'workflow_dispatch' || vars.FIREBASE_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+
+      - name: Validate inputs
+        if: github.event_name == 'workflow_dispatch' && !inputs.queue
+        env:
+          START: ${{ inputs.start }}
+          END: ${{ inputs.end }}
+          SID: ${{ inputs.sweep_id }}
+        run: |
+          python - <<'PY'
+          import os, re, sys
+          from hunter.timeutil import parse_iso
+          s, e = parse_iso(os.environ["START"]), parse_iso(os.environ["END"])
+          days = (e - s).total_seconds() / 86400
+          if not 0 < days <= 7: sys.exit(f"window must be 0-7 days, got {days:.2f}")
+          if os.environ["SID"] and not re.fullmatch(r"[A-Za-z0-9-]{3,60}", os.environ["SID"]): sys.exit("bad sweep id")
+          PY
+
+      - name: Run requested sweep
+        if: github.event_name == 'workflow_dispatch' && !inputs.queue
+        env:
+          START: ${{ inputs.start }}
+          END: ${{ inputs.end }}
+          SID: ${{ inputs.sweep_id }}
+        run: |
+          python -m hunter sweep --instrument "${{ inputs.instrument }}" --start "$START" --end "$END" \
+            ${SID:+--id "$SID"} --out data --cache .cache
+
+      - name: Google auth (keyless)
+        if: github.event_name == 'schedule' || inputs.queue
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - name: Drain queued sweep requests
+        id: queue
+        if: github.event_name == 'schedule' || inputs.queue
+        run: |
+          python -m pip install -q -r requirements-firebase.txt
+          python -m hunter sweep-queue --out data --cache .cache --project "${{ vars.FIREBASE_PROJECT_ID }}" --limit 2 | tee queue.json
+          echo "processed=$(python -c 'import json;print(json.load(open("queue.json"))["processed"])')" >> "$GITHUB_OUTPUT"
+
+      # Hourly runs with an empty queue stop here: no deploy, no cache churn.
+      - id: publish
+        if: (github.event_name == 'workflow_dispatch' && !inputs.queue) || (steps.queue.outputs.processed != '' && steps.queue.outputs.processed != '0')
+        uses: ./.github/actions/publish

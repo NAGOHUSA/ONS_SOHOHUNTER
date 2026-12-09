@@ -1,0 +1,342 @@
+# ONS_SOHOHUNTER v2: upgrade plan and what was built
+
+Prepared 2026-12-09 for `comets.ournightsky.us` / `NAGOHUSA/ONS_SOHOHUNTER`.
+
+Everything marked **Verified** was checked that day against the real repository, the live
+NASA / JPL / Sungrazer services, or by running the new code. Everything marked
+**Assumption** or **Not yet run** is called out so you know exactly what still needs a
+first real execution on your accounts.
+
+---
+
+## 1. Where things stand (audit)
+
+| Finding | Status |
+|---|---|
+| The pipeline's last commit is 2026-11-29 01:00 UT. NASA has kept publishing frames without a break (frames up to 2026-12-09 21:42 UT were downloaded during this work). The outage is on the GitHub side, not upstream. | Verified |
+| All six v1 workflows, including "SOHO Comet Hunter (detect)", were in state `disabled_manually` (switched off by hand, not by GitHub). | Verified (Actions API) |
+| The repository history is very large: GitHub reports 15.97 GB, and the workflow's own comment says a full clone is ~16 GB; the current tree holds 5,562 files under `detections/` (2,644 PNG, 1,322 MP4, 1,322 GIF, 179 JPG); a 50-commit shallow clone is 441 MB. GitHub recommends < 1 GB and strongly recommends < 5 GB. | Verified |
+| The last report lists **1,445 candidates from one 6-hour window, 479 of them labelled "comet"**. | Verified |
+| Those 1,445 candidates point at only **15 distinct crop files**: crops are named by wall-clock second, so every track written in the same second overwrites the previous one. The review images do not show the candidate they are attached to. | Verified |
+| The first candidate in that report moves 2.5 px per 12 min along +x with constant y. That is exactly the sidereal drift of a background star in C2. The old detector has no star rejection. | Verified |
+| Other detector problems: the "occulter guard" (0.18 of the half-width) lies *inside* the C2 occulter; frames are "stabilised" with ECC although LASCO products are already Sun-registered; the Sun is assumed to be at the image centre (it is at (512.5, 518.7) in C2 and (505.5, 530.2) in C3); frames are taken from the "latest" page rather than a time window. | Verified |
+| The site lists data through the unauthenticated GitHub contents API (60 requests/hour per visitor IP) and serves images from `raw.githubusercontent.com`. | Verified |
+| The "NASA catalogue" URL the page loads (`comet.nrl.navy.mil/nrlsoho/cometdb.txt`) did not respond from here; the Sungrazer Project now lives at `sungrazer.nrl.navy.mil` with a different report format. | Verified unreachable from the build machine |
+| `Ads.txt` is capitalised. Ad crawlers request `/ads.txt` and GitHub Pages paths are case-sensitive, so the current file is probably not being found. v2 ships `web/ads.txt`. | Likely; check in AdSense |
+
+**Conclusion.** Restarting the old workflow would bring back a detector that floods the page
+with stars and noise and a repository that keeps growing. v2 replaces the detector, stops
+committing data, and moves state to where it belongs.
+
+---
+
+## 2. Architecture: GitHub for code and compute, static files for reading, Firebase for people
+
+```
+                 every 4 h (GitHub Actions, public repo, free standard runner)
+ NASA SOHO archive ──▶ hunter (Python) ──▶ data/  ──▶ GitHub Pages artifact  ──▶ visitors
+ JPL Horizons      ──▶  detect/track/score        (no git commits)              (static JSON + WebP, zero DB reads)
+ Sungrazer reports ──▶  cross-check          │
+                                             ├──▶ Firestore: candidates.auto, runs      (optional, ~300 writes/day)
+ reviewers (Google sign-in) ── verdicts ────▶│◀── Firestore: candidates.review, annotations, sweepRequests
+                                             └──▶ data/reviews.json (exported each run, so the public reads it for free)
+```
+
+### Decision matrix
+
+| Capability | Where | Why |
+|---|---|---|
+| Source, tests, workflows, small config, group/star tables (≈ 130 KB) | **Git** | The only things that benefit from history. CI rejects any tracked file > 400 KB and any imagery. |
+| Detection, tracking, scoring, archival sweeps | **GitHub Actions** | Needs minutes of CPU and NumPy/SciPy; free on a public repo; no cold starts; no per-invocation billing to run away. |
+| Frames mirror (rolling 48 per camera), reports (30 days), cut-out strips | **Pages artifact** built by the workflow | Regenerable, bulky, public, cacheable. 1 GB site limit and 100 GB/month soft bandwidth fit comfortably (see budget). Never enters git. |
+| Blink / difference / rock viewer, measuring, score display, filters | **Browser only** | Pure presentation of static files. Canvas compositing, no server. |
+| Review verdicts, notes, audit trail, sweep queue, hand-entered known objects, roles | **Firestore + Auth (Spark)** | The only data that is small, human-written, must persist and must be shared. |
+| Personal bookmarks and verdicts when not signed in | **localStorage** | Works with Firebase switched off entirely; exportable as CSV/JSON. |
+| Public display of review state | **Static `reviews.json`** exported from Firestore each run | Anonymous visitors cost zero Firestore reads. |
+| App shell on Firebase Hosting | **Optional** (`firebase.yml`, input `hosting`) | Only the ~125 KB shell moves; data stays on Pages because of the Hosting transfer cap below. |
+| Pixel access to *archival* frames (centroids, values) | **Cloud Function `frameProxy` (Blaze, optional)** | NASA serves no CORS headers. Without it archival frames still blink and difference; only read-back is unavailable. |
+| Instant sweep start | **Cloud Function `dispatchSweep` (Blaze, optional)** | Without it, queued sweeps start on the hourly poll. |
+| Long-term curated imagery | **Cloud Storage (Blaze, optional)** | Not needed for the 30-day rolling window. Rules are included for when you want it. |
+
+**Rule of thumb:** if it can be recomputed from NASA, it is a static file. If a person typed
+it, it goes to Firestore. If it needs a secret or pixels from a host without CORS, it is a
+function, and it is optional.
+
+### Why data stays on GitHub Pages even if the shell moves to Firebase Hosting
+
+One 8-hour C3 window is ~35 lossless frames ≈ 20 MB; C2 ≈ 14 MB. Firebase Hosting on the
+no-cost plan allows 360 MB/day of transfer, which is roughly a dozen people playing
+through a window. GitHub Pages' soft limit is 100 GB/month. GitHub Pages also answers with
+`Access-Control-Allow-Origin: *` (checked today on a github.io-served page), so a shell on
+another origin can still read pixels.
+
+Judgment call that is yours: the site carries AdSense and a tip link. GitHub Pages is not
+meant for sites that are primarily commercial. A free citizen-science tool with an ad is a
+grey area, not a clear violation, and your own rule has been "commercial sites go to
+Firebase Hosting". `firebase.yml` moves the shell in one click if you want to be on the
+safe side; nothing else changes.
+
+### Quotas and guardrails
+
+| Limit (verified 2026-12-09) | v2 usage | Guardrail |
+|---|---|---|
+| Git repo: < 1 GB recommended, files > 100 MiB blocked | ~0.6 MB, 82 files | `.gitignore` for all outputs; CI fails on files > 400 KB or imagery |
+| Pages site ≤ 1 GB; deployment must finish within 10 min | ~40 MB after one run; ~150 MB steady state (48 frames/camera, 30 days of reports + strips, 12 sweeps) | `prune()` every run; publish step refuses to deploy above 700 MB |
+| Pages bandwidth 100 GB/month (soft) | a full C3 play-through ≈ 20 MB | frames load lazily (current ± 1, or the selected track's span) |
+| Actions: free for standard runners on public repos; scheduled workflows are disabled after 60 days without repository activity | 6 runs/day × ~3 min | workflow re-enables itself each run (`gh api … /enable`); `concurrency: site` serialises all writers |
+| NASA / Horizons / Sungrazer are free public services | ~75 frame GETs + ~10 API calls per run | identifying User-Agent, ≥ 150 ms between requests per host, ETag/disk cache, exponential back-off with jitter, stale-cache fallback |
+| Firestore (Spark): 1 GiB stored, 50K reads, 20K writes, 20K deletes per day | pipeline ≈ 2 + ≤ 30 writes/run; a reviewer session ≈ 1 + ≤ 60 reads | no listeners, no polling; public never reads; every list rule is capped (`limit <= 60`); machine fields isolated under `auto` |
+| Hosting (Spark): 10 GB stored, 360 MB/day transfer | shell only (~125 KB) | data excluded from the hosting deploy |
+| Cloud Storage, Cloud Functions: not available on Spark | unused by default | optional modules; functions have `maxInstances` 1–3, strict URL allow-list, 3 MB cap, year-long cache headers |
+| Browser polling | status + index every 10 min | stops while the tab is hidden; a new run is announced, never auto-loaded mid-inspection |
+
+Sources: GitHub docs "About large files on GitHub", "GitHub Pages limits", "Usage limits,
+billing, and administration"; Firebase pricing page.
+
+---
+
+## 3. The detection pipeline (`hunter/`)
+
+Per camera and window (default 8 h, ~35 frames):
+
+1. **Fetch** (`sources/`) by *time window* from the NASA archive directory listing; frames
+   are immutable so they are cached forever, listings for 5 min.
+2. **Calibrate** (`imaging.py`, `preprocess.py`): colour-mapped JPEG → intensity; Sun centre
+   from the white limb ring NASA draws on each frame (voting + circle fit), falling back to
+   measured defaults; cadence and every gap > 1.8× nominal are recorded.
+3. **Mask**: pixels with zero temporal variance (occulter, corners, painted areas), the
+   timestamp box, and per-frame telemetry drop-out blocks. A drop-out is not counted as a
+   missed detection later.
+4. **Background and filtering**: subtract the temporal median (static corona, hot pixels,
+   vignetting), then a PSF-matched filter minus a 3.5 px Gaussian (removes CME fronts and
+   streamer motion), normalised by a *local* robust noise map (32 px tiles) → SNR map.
+5. **Detect** local maxima ≥ 4.5σ; measure sub-pixel centroid, flux, elongation, concentration.
+6. **Stars**: the mode of pairwise velocities gives the star-drift vector for that run.
+   Detections that reappear along it in ≥ 3 other frames are set aside (63 % of C3 detections).
+   No catalogue and no assumption about spacecraft roll.
+7. **Clutter**: sky cells that are over-dense in *each third* of the window (pylon edge,
+   narrow streamer rays) are masked. A comet cannot do that, however slow.
+8. **Link** (`tracking.py`): seed pairs limited by solar escape speed at that projected
+   distance → vectorised third-point confirmation → forward/backward extension with a
+   gate of centroid noise + the curvature solar gravity could produce; up to 2 consecutive
+   misses; linear fit, constant-acceleration fit when ≥ 6 points clearly prefer it;
+   duplicate paths merged.
+9. **Score** (`scoring.py`) 0–100 as a sum the UI shows bar by bar:
+
+   | Component | Max | Evidence |
+   |---|---|---|
+   | Persistence | 22 | detections and how completely they cover the span |
+   | Path fit | 18 | RMS about the fitted path |
+   | Gap signal | 15 | forced photometry at the predicted position in frames with *no* detection |
+   | Point-like | 15 | concentration (real comets 0.74–0.80; coronal blobs 0.46–0.65 on real data) |
+   | Brightness | 10 | median single-frame SNR |
+   | Not chance | 10 | expected number of noise alignments of that length in that local density |
+   | Physics | 10 | speed ≤ escape speed; smooth speed |
+
+   Multipliers for radial outflow (CME material, streamer blobs), motion far slower than
+   free fall (drifting coronal structure), dense clutter, near-sidereal motion, degraded
+   frames. Bonus for agreement with a comet-group corridor.
+10. **Group geometry** (`geometry.py`): Kreutz / Meyer / Marsden / Kracht corridors are
+    propagated from real member orbits (elements fetched from JPL Horizons) and projected
+    from SOHO's position for the date. A track is "Kreutz-like" if both its position and
+    its velocity fit.
+11. **Known-object layer** (`catalog/`), pluggable and fail-soft: planets and any listed
+    bodies from **JPL Horizons with SOHO as the observer**; **reports already filed with the
+    Sungrazer Project** (live listing, or the site's date-range filter for archival
+    windows); bright ecliptic stars (labels); hand-entered objects. Each report states which
+    checks ran, so "unmatched" is never silently unchecked.
+12. **Publish** (`report.py`, `store.py`): JSON report, a cut-out strip per reviewable
+    candidate that *follows the fitted path* plus a co-add, lossless WebP mirror of the
+    frames, index, status. Candidate ids are inherited across overlapping runs so a verdict
+    sticks to the object.
+
+### Measured behaviour (all on real frames, 2026-12-09)
+
+| Test | Result |
+|---|---|
+| Star drift, C3 | measured 2.723 px/h; model 2.70–2.72 |
+| Star drift, C2 | measured 12.52–12.59 px/h; model 12.72 (the C2 JPEG scale is ~1.5 % off the nominal 11.9″/px) |
+| Six bright stars predicted from Horizons-from-SOHO geometry | land within ~3 px in C3 |
+| Group model vs JPL Horizons ephemerides of 7 real group comets as seen from SOHO | right group every time, match 0.83–1.00 |
+| **Real comet in C3**, 2026-12-09 (Sungrazer report `report_wb_20261209003445`) | rank 1 of 19, score 83; next best 59; auto-labelled "reported", 3.1 px from the reported positions |
+| **Same comet in C2** (report `report_wb_20261209110241`) | rank 1, score 89–96; picked up at 14:12 UT, an hour before the first reported C2 position |
+| **Archive sweep** C3 2025-07-23 18:00 → 07-25 06:00 (190 frames, 6 windows, 3 min) | two Kreutz comets recovered at score 100 with 34 and 21 detections, each matched to its filed Sungrazer report at 0.2 and 0.5 px; 1 strong + 34 possible unexplained tracks in 36 h |
+| Four comet-free windows (C2 ×2, C3 ×2, Dec 8–9) | 0 strong; 0–1 possible per C2 window, 4–7 per C3 window |
+| Old detector on a comparable window | 1,445 candidates, 479 "comets" |
+| Runtime, both cameras, including downloads | ~80–100 s |
+
+**Injection-recovery** (synthetic point-source comets added to real frames, 12 per SNR bin
+per camera; small sample, treat as ±15 %):
+
+| Single-frame SNR | C3 found (≥ possible) | C3 strong | C2 found | C2 strong |
+|---|---|---|---|---|
+| 4 | 33 % | 25 % | 8 % | 0 % |
+| 5 | 92 % | 83 % | 83 % | 33 % |
+| 6 | 100 % | 100 % | 92 % | 83 % |
+| 8 | 92 % | 83 % | 100 % | 92 % |
+| 12 | 92 % | 83 % | 100 % | 100 % |
+
+### What it will not do (say this on the site, too)
+
+* It works on the public 8-bit JPEGs. Comets fainter than ~5σ per frame, the ones expert
+  hunters find by eye in level-0.5 FITS, are mostly missed.
+* Anything that moves with the stars, or more slowly than ~45″/h, is absorbed by the
+  background model or the star filter.
+* A comet crossing the pylon or a persistent streamer ray is lost while it is there.
+* In C3 inside ~8 R☉ the corona itself produces compact moving blobs; several "possible"
+  tracks per window there is normal. They are why a person reviews before anything is reported.
+* The score ranks leads. It is not a probability, and "unmatched" means "not in the checks
+  that ran", not "new". Confirmation belongs to the Sungrazer Project.
+
+---
+
+## 4. Archival engine
+
+`python -m hunter sweep --instrument C3 --start … --end …` (or the **Archive sweep**
+workflow form, or a queued request from the web app):
+
+* splits the range into overlapping 8-hour windows (2 h overlap), max 7 days per sweep;
+* runs the same pipeline per window against the same NASA archive tree (1996 → today);
+* cross-checks every window with Horizons-from-SOHO and the Sungrazer reports filed for
+  those dates;
+* inherits ids across windows, merges segments of the same object, and writes
+  `sweeps/<id>/summary.json`: **ranked unexplained candidates**, explained ones, per-window
+  frame counts and gaps, errors, and a seven-step follow-up checklist (blink, confirmation
+  lists, transits, corridor, FITS, second instrument, report format);
+* deletes downloaded archive frames as it goes.
+
+Limits to know: the Sungrazer report database was checked for 2025 dates; how far back it
+reaches is not documented. For older years the positional "already reported" check may
+return nothing, and the yearly Sungrazer tables become the manual check (it is on the
+checklist).
+
+---
+
+## 5. What is in the box
+
+```
+hunter/               detection pipeline (NumPy, SciPy, Pillow only)
+  sources/            lasco_nascom (live + archive), local (fixtures), helioviewer (experimental)
+  catalog/            horizons, sungrazer reports, bright stars, manual list
+  geometry.py         ephemeris, projection, star drift, escape gate, group corridors
+  preprocess.py detect.py drift.py clutter.py tracking.py scoring.py report.py pipeline.py
+  inject.py           injection-recovery accuracy harness
+  synthetic.py        deterministic test scene (stars, cosmic rays, hot pixel, clutter, drop-out, gap, comets)
+  store.py cli.py     published tree, index, pruning; hunt / sweep / sweep-queue / inject / sync / selftest
+  firebase_sync.py    optional Firestore bridge (keyless auth)
+web/                  static app, no build step: index.html, styles.css, config.js, js/{app,viewer,data,reviews,firebase}.js
+firebase/             firestore.rules, firestore.indexes.json, storage.rules, firebase.json, functions/
+.github/workflows/    ci.yml, hunt.yml, sweep.yml, accuracy.yml, firebase.yml  (+ actions/setup, actions/publish)
+config/               hunter.toml (every threshold), known_objects.json
+tests/                77 tests, no network (real fixtures for the Horizons and Sungrazer parsers)
+scripts/              demo.py (offline site), smoke.sh (post-deploy), migrate_repo.sh (one-time history reset)
+docs/                 this file, FIREBASE.md, TUNING.md
+```
+
+---
+
+## 6. Rollout
+
+### Phase 1: restore and stabilise (about an hour, no Firebase)
+
+1. **Try it offline first.** `pip install -r requirements-dev.txt && python -m pytest &&
+   python scripts/demo.py && python -m http.server 8765 -d _site`. You should see two
+   strong candidates on a synthetic C3 window.
+2. **Try it against NASA.** `python -m hunter hunt --out data --cache .cache`, then copy
+   `web/` and `data/` into one folder and serve it. ~90 s.
+3. **Replace the repository contents.** `scripts/migrate_repo.sh /path/to/this/tree` is a
+   dry run that shows what would be pushed; add `--push` to replace `main` with one
+   code-only commit. This is irreversible on GitHub and is the step that ends the 16 GB
+   history. (Alternative with zero risk to the old repo: push v2 to a new repository and
+   move the custom domain.)
+4. **Settings → Pages → Source: GitHub Actions.** Keep the custom domain
+   `comets.ournightsky.us`; DNS does not change.
+5. **Actions → "Hunt (live)" → Run workflow.** Then enable the schedule if GitHub shows it
+   as disabled.
+6. **Smoke check:** `scripts/smoke.sh https://comets.ournightsky.us`.
+
+Exit criteria: status pill "Live"; newest frame < 2 h old; star drift measured within 8 %
+of expected for both cameras; repository size on a fresh clone < 2 MB.
+
+### Phase 2: Firebase persistence and the archive queue (an evening)
+
+Follow `docs/FIREBASE.md`: project on Spark, Google sign-in, Firestore, Workload Identity
+Federation for the repo, three repository variables, paste the web config into
+`web/config.js`, make yourself `admin`. Run "Firebase deploy", then "Hunt (live)".
+
+Exit criteria: a verdict set in one browser appears in another after sign-in; after the
+next run it appears for signed-out visitors (from `reviews.json`); a queued sweep is
+processed within the hour.
+
+### Phase 3: scoring and tuning (ongoing, an hour a week at first)
+
+Review the "possible" list for two weeks and mark verdicts. Read `docs/TUNING.md`. Change
+one threshold at a time in `config/hunter.toml`, re-run `python -m hunter inject` for both
+cameras, and keep the change only if recall at SNR 5–6 holds and unmatched candidates do
+not climb. The weekly **Accuracy check** workflow repeats this automatically and fails if
+bright-comet recall drops below 60 %.
+
+### Phase 4: live hunting workflow
+
+Add `ALERT_WEBHOOK_URL` (Slack or Discord) to be pinged on strong unexplained candidates.
+For each lead: blink → difference → rock the track → check the strip and co-add → read
+the known-object line → measure by hand if needed (Measure tool) → copy positions → the
+Sungrazer report form (minimum 2 positions in C2, 3 in C3; they need 6–7 frames to
+confirm). Mark the verdict so the next run and the next person see it.
+
+---
+
+## 7. Verification and troubleshooting
+
+**Automated:** `ci.yml` (77 tests, self-test, JS parse, config validity, no-binaries
+check), `accuracy.yml` (weekly injection-recovery on real frames), `scripts/smoke.sh`.
+
+| Symptom | Likely cause | What to do |
+|---|---|---|
+| Pill says "Pipeline stalled" | workflow disabled or failing | Actions tab; "Enable workflow"; read the run summary table |
+| "Feed delayed", `only N frames in window` | upstream gap (SOHO keyholes, safe mode, DSN) | nothing: the run exits 0, publishes an honest status and recovers by itself. Gaps are drawn red on the scrubber. |
+| `source_errors` list HTTP 5xx / timeouts | NASA archive slow | retried 4× with back-off; stale cache is used; opt-in fallback `--source lasco_nascom,helioviewer` (experimental geometry) |
+| Star drift "not measurable" or off by > 8 % | too few frames, a roll manoeuvre, or NASA changed the product | look at a frame; if the image is rotated the measured roll absorbs it, if the scale changed update `plate_scale` in `hunter/config.py` |
+| Sun centre source "default" | the limb ring was not found (product changed) | update `sun_center` defaults; everything still runs |
+| `known_checks` shows `failed:` for horizons or sungrazer_reports | service down or HTML changed | the run continues; the UI warns that "unmatched" is weaker; fix the parser in `catalog/sungrazer.py` (fixtures in `tests/fixtures`) |
+| Frames show but "pixel values need mirrored frames" | viewing an older run or an archive sweep (frames come straight from NASA, no CORS) | expected; enable `frameProxy` if you want read-back there |
+| Blank viewer, console shows CORS errors on `data/…` | shell and data on different origins with a wrong `dataBase` | set `dataBase` in `web/config.js` (or the `DATA_BASE_URL` variable) to the Pages `…/data/` URL |
+| Sign-in popup closes immediately | domain not authorised | Firebase console → Authentication → Settings → Authorized domains: add `comets.ournightsky.us` |
+| "Missing or insufficient permissions" when saving a verdict | your `users/{uid}.role` is not `reviewer`/`admin` | set it in the console; the verdict was kept locally meanwhile |
+| Firestore `RESOURCE_EXHAUSTED` | daily quota | the site keeps working from static files; check for an accidental loop; quotas reset at midnight Pacific |
+| Publish step fails "Published tree is N MB" | retention too generous | lower `--keep-frames` / `--keep-days` in `hunt.yml` |
+| Sweep queued but nothing happens | no Firebase variables on the repo, or WIF mis-bound | run the sweep from the Actions form meanwhile; see FIREBASE.md §4 |
+
+---
+
+## 8. Deployment log
+
+**2026-12-09, v2 went live.**
+
+* v2 was committed on top of `main` (`6c87bcf`). History was **not** rewritten: the old
+  16 GB is still in the repository's past, it has only stopped growing. Resetting it is
+  still a separate, irreversible decision (`scripts/migrate_repo.sh`).
+* Pages source switched to **GitHub Actions**. Removing the root `CNAME` file in the push
+  cleared the custom domain (with branch deploys the file *is* the setting); it was
+  re-entered in Settings → Pages as `comets.ournightsky.us`, DNS check passed, HTTPS enforced.
+* **CI** passed on its first run on GitHub. **Hunt (live)** passed on its first run
+  (3.5 min) and deployed; `scripts/smoke.sh https://comets.ournightsky.us` passes.
+* First production run: C2 found the day's reported comet at 94 (auto-labelled
+  "reported"); C3 raised one strong unexplained lead (70.3, five detections at 21 R☉)
+  and seven possibles for review.
+* The hourly sweep schedule is commented out until Firebase is configured.
+
+## 9. Not yet run, and assumptions
+
+* **On GitHub so far:** `ci.yml` and `hunt.yml` (manual dispatch) have run green. Not yet
+  exercised there: the 4-hourly schedule and its keep-alive step, `sweep.yml`,
+  `accuracy.yml`, `firebase.yml`.
+* **Firestore rules** have not been run through the emulator. **Cloud Functions** are
+  syntax-checked only. **`hunter sync` / `sweep-queue`** have not talked to a real project.
+* **Helioviewer adapter**: listing, download and JPEG2000 decoding work; geometric
+  equivalence with the NASA product is unverified, so it is opt-in.
+* **Horizons frame**: longitudes for a spacecraft observer are treated as J2000-ecliptic.
+  This is empirical (it puts six stars within ~3 px; the of-date alternative misses by 24 px).
+* **Bright-star table**: 37 stars; six were checked on real frames.
+* **Roll**: the NASA JPEGs were ecliptic-north-up on the test dates. The pipeline measures
+  roll from the star drift each run instead of trusting that.

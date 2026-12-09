@@ -1,0 +1,22 @@
+name: Set up hunter
+description: Python, dependencies, and the rolling data/ + HTTP cache carried between runs.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v6
+      with:
+        python-version: "3.12"
+        cache: pip
+        cache-dependency-path: requirements*.txt
+    - shell: bash
+      run: python -m pip install --disable-pip-version-check -q -r requirements.txt
+    # data/ is the published tree (reports, strips, mirrored frames). It is NOT in git:
+    # it rides in the Actions cache from one run to the next. Keys are immutable, so each
+    # run saves under its own run id and restores the most recent earlier one.
+    - uses: actions/cache/restore@v5
+      with:
+        path: |
+          data
+          .cache/http
+        key: hunter-data-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: hunter-data-

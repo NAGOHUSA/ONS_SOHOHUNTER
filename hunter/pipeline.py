@@ -1,0 +1,202 @@
+"""End-to-end detection for one instrument and one time window."""
+from __future__ import annotations
+
+import logging
+import math
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Sequence
+
+import numpy as np
+from PIL import Image
+
+from . import geometry as G
+from .catalog import FieldContext, KnownObject, KnownObjectProvider, match_known
+from .clutter import apply_mask, busy_mask
+from .config import INSTRUMENTS, HunterConfig, for_instrument
+from .detect import detect_all
+from .drift import estimate_drift, tag_sidereal
+from .imaging import to_intensity, load_rgb
+from .preprocess import build_stack
+from .report import SCHEMA, build_candidate, inherit_ids, make_strip
+from .scoring import compute_features, score_features, tier
+from .sources.base import FrameRef
+from .timeutil import cadence_report, iso
+from .tracking import link_tracks
+
+log = logging.getLogger("hunter")
+
+
+@dataclass
+class WindowResult:
+    report: dict[str, Any]
+    n_tracks: int
+
+
+def _corridor_json(corridors: Sequence[G.Corridor], size: int) -> dict[str, list]:
+    out: dict[str, list] = {}
+    for c in corridors:
+        pts = [[round(float(x), 1), round(float(y), 1)] for (x, y) in c.xy[:: max(1, len(c.xy) // 60)]
+               if -50 <= x <= size + 50 and -50 <= y <= size + 50]
+        if len(pts) >= 2:
+            out.setdefault(c.group, []).append({"des": c.des, "path": pts})
+    return out
+
+
+def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path], cfg: HunterConfig, *,
+               strips_dir: Path | None = None, providers: Sequence[KnownObjectProvider] = (),
+               sun: G.SunState | None = None, previous: Sequence[dict] = (), source_name: str = "",
+               frame_url_prefix: str | None = None, stack=None) -> WindowResult:
+    """Detect, track, score and cross-check one window of frames.
+
+    ``refs``/``paths`` must be time-sorted and the same length. ``sun`` may
+    be supplied (e.g. from Horizons); otherwise the built-in ephemeris is used.
+    ``stack`` lets callers supply an already-built FrameStack.
+    """
+    cfg = for_instrument(cfg, instrument)
+    inst = INSTRUMENTS[instrument]
+    times = [r.time for r in refs]
+    t_mid = times[len(times) // 2]
+    sun = sun or G.sun_state_meeus(t_mid)
+
+    if stack is None:                       # tests / injection pass a prepared stack
+        stack = build_stack(paths, times, inst, sun.rsun_arcsec, cfg.detect)
+    dets = detect_all(stack, cfg.detect)
+
+    cam0 = G.Camera(inst.plate_scale, stack.sun_center, 0.0, inst.size)
+    expected = G.expected_star_drift(sun, cam0)
+    drift = estimate_drift(dets, stack.hours, expected, cfg.drift)
+    tag_sidereal(dets, stack.hours, drift, cfg.drift, stack.fov.shape)
+    roll = drift.roll_deg if drift.measured and abs(drift.roll_deg) > 1.0 else 0.0
+    cam = G.Camera(inst.plate_scale, stack.sun_center, roll, inst.size)
+
+    pool = [d.subset(~d.sidereal & (d.snr >= cfg.track.k_link)) for d in dets]
+    clutter = busy_mask(pool, stack.fov.shape)
+    pool = apply_mask(pool, clutter)
+
+    def vmax(x, y):
+        return G.escape_speed_px_h(cam.radius_rsun(x, y, sun.rsun_arcsec), cam, sun)
+
+    def acc(x, y):
+        return G.gravity_px_h2(cam.radius_rsun(x, y, sun.rsun_arcsec), cam, sun)
+
+    min_speed = cfg.track.min_speed_arcsec_h / inst.plate_scale
+    tracks, link_stats = link_tracks(pool, stack.hours, cfg.track, min_speed, vmax, stack.valid_at, acc)
+
+    # ---- known objects ------------------------------------------------------
+    ctx = FieldContext(instrument, cam, sun, times[0], times[-1])
+    known: list[KnownObject] = []
+    checks: dict[str, str] = {}
+    for prov in providers:
+        try:
+            objs = prov.objects(ctx)
+            known.extend(objs)
+            checks[prov.name] = f"ok ({len(objs)})"
+        except Exception as e:                      # a failed catalogue must not kill the run
+            checks[prov.name] = f"failed: {type(e).__name__}: {str(e)[:120]}"
+            log.warning("known-object provider %s failed: %s", prov.name, e)
+
+    corridors = G.group_corridors(t_mid, cam)
+    sigma_grp = cfg.score.group_sigma_rsun * stack.rsun_px
+    tol_known = cfg.score.known_match_px * (2.5 if instrument == "C2" else 1.0)
+    km_px = cam.km_per_pixel(sun.dist_au)
+    valid_area = float((stack.fov & ~clutter).sum())
+
+    cands: list[dict[str, Any]] = []
+    forced_by_id: dict[int, dict] = {}
+    for tr in tracks:
+        feats = compute_features(tr, stack, pool, cam, sun, drift, link_stats, cfg, valid_area)
+        score, breakdown, flags = score_features(feats, cfg)
+        mx, my = (float(v) for v in tr.predict(tr.t_ref))
+        grp = G.match_corridors(mx, my, feats["vx"], feats["vy"], corridors, sigma_grp)
+        if grp and grp[2] >= 0.25:
+            score = min(100.0, score + 8.0 * grp[2])
+        if score < cfg.score.keep_min:
+            continue
+        c = build_candidate(tr, feats, score, breakdown, flags, tier(score, cfg), stack, inst.plate_scale, km_px)
+        if grp and grp[2] >= 0.25:
+            c["group"] = {"name": grp[0], "like": grp[1], "match": round(grp[2], 2),
+                          "days_to_perihelion": round(grp[3], 2)}
+        hit = match_known([stack.times[int(f)] for f in tr.frames], tr.x, tr.y, known, tol_known)
+        if hit:
+            obj, sep = hit
+            c["class"] = "reported" if obj.kind == "report" else "known"
+            c["match"] = {"name": obj.name, "kind": obj.kind, "source": obj.source, "ref": obj.ref,
+                          "note": obj.note, "sep_px": round(sep, 1)}
+        forced_by_id[id(c)] = feats["_forced"]
+        cands.append(c)
+
+    cands.sort(key=lambda c: -c["score"])
+    cands = cands[: cfg.score.max_candidates]
+    inherit_ids(cands, previous)
+    if strips_dir is not None:
+        for c in cands:
+            # Cut-outs only for what a person will look at. Weak tracks keep their numbers
+            # in the report but no image: that is ~85 % of the strip bytes saved.
+            if c["tier"] == "weak" and c["class"] == "candidate":
+                continue
+            meta = make_strip(stack, forced_by_id[id(c)], Path(strips_dir) / f"{c['id']}.png")
+            c["strip"] = {"file": f"{c['id']}.png", **meta}
+
+    run_id = f"{instrument}-{times[-1]:%Y%m%dT%H%MZ}"
+    n_sid = int(sum(int(d.sidereal.sum()) for d in dets))
+    report = {
+        "schema": SCHEMA, "run_id": run_id, "instrument": instrument, "source": source_name,
+        "generated_at": iso(datetime.now(timezone.utc)),
+        "window": {"start": iso(times[0]), "end": iso(times[-1]), "frames": stack.n,
+                   **cadence_report(times, inst.cadence_min)},
+        "calibration": {
+            "sun_center": [round(stack.sun_center[0], 2), round(stack.sun_center[1], 2)],
+            "sun_center_source": stack.sun_center_source, "rsun_px": round(stack.rsun_px, 2),
+            "plate_scale": inst.plate_scale, "sun_ephemeris": sun.source,
+            "star_drift_px_h": {"measured": [round(drift.vx, 3), round(drift.vy, 3)] if drift.measured else None,
+                                "expected": [round(expected[0], 3), round(expected[1], 3)],
+                                "pairs": drift.n_pairs},
+            "roll_deg": round(drift.roll_deg, 2) if drift.measured else None,
+        },
+        "noise": {"detections_per_frame": int(np.median([len(d) for d in dets])),
+                  "sidereal_fraction": round(n_sid / max(sum(len(d) for d in dets), 1), 3),
+                  "pool_per_frame": int(np.median([len(d) for d in pool])),
+                  "clutter_masked_fraction": round(float(clutter.sum()) / max(float(stack.fov.sum()), 1.0), 4),
+                  "seed_pairs": link_stats["n_seed_pairs"], "tracks_linked": len(tracks)},
+        "known_checks": checks,
+        "known": [k.to_json(iso) for k in known],
+        "corridors": _corridor_json(corridors, inst.size),
+        "frames": [{"t": iso(r.time), "name": r.name, "src": r.url,
+                    "url": (frame_url_prefix + _mirror_name(r.name)) if frame_url_prefix else None,
+                    "quality": round(float(stack.quality[k]), 2),
+                    "missing": round(float(stack.missing[k].sum()) / max(float(stack.fov.sum()), 1.0), 3)}
+                   for k, r in enumerate(refs)],
+        "summary": {"candidates": len(cands),
+                    "strong": sum(c["tier"] == "strong" and c["class"] == "candidate" for c in cands),
+                    "possible": sum(c["tier"] == "possible" and c["class"] == "candidate" for c in cands),
+                    "known_or_reported": sum(c["class"] != "candidate" for c in cands),
+                    "top_score": cands[0]["score"] if cands else 0.0},
+        "candidates": cands,
+    }
+    return WindowResult(report, len(tracks))
+
+
+def _mirror_name(name: str) -> str:
+    return Path(name).with_suffix(".webp").name
+
+
+def mirror_frame(src: Path, dest_dir: Path, quality: int = 0) -> Path:
+    """Write a grayscale WebP copy for the web viewer. Same-origin (or CORS
+    enabled), so the browser may read pixels for difference and centroid work.
+
+    ``quality=0`` is lossless: no compression noise is added on top of the
+    source JPEG, and the file is still ~30 % smaller than the colour original
+    (C3 ~565 KB, C2 ~360 KB). ``quality=96`` halves that again at ~1 DN rms
+    error if bandwidth ever matters more than fidelity."""
+    dest = Path(dest_dir) / _mirror_name(src.name)
+    if dest.exists():
+        return dest
+    gray = np.clip(to_intensity(load_rgb(src)), 0, 255).astype(np.uint8)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if quality <= 0:
+        Image.fromarray(gray).save(dest, "WEBP", lossless=True, method=4)
+    else:
+        Image.fromarray(gray).save(dest, "WEBP", quality=quality, method=4)
+    return dest

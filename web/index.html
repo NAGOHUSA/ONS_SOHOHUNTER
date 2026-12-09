@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Comet Hunter · SOHO LASCO workbench · Our Night Sky</title>
+<meta name="description" content="Hunt sungrazing comets in live and archival SOHO/LASCO coronagraph frames: multi-frame blink and difference inspector, scored candidate tracks, known-object cross-checks.">
+<meta name="theme-color" content="#070b12">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23070b12'/%3E%3Ccircle cx='40' cy='24' r='7' fill='%23ffb347'/%3E%3Cpath d='M36 29 12 54' stroke='%23ffb347' stroke-width='5' stroke-linecap='round' opacity='.55'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./" aria-label="Comet Hunter home">
+    <svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true"><circle cx="40" cy="24" r="8" fill="#ffb347"/><path d="M35 30 10 56" stroke="#ffb347" stroke-width="6" stroke-linecap="round" opacity=".5"/></svg>
+    <span><b>Comet Hunter</b><small>SOHO LASCO workbench</small></span>
+  </a>
+  <button class="health" id="health" title="Pipeline status" data-level="load"><i></i><span id="healthText">Loading…</span></button>
+  <div class="seg" id="instSeg" role="tablist" aria-label="Instrument">
+    <button data-inst="C2" role="tab">C2 <small>2–6 R☉</small></button>
+    <button data-inst="C3" role="tab">C3 <small>4–30 R☉</small></button>
+  </div>
+  <button class="btn ghost" id="authBtn" hidden>Sign in</button>
+</header>
+
+<main class="layout">
+  <section class="viewer-col" aria-label="Frame inspector">
+    <div class="bar">
+      <div class="seg" id="modeSeg" aria-label="Display mode">
+        <button data-mode="normal" title="Frame as taken">Frame</button>
+        <button data-mode="diff" title="This frame minus an earlier one (D)">Difference</button>
+        <button data-mode="bgsub" title="This frame minus the mean of all frames: removes the static corona">− Background</button>
+      </div>
+      <label class="mini" id="lagWrap" hidden>vs <select id="lag"><option value="1">−1</option><option value="2">−2</option><option value="3">−3</option><option value="5">−5</option></select> frame</label>
+      <span class="grow"></span>
+      <div class="seg" aria-label="Playback">
+        <button id="prev" title="Previous frame (←)">◀</button>
+        <button id="playLoop" title="Play (Space)">Play</button>
+        <button id="playRock" title="Back and forth (R)">Rock</button>
+        <button id="playBlink" title="Flip between two frames (B)">Blink</button>
+        <button id="next" title="Next frame (→)">▶</button>
+      </div>
+    </div>
+
+    <div class="stage" id="stage">
+      <canvas class="img"></canvas>
+      <canvas class="ovl" tabindex="0" aria-label="Coronagraph frame. Scroll to zoom, drag to pan, shift-click to measure."></canvas>
+      <div class="stamp" id="stamp">—</div>
+      <div class="hud" id="hud" hidden></div>
+      <div class="note" id="stageNote" hidden></div>
+    </div>
+
+    <div class="scrub">
+      <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Frame">
+      <div class="ticks" id="ticks"></div>
+    </div>
+
+    <div class="bar wrap">
+      <label class="mini">Black <input type="range" id="black" min="0" max="100" value="0"></label>
+      <label class="mini">White <input type="range" id="white" min="0" max="100" value="100"></label>
+      <button class="chip" id="autoStretch" title="Sensible stretch for the current mode">Auto</button>
+      <button class="chip" id="invert" aria-pressed="false">Invert</button>
+      <button class="chip" id="resetView" title="Reset zoom (0)">1:1</button>
+      <label class="mini">Speed <input type="range" id="fps" min="1" max="15" value="6"></label>
+      <span class="grow"></span>
+      <button class="chip tool" id="toolMeasure" aria-pressed="false" title="Click the object in several frames (M). Shift-click works any time.">＋ Measure</button>
+    </div>
+    <div class="bar wrap overlays" id="overlays">
+      <span class="lbl">Overlays</span>
+      <button class="chip" data-show="tracks" aria-pressed="true">Tracks</button>
+      <button class="chip" data-show="known" aria-pressed="true">Known &amp; reported</button>
+      <button class="chip" data-show="corridors" aria-pressed="false">Group corridors</button>
+      <button class="chip" data-show="rings" aria-pressed="true">Distance rings</button>
+    </div>
+
+    <div class="card" id="measureCard" hidden>
+      <div class="card-h"><h3>My measurements</h3><span class="grow"></span>
+        <button class="chip" id="copyMeasures">Copy report lines</button>
+        <button class="chip" id="saveMeasures">Add to queue</button>
+        <button class="chip" id="clearMeasures">Clear</button></div>
+      <pre class="mono" id="measureLines"></pre>
+      <p class="muted" id="measureFit"></p>
+    </div>
+  </section>
+
+  <aside class="side">
+    <nav class="tabs" id="tabs" role="tablist">
+      <button data-tab="candidates" role="tab">Candidates <b id="countBadge"></b></button>
+      <button data-tab="archive" role="tab">Archive sweep</button>
+      <button data-tab="queue" role="tab">Queue <b id="queueBadge"></b></button>
+      <button data-tab="status" role="tab">Status</button>
+    </nav>
+
+    <div class="pane" id="pane-candidates">
+      <div class="filters">
+        <select id="runSel" aria-label="Detection run"></select>
+        <div class="seg sm" id="tierSeg">
+          <button data-tier="review" title="Strong and possible, not yet known or reported">To review</button>
+          <button data-tier="known">Known</button>
+          <button data-tier="all">All</button>
+        </div>
+      </div>
+      <div id="detail"></div>
+      <div id="list" class="list"></div>
+    </div>
+
+    <div class="pane" id="pane-archive" hidden>
+      <div class="card">
+        <h3>Sweep an archive window</h3>
+        <p class="muted">Runs the same detection on historical frames (1996 → today) and ranks what cannot be explained by stars, planets or known reports. Keep windows short: a day is ~7 detection windows.</p>
+        <form id="sweepForm" class="form">
+          <label>Camera <select name="instrument"><option>C3</option><option>C2</option></select></label>
+          <label>From (UT) <input type="datetime-local" name="start" required></label>
+          <label>To (UT) <input type="datetime-local" name="end" required></label>
+          <label class="full">Note <input type="text" name="note" maxlength="200" placeholder="Why this window? (optional)"></label>
+          <div class="full row">
+            <button class="btn" type="submit" id="sweepQueue">Queue sweep</button>
+            <a class="btn ghost" id="sweepActions" target="_blank" rel="noopener">Run on GitHub…</a>
+          </div>
+        </form>
+        <pre class="mono" id="sweepCmd" hidden></pre>
+        <p class="muted" id="sweepMsg"></p>
+      </div>
+      <div id="sweepList" class="list"></div>
+      <div id="sweepDetail"></div>
+    </div>
+
+    <div class="pane" id="pane-queue" hidden>
+      <div class="filters">
+        <div class="seg sm" id="queueSeg">
+          <button data-q="all">All</button><button data-q="confirmed">Confirmed</button><button data-q="probable">Probable</button>
+          <button data-q="artifact">Artifact</button><button data-q="duplicate">Duplicate</button>
+        </div>
+        <span class="grow"></span>
+        <button class="chip" id="exportCsv">CSV</button><button class="chip" id="exportJson">JSON</button>
+      </div>
+      <div id="queueList" class="list"></div>
+    </div>
+
+    <div class="pane" id="pane-status" hidden><div id="statusBody"></div></div>
+  </aside>
+</main>
+
+<footer class="foot">
+  <span>Imagery: SOHO/LASCO consortium (ESA &amp; NASA). Ephemerides: JPL Horizons. Reports: NRL Sungrazer Project.</span>
+  <span>A candidate here is a lead, not a discovery. <a href="https://sungrazer.nrl.navy.mil/" target="_blank" rel="noopener">Confirmations come from the Sungrazer Project.</a></span>
+  <span><a id="supportLink" target="_blank" rel="noopener">Support this project</a> · <a href="https://ournightsky.us" target="_blank" rel="noopener">Our Night Sky</a> · <a id="repoLink" target="_blank" rel="noopener">Source</a></span>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

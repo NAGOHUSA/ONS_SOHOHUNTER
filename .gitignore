@@ -1,0 +1,15 @@
+# Nothing the pipeline produces is ever committed. This is what keeps the
+# repository small; see docs/UPGRADE_PLAN.md ("Why the old repo reached 16 GB").
+/data/
+/.cache/
+/_site/
+/frames/
+/detections/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+firebase/functions/node_modules/
+.firebase/
+*.log
+.DS_Store
