@@ -100,7 +100,7 @@
     var miss = [];
     if (!setSelect("field_contributor[0][value]", p.contributor)) {
       setSelect("field_contributor[0][value]", "NEW USER");
-      miss.push("contributor '" + p.contributor + "' is not on their list, so NEW USER was chosen");
+      miss.push("'" + p.contributor + "' is not on their contributor list yet, so NEW USER was chosen and your name was added to the note to admin");
     }
     if (!setSelect("field_sighting_type", p.sighting)) miss.push("sighting type");
     if (!setValue(byName("field_report_date[0][value][date]"), p.date)) miss.push("date");
@@ -112,7 +112,12 @@
       setValue(byName("field_time_referenced[0][value][date]"), p.ref.date);
       setValue(byName("field_time_referenced[0][value][time]"), p.ref.time || "00:00:00");
     }
-    if (p.note) setValue(byName("field_note_to_admin[0][value]"), p.note);
+    // Filed as NEW USER: put the real name in the admin note so the report can still be credited.
+    var note = p.note || "";
+    if (miss.length && p.contributor && !/new user/i.test(p.contributor) && note.indexOf(p.contributor) < 0) {
+      note = ("Reported by " + p.contributor + " (contributor request pending). " + note).slice(0, 250);
+    }
+    if (note) setValue(byName("field_note_to_admin[0][value]"), note);
     return miss;
   }
 
