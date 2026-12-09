@@ -329,6 +329,13 @@ check), `accuracy.yml` (weekly injection-recovery on real frames), `scripts/smok
 * **Accuracy check** passed on its first run on GitHub. Found (≥ possible) at SNR 4 / 5 / 6 /
   8 / 12: C3 33 / 83 / 100 / 100 / 67 %, C2 17 / 67 / 100 / 100 / 100 % (6 injections per bin).
 * The hourly sweep schedule is commented out until Firebase is configured.
+* **One-click Sungrazer reports** added: "Report to Sungrazer…" on every candidate and on
+  hand measurements opens a dialog (name remembered, sighting type, group, editable
+  positions, validation against the project's minimums), then opens the official form;
+  `web/js/sungrazer-fill.js` (via the userscript or the bookmarklet on `/sungrazer.html`)
+  fills every field and adds the position rows. Tested on the live form: 5 of 5 rows and all
+  fields filled; the math question, the honeypot and Save are deliberately left to the person.
+  Nothing was submitted during testing.
 
 ## 9. Not yet run, and assumptions
 

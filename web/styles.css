@@ -141,3 +141,11 @@ ol.check { margin: 8px 0 0; padding-left: 18px; color: var(--mute); font-size: 1
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+.dlg { background: var(--panel); color: var(--ink); border: 1px solid var(--line2); border-radius: 14px; padding: 16px; width: min(640px, calc(100vw - 24px)); box-shadow: 0 24px 60px rgba(0,0,0,.55); }
+.dlg::backdrop { background: rgba(3,6,12,.66); backdrop-filter: blur(2px); }
+.dlg .form { margin: 0; grid-template-columns: 1fr 1fr 1fr; }
+.dlg textarea { width: 100%; background: #080d16; color: var(--ink); border: 1px solid var(--line2); border-radius: 8px; padding: 8px; resize: vertical; }
+.dlg label .muted { margin: 2px 0 0; font-size: 11.5px; }
+#sgCheck.bad { color: var(--red); } #sgCheck.good { color: var(--green); }
+@media (max-width: 980px) { .dlg .form { grid-template-columns: 1fr; } }

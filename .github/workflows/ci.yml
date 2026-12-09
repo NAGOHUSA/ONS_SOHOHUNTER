@@ -32,6 +32,7 @@ jobs:
       - name: Web modules parse
         run: |
           for f in web/config.js web/js/*.js; do node --input-type=module --check < "$f"; done
+          node --check web/sungrazer-fill.user.js
       - name: JSON / TOML are valid
         run: |
           python - <<'PY'

@@ -76,6 +76,7 @@
     <div class="card" id="measureCard" hidden>
       <div class="card-h"><h3>My measurements</h3><span class="grow"></span>
         <button class="chip" id="copyMeasures">Copy report lines</button>
+        <button class="chip" id="reportMeasures">Report to Sungrazer…</button>
         <button class="chip" id="saveMeasures">Add to queue</button>
         <button class="chip" id="clearMeasures">Clear</button></div>
       <pre class="mono" id="measureLines"></pre>
@@ -146,6 +147,28 @@
   <span>A candidate here is a lead, not a discovery. <a href="https://sungrazer.nrl.navy.mil/" target="_blank" rel="noopener">Confirmations come from the Sungrazer Project.</a></span>
   <span><a id="supportLink" target="_blank" rel="noopener">Support this project</a> · <a href="https://ournightsky.us" target="_blank" rel="noopener">Our Night Sky</a> · <a id="repoLink" target="_blank" rel="noopener">Source</a></span>
 </footer>
+<dialog class="dlg" id="sgDialog" aria-labelledby="sgTitle">
+  <form method="dialog" id="sgForm" class="form">
+    <div class="full card-h"><h3 id="sgTitle">Report to the Sungrazer Project</h3><span class="grow"></span><span class="tag" id="sgCam"></span></div>
+    <p class="full muted" id="sgSummary"></p>
+    <label class="full">Your name as listed on Sungrazer
+      <input type="text" name="contributor" maxlength="80" autocomplete="name" placeholder="NEW USER">
+      <span class="muted">Not on their list yet? Leave “NEW USER” and send the <a id="sgContrib" target="_blank" rel="noopener">contributor request</a> once.</span></label>
+    <label>Sighting type <select name="sighting">
+      <option>Potential Comet</option><option>Known Comet Now Entering</option><option>Possible Fragment/Companion</option>
+      <option>Additional Observations</option><option>Correction</option></select></label>
+    <label>Comet group <select name="group"><option value="">Not sure</option><option>Kreutz</option><option>Meyer</option>
+      <option>Kracht</option><option>Marsden</option><option>Kracht II</option><option>Non-Group</option></select></label>
+    <label id="sgRefWrap">Referenced report (UT) <input type="datetime-local" name="ref" step="1"></label>
+    <label class="full">Positions: frame time (UT), x, y on the 1024×1024 image, origin upper left. Edit or delete lines freely.
+      <textarea name="frames" rows="8" class="mono" spellcheck="false"></textarea></label>
+    <label class="full">Note to admin <input type="text" name="note" maxlength="250"></label>
+    <p class="full muted" id="sgCheck"></p>
+    <div class="full row"><button class="btn" value="go" id="sgGo">Open filled form</button>
+      <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+      <span class="grow"></span><a class="muted" href="sungrazer.html" target="_blank" rel="noopener">How the auto-fill works</a></div>
+  </form>
+</dialog>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script type="module" src="js/app.js"></script>
 </body>

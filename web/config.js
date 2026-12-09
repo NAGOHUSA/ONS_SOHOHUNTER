@@ -28,6 +28,7 @@ export const CONFIG = {
   links: {
     sungrazerReport: "https://sungrazer.nrl.navy.mil/report",
     sungrazerReports: "https://sungrazer.nrl.navy.mil/reports",
+    sungrazerContributor: "https://sungrazer.nrl.navy.mil/contributors/request_form",
     support: "https://buymeacoffee.com/ournightsky",
   },
 };

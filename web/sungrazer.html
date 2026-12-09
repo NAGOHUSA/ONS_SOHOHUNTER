@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One-click Sungrazer reports · Comet Hunter</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  .doc { max-width: 760px; margin: 0 auto; padding: 24px 18px 48px; }
+  .doc h1 { font-size: 22px; margin: 6px 0 4px; } .doc h2 { font-size: 15px; margin: 26px 0 8px; color: var(--ink); }
+  .doc p, .doc li { color: var(--mute); } .doc ol { padding-left: 20px; } .doc li { margin: 6px 0; }
+  .bm { display: inline-block; padding: 8px 14px; border-radius: 9px; background: var(--amber); color: #1a1203; font-weight: 600; cursor: grab; }
+  .bm:hover { text-decoration: none; filter: brightness(1.08); }
+</style>
+</head>
+<body>
+<header class="top"><a class="brand" href="./"><span><b>Comet Hunter</b><small>One-click Sungrazer reports</small></span></a></header>
+<main class="doc">
+  <h1>File a Sungrazer report in under a minute</h1>
+  <p>On a candidate (or your own measurements) press <b>Report to Sungrazer</b>. The official
+  <a href="https://sungrazer.nrl.navy.mil/report" target="_blank" rel="noopener">report form</a> opens already filled in:
+  your name, sighting type, date of the first image, camera, 1024×1024, upper-left origin, comet group and every
+  position row. You answer the form's math question and press Save.</p>
+  <div class="callout warn">Saving stays with you on purpose. The form's math question exists to stop automated
+  submissions, and the Sungrazer Project counts on a person having looked at every report. Retracting a bad report is
+  public, so blink the frames first.</div>
+
+  <h2>Set it up once (pick one)</h2>
+  <div class="card">
+    <h3>A. Automatic: userscript</h3>
+    <ol>
+      <li>Install the free <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener">Tampermonkey</a> extension (Chrome, Edge, Safari, Firefox).</li>
+      <li>Open <a href="sungrazer-fill.user.js">sungrazer-fill.user.js</a> and press <b>Install</b>.</li>
+      <li>From then on the form fills itself the moment it opens from the Comet Hunter.</li>
+    </ol>
+  </div>
+  <div class="card" style="margin-top:10px">
+    <h3>B. No extension: bookmarklet</h3>
+    <ol>
+      <li>Show your bookmarks bar, then drag this button onto it:
+        <a class="bm" id="bm" href="#">Fill Sungrazer report</a></li>
+      <li>When the form opens from the Comet Hunter, click that bookmark once.</li>
+    </ol>
+  </div>
+
+  <h2>First report ever?</h2>
+  <p>The form credits discoveries to names on its contributor list. Until you are on it, the filler picks <b>NEW USER</b>.
+  Submit the <a href="https://sungrazer.nrl.navy.mil/contributors/request_form" target="_blank" rel="noopener">Contributor Request Form</a>
+  once, then enter your name exactly as it appears on their list in the Comet Hunter's report dialog.</p>
+
+  <h2>What the Sungrazer Project asks for</h2>
+  <ul>
+    <li>At least 2 positions in C2 or 3 in C3; the comet must eventually show in 6–7 consecutive frames to be confirmed.</li>
+    <li>Report the date of the first image, frame times in UT, and pixel positions on the 1024×1024 image with (0,0) at the upper left.</li>
+    <li>Use “Additional Observations” to add positions to an existing report, referencing that report's date and time.</li>
+  </ul>
+  <p><a href="./">← Back to the Comet Hunter</a></p>
+</main>
+<script>
+  document.getElementById("bm").href = "javascript:(function(){var s=document.createElement('script');s.src='" +
+    new URL("js/sungrazer-fill.js", location.href).href + "?v='+Date.now();document.head.appendChild(s);})();";
+  document.getElementById("bm").addEventListener("click", function (e) { e.preventDefault(); this.textContent = "Drag me to the bookmarks bar"; });
+</script>
+</body>
+</html>

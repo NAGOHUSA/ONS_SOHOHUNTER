@@ -235,19 +235,23 @@ function renderDetail() {
     <pre class="mono" id="sgLines">${esc(c.sungrazer_lines.join("\n"))}</pre>
     <div class="row" style="margin-top:8px">
       <button class="chip" id="dCopy">Copy positions</button>
-      <a class="chip" href="${esc(CONFIG.links.sungrazerReport)}" target="_blank" rel="noopener">Sungrazer report form</a>
+      <button class="chip" id="dReport" title="Opens the official form with every field filled in">Report to Sungrazer…</button>
       <button class="chip" id="dBookmark">Bookmark</button>
       <button class="chip" id="dPlay">Rock this track</button>
     </div>
     <div class="verdict">${STATUSES.map((s) => `<button data-s="${s.id}" class="${st?.status === s.id ? "on" : ""}" title="${esc(s.hint)}">${s.label}<kbd>${s.key}</kbd></button>`).join("")}</div>
     <div class="row" style="margin-top:8px"><input type="text" id="dNote" maxlength="280" placeholder="Note (optional)" value="${esc(st?.note || "")}" style="flex:1;min-width:0">
       ${st ? `<button class="chip" id="dClear">Clear verdict</button>` : ""}</div>
+    ${sentToSungrazer(c.id) ? `<p class="muted">Report form opened for this candidate on ${esc(fmtTime(sentToSungrazer(c.id)))}.</p>` : ""}
     <p class="muted">${st ? `Marked ${esc(st.status)}${st.by ? ` by ${esc(st.by)}` : ""} (${esc(reviews.origin(c.id))}).` : fbx.canReview() ? "Your verdict is saved for the whole team." : "Verdicts are saved in this browser. Sign in as a reviewer to share them."}</p>
   </div>`;
   $("#dClose").onclick = () => { S.selected = null; viewer.setCandidates(S.report.candidates, null); viewer.state.range = null; viewer.resetView(); renderList(); renderDetail(); drawTicks(); };
   $("#dCopy").onclick = () => copy(`${c.instrument} ${c.first.slice(0, 10)} (1024x1024, upper left)\n${c.sungrazer_lines.join("\n")}`, "Positions copied");
   $("#dBookmark").onclick = () => { bookmarks.add({ id: c.id, kind: "candidate", run: S.runPath, instrument: c.instrument, first: c.first, score: c.score }); toast("Bookmarked in this browser"); renderQueue(); };
   $("#dPlay").onclick = () => viewer.toggle("rock");
+  $("#dReport").onclick = () => openReport({
+    id: c.id, instrument: c.instrument, positions: c.positions, group: c.group, match: c.match, cls: c.class,
+  });
   $$(".verdict button", box).forEach((b) => (b.onclick = () => setVerdict(c, b.dataset.s)));
   if ($("#dClear")) $("#dClear").onclick = () => setVerdict(c, null);
   if (c.strip) animateStrip(c);
@@ -471,6 +475,13 @@ function bindUi() {
   $("#copyMeasures").onclick = () => copy(measureText(), "Positions copied");
   $("#clearMeasures").onclick = () => viewer.clearMeasures();
   $("#saveMeasures").onclick = saveManual;
+  $("#reportMeasures").onclick = () => {
+    const ms = viewer.measures;
+    if (!S.report || ms.length < 2) return toast("Measure the object in at least two frames first (shift-click it in each frame).");
+    openReport({ id: `${S.report.instrument}-manual-${ms[0].t.slice(0, 16).replace(/[-:T]/g, "")}`, instrument: S.report.instrument,
+      positions: ms.map((m) => ({ t: m.t, x: m.x, y: m.y })), group: null, match: null, cls: "candidate" });
+  };
+  bindReportDialog();
 
   viewer.on("frame", (info) => {
     const f = info.frame;
@@ -576,4 +587,102 @@ function toast(text, action, fn) {
 async function copy(text, ok) {
   try { await navigator.clipboard.writeText(text); toast(ok); }
   catch { const ta = Object.assign(document.createElement("textarea"), { value: text }); document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); toast(ok); }
+}
+
+// ---------------------------------------------------------------- Sungrazer report
+// Builds the report, then opens the official form with it in the URL fragment. The
+// userscript / bookmarklet (web/js/sungrazer-fill.js) fills the form from it. The
+// math question and the Save button are left to the person, by design.
+const SG_NAME_KEY = "ons-sungrazer-contributor";
+const SG_SENT_KEY = "ons-sungrazer-sent";
+let sgCtx = null;
+
+function lsGet(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }
+function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } }
+function sentToSungrazer(id) { return lsGet(SG_SENT_KEY, {})[id] || null; }
+
+/** Evenly thin a list to at most n items, always keeping the first and last. */
+function thin(list, n) {
+  if (list.length <= n) return list;
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(list[Math.round((i * (list.length - 1)) / (n - 1))]);
+  return [...new Set(out)];
+}
+
+function openReport(ctx) {
+  sgCtx = ctx;
+  const f = $("#sgForm");
+  const pos = thin([...ctx.positions].sort((a, b) => a.t.localeCompare(b.t)), 10);
+  f.contributor.value = lsGet(SG_NAME_KEY, "NEW USER");
+  const reported = ctx.match && ctx.match.kind === "report";
+  f.sighting.value = reported ? "Additional Observations" : "Potential Comet";
+  f.group.value = ctx.group && ctx.group.match >= 0.5 ? ctx.group.name : (reported && /\(([^)]+)\)/.exec(ctx.match.name || "")?.[1]) || "";
+  if (![...f.group.options].some((o) => o.value === f.group.value)) f.group.value = "";
+  const ref = reported && /(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(ctx.match.note || ctx.match.ref || "");
+  f.ref.value = ref ? `${ref[1]}-${ref[2]}-${ref[3]}T${ref[4]}:${ref[5]}:${ref[6]}` : "";
+  f.frames.value = pos.map((p) => `${p.t.slice(11, 13)}${p.t.slice(14, 16)} ${Math.round(p.x)} ${Math.round(p.y)}`).join("\n");
+  f.note.value = "Positions measured with ONS Comet Hunter (comets.ournightsky.us) and checked by eye.";
+  $("#sgCam").textContent = `${ctx.instrument} · 1024×1024 · origin upper left`;
+  $("#sgContrib").href = CONFIG.links.sungrazerContributor;
+  $("#sgSummary").innerHTML = reported
+    ? `This object already matches a filed report (<a href="${esc(ctx.match.ref)}" target="_blank" rel="noopener">${esc(ctx.match.note || "open")}</a>). File only if you are adding positions they do not have.`
+    : `Date of first image: <b>${esc(pos[0]?.t.slice(0, 10) || "—")}</b> UT. Blink the frames before you file: a retracted report is public.`;
+  checkReport();
+  $("#sgDialog").showModal();
+}
+
+/** Parse the textarea into [["HHMM", x, y], ...] plus problems. */
+function parseFrames() {
+  const rows = [], bad = [];
+  $("#sgForm").frames.value.split(/\n/).map((l) => l.trim()).filter(Boolean).forEach((l, i) => {
+    const m = /^(\d{1,2}):?(\d{2})\s*[,\s]\s*(\d{1,4}(?:\.\d+)?)\s*[,\s]\s*(\d{1,4}(?:\.\d+)?)$/.exec(l);
+    if (!m || +m[1] > 23 || +m[2] > 59 || +m[3] > 1023 || +m[4] > 1023) bad.push(i + 1);
+    else rows.push([m[1].padStart(2, "0") + m[2], Math.round(+m[3]), Math.round(+m[4])]);
+  });
+  return { rows, bad };
+}
+
+function checkReport() {
+  const f = $("#sgForm"), { rows, bad } = parseFrames(), need = sgCtx?.instrument === "C2" ? 2 : 3;
+  const isAdd = ["Additional Observations", "Correction"].includes(f.sighting.value);
+  $("#sgRefWrap").hidden = !isAdd;
+  const problems = [];
+  if (bad.length) problems.push(`line ${bad.join(", ")} is not “HHMM x y”`);
+  if (rows.length < need) problems.push(`${sgCtx?.instrument} reports need at least ${need} positions`);
+  if (isAdd && !f.ref.value) problems.push("enter the date and time of the report you are adding to");
+  for (let i = 1; i < rows.length; i++) if (rows[i][0] < rows[i - 1][0]) { problems.push("times go backwards: the positions cross midnight UT, so file the second day separately"); break; }
+  if (rows.length > 30) problems.push("keep it to 30 positions or fewer");
+  const el = $("#sgCheck");
+  el.className = `full muted ${problems.length ? "bad" : "good"}`;
+  el.textContent = problems.length ? `Fix first: ${problems.join("; ")}.`
+    : `${rows.length} positions ready${rows.length < 6 ? ". Confirmation needs the comet in 6–7 frames, so add more later with “Additional Observations” if it stays visible" : ""}.`;
+  $("#sgGo").disabled = problems.length > 0;
+  return problems.length === 0 ? rows : null;
+}
+
+function bindReportDialog() {
+  const f = $("#sgForm");
+  f.addEventListener("input", checkReport);
+  f.addEventListener("change", checkReport);
+  $("#sgDialog").addEventListener("close", () => {
+    if ($("#sgDialog").returnValue !== "go") return;
+    const rows = checkReport();
+    if (!rows || !sgCtx) return;
+    const name = f.contributor.value.trim() || "NEW USER";
+    lsSet(SG_NAME_KEY, name);
+    const firstT = [...sgCtx.positions].sort((a, b) => a.t.localeCompare(b.t))[0].t;
+    const payload = {
+      v: 1, id: sgCtx.id, contributor: name, sighting: f.sighting.value, date: firstT.slice(0, 10),
+      camera: sgCtx.instrument, size: "1024x1024", origin: "Upper Left", group: f.group.value || null,
+      ref: f.ref.value && !$("#sgRefWrap").hidden ? { date: f.ref.value.slice(0, 10), time: (f.ref.value.slice(11) + ":00").slice(0, 8) } : null,
+      frames: rows, note: f.note.value.trim(),
+    };
+    const bytes = new TextEncoder().encode(JSON.stringify(payload));
+    const b64 = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const sent = lsGet(SG_SENT_KEY, {}); sent[sgCtx.id] = new Date().toISOString().slice(0, 16) + ":00Z"; lsSet(SG_SENT_KEY, sent);
+    window.__lastSungrazerUrl = `${CONFIG.links.sungrazerReport}#ons=${b64}`;
+    window.open(window.__lastSungrazerUrl, "_blank");
+    toast("Form opened in a new tab. Answer its math question, Preview, then Save.");
+    renderDetail();
+  });
 }
