@@ -244,11 +244,8 @@ docs/                 this file, FIREBASE.md, TUNING.md
    strong candidates on a synthetic C3 window.
 2. **Try it against NASA.** `python -m hunter hunt --out data --cache .cache`, then copy
    `web/` and `data/` into one folder and serve it. ~90 s.
-3. **Replace the repository contents.** `scripts/migrate_repo.sh /path/to/this/tree` is a
-   dry run that shows what would be pushed; add `--push` to replace `main` with one
-   code-only commit. This is irreversible on GitHub and is the step that ends the 16 GB
-   history. (Alternative with zero risk to the old repo: push v2 to a new repository and
-   move the custom domain.)
+3. **Replace the repository contents.** Done 2026-12-09 (see the deployment log).
+   `scripts/migrate_repo.sh` remains as a record of the procedure.
 4. **Settings → Pages → Source: GitHub Actions.** Keep the custom domain
    `comets.ournightsky.us`; DNS does not change.
 5. **Actions → "Hunt (live)" → Run workflow.** Then enable the schedule if GitHub shows it
@@ -313,9 +310,12 @@ check), `accuracy.yml` (weekly injection-recovery on real frames), `scripts/smok
 
 **2026-12-09, v2 went live.**
 
-* v2 was committed on top of `main` (`6c87bcf`). History was **not** rewritten: the old
-  16 GB is still in the repository's past, it has only stopped growing. Resetting it is
-  still a separate, irreversible decision (`scripts/migrate_repo.sh`).
+* v2 was first committed on top of `main`, then, at the owner's request the same evening,
+  **the v1 history was purged**: `main` was replaced by a single parentless commit
+  (`18c2287`). There were no other branches, tags, pull requests or forks, so nothing
+  references the old objects any more. A full fresh clone is 336 KB (1 commit, 82 files).
+  GitHub's own size counter still reads ~16 GB until its next garbage collection; GitHub
+  Support can run that on request. Any existing local clone must be deleted and re-cloned.
 * Pages source switched to **GitHub Actions**. Removing the root `CNAME` file in the push
   cleared the custom domain (with branch deploys the file *is* the setting); it was
   re-entered in Settings → Pages as `comets.ournightsky.us`, DNS check passed, HTTPS enforced.
@@ -324,13 +324,18 @@ check), `accuracy.yml` (weekly injection-recovery on real frames), `scripts/smok
 * First production run: C2 found the day's reported comet at 94 (auto-labelled
   "reported"); C3 raised one strong unexplained lead (70.3, five detections at 21 R☉)
   and seven possibles for review.
+* **Archive sweep** passed on its first run on GitHub (C3, 2025-07-23 18:00 → 07-25 06:00)
+  and is published: both Kreutz comets at score 100, each matched to its Sungrazer report.
+* **Accuracy check** passed on its first run on GitHub. Found (≥ possible) at SNR 4 / 5 / 6 /
+  8 / 12: C3 33 / 83 / 100 / 100 / 67 %, C2 17 / 67 / 100 / 100 / 100 % (6 injections per bin).
 * The hourly sweep schedule is commented out until Firebase is configured.
 
 ## 9. Not yet run, and assumptions
 
-* **On GitHub so far:** `ci.yml` and `hunt.yml` (manual dispatch) have run green. Not yet
-  exercised there: the 4-hourly schedule and its keep-alive step, `sweep.yml`,
-  `accuracy.yml`, `firebase.yml`.
+* **On GitHub so far:** `ci.yml`, `hunt.yml`, `sweep.yml` and `accuracy.yml` have all run
+  green by manual dispatch. Not yet exercised there: the first *scheduled* hunt with its
+  keep-alive step, the queue-draining path of `sweep.yml`, and `firebase.yml` (all three
+  Firebase-dependent paths wait for a Firebase project).
 * **Firestore rules** have not been run through the emulator. **Cloud Functions** are
   syntax-checked only. **`hunter sync` / `sweep-queue`** have not talked to a real project.
 * **Helioviewer adapter**: listing, download and JPEG2000 decoding work; geometric
