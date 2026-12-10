@@ -37,7 +37,7 @@ from .store import REVIEW_DEFAULT, CloudMirror, candidate_id, merge_run, now_iso
 from .tiles import FirestoreCursor, LocalCursor, TileGrid
 from .vetting import Grid, JplBudget, analyze, build_candidates, build_frames, horizons_spacecraft_km
 
-CRON = os.environ.get("DEEPSKY_CRON", "41 */3 * * *")
+CRON = os.environ.get("DEEPSKY_CRON", "43 */3 * * *")
 
 
 class LockedBudget(JplBudget):

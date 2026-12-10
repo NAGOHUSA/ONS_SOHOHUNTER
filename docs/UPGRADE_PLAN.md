@@ -347,6 +347,14 @@ year: renew it). Health: `https://ons-hunt-timer.round-surf-f7de.workers.dev/`. 
 `schedule:` blocks are left in place; if GitHub ever fires them too, the `site` concurrency
 group just queues the duplicate.
 
+**2026-12-10, real cause of the missing scheduled runs found and fixed.** GitHub runs a
+schedule as the account that last changed its cron line; those commits were credited to the
+outside account `claude` (via `noreply@anthropic.com`), which has no access here, so every
+slot was skipped. With Greg's approval the cron lines were re-committed as NAGOHUSA
+(`351b1ec`, `d22b9e0`) and moved two minutes: hunt `19 */4`, deep-sky `43 */3`, accuracy
+Mondays 06:31 UTC. `CLAUDE.md` now tells future sessions to commit cron changes as the owner.
+The Cloudflare timer has no token and stays inert as a spare.
+
 ## 9. Not yet run, and assumptions
 
 * **On GitHub so far:** `ci.yml`, `hunt.yml`, `sweep.yml` and `accuracy.yml` have all run

@@ -32,7 +32,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  DEEPSKY_CRON: "41 */3 * * *"
+  DEEPSKY_CRON: "43 */3 * * *"
   DEEPSKY_CONTACT: ${{ vars.DEEPSKY_CONTACT }}
 
 jobs:
