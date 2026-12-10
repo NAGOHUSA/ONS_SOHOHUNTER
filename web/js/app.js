@@ -660,7 +660,6 @@ function checkReport() {
   return problems.length === 0 ? rows : null;
 }
 
-const SG_BM_KEY = "ons-sungrazer-bookmarklet";
 function bookmarkletHref() {
   const src = new URL("js/sungrazer-fill.js", location.href).href;
   return `javascript:(function(){var s=document.createElement('script');s.src='${src}?v='+Date.now();document.head.appendChild(s);})();`;
@@ -671,8 +670,8 @@ function bindReportDialog() {
   const bm = $("#sgBm");
   bm.href = bookmarkletHref();
   bm.addEventListener("click", (e) => { e.preventDefault(); toast("Drag this button onto your bookmarks bar, don't click it here."); });
-  bm.addEventListener("dragend", () => { lsSet(SG_BM_KEY, true); $("#sgBmHint").innerHTML = "Saved? When the Sungrazer form opens, click your <b>Fill Sungrazer</b> bookmark once."; });
-  if (lsGet(SG_BM_KEY, false)) $("#sgBmHint").innerHTML = "When the Sungrazer form opens, click your <b>Fill Sungrazer</b> bookmark once (it does nothing if the userscript already filled it).";
+  bm.addEventListener("dragend", () => { lsSet("ons-sungrazer-bookmarklet", true); $("#sgBmHint").innerHTML = "Saved? When the Sungrazer form opens, click your <b>Fill Sungrazer</b> bookmark once."; });
+  if (lsGet("ons-sungrazer-bookmarklet", false)) $("#sgBmHint").innerHTML = "When the Sungrazer form opens, click your <b>Fill Sungrazer</b> bookmark once (it does nothing if the userscript already filled it).";
   f.addEventListener("input", checkReport);
   f.addEventListener("change", checkReport);
   $("#sgDialog").addEventListener("close", () => {
