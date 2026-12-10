@@ -1,0 +1,70 @@
+name: Timer (self-rearming)
+
+# Stand-in for GitHub's scheduler, which has not started a scheduled run in this
+# repository since 2026-10-30 (cause unknown; see docs/UPGRADE_PLAN.md).
+# Approved by Greg on 2026-12-10 while he is away from his PC.
+#
+# Each run: queues its own successor first, starts the hunt and the deep-sky scan
+# (and the weekly accuracy check when it is due), then waits. The successor sits in
+# the "timer" concurrency group until this run ends, so the cycle repeats roughly every
+# WAIT_MINUTES. Because the successor is queued before the wait, one run failing or
+# being cancelled does not break the chain.
+#
+# Start:  Actions -> "Timer (self-rearming)" -> Run workflow.
+# Stop:   cancel the running AND the pending run, or let it pass STOP_AFTER.
+# GITHUB_TOKEN may start workflow_dispatch runs, so no personal token is needed.
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: timer
+  cancel-in-progress: false
+
+env:
+  WAIT_MINUTES: "180"
+  STOP_AFTER: "2026-12-27"     # stops itself after this date (UTC) unless extended
+  GH_TOKEN: ${{ github.token }}
+  REPO: ${{ github.repository }}
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - name: Expired?
+        id: guard
+        run: |
+          if [ "$(date -u +%F)" \> "$STOP_AFTER" ]; then
+            echo "Past STOP_AFTER ($STOP_AFTER): not re-arming." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Queue the next tick first
+        if: steps.guard.outputs.go == 'true'
+        run: gh workflow run timer.yml -R "$REPO" --ref main
+
+      - name: Start the hunt and the deep-sky scan
+        if: steps.guard.outputs.go == 'true'
+        run: |
+          gh workflow run hunt.yml -R "$REPO" --ref main
+          gh workflow run deep_sky_tile_scan.yml -R "$REPO" --ref main || echo "::warning::deep-sky dispatch failed"
+
+      - name: Weekly accuracy check when due
+        if: steps.guard.outputs.go == 'true'
+        run: |
+          last=$(gh api "repos/$REPO/actions/workflows/accuracy.yml/runs?per_page=1" --jq '.workflow_runs[0].created_at // "1970-01-01T00:00:00Z"')
+          age_days=$(( ( $(date -u +%s) - $(date -u -d "$last" +%s) ) / 86400 ))
+          echo "last accuracy run $last ($age_days days ago)"
+          if [ "$age_days" -ge 7 ]; then gh workflow run accuracy.yml -R "$REPO" --ref main; fi
+
+      - name: Wait
+        if: steps.guard.outputs.go == 'true'
+        run: |
+          echo "Next tick starts when this wait ends (~${WAIT_MINUTES} min)." >> "$GITHUB_STEP_SUMMARY"
+          sleep $(( WAIT_MINUTES * 60 ))

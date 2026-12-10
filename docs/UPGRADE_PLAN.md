@@ -355,6 +355,13 @@ slot was skipped. With Greg's approval the cron lines were re-committed as NAGOH
 Mondays 06:31 UTC. `CLAUDE.md` now tells future sessions to commit cron changes as the owner.
 The Cloudflare timer has no token and stays inert as a spare.
 
+**2026-12-10, the cron re-commit did not help.** The 12:19, 12:43, 15:43 and 16:19 UTC slots
+still did not fire, so authorship was not (or not the only) cause; the real cause is unknown.
+With Greg's approval (he is away for over a week), `timer.yml` keeps things running without
+any token: each run queues its successor, starts hunt + deep-sky (+ accuracy when 7 days
+old), then sleeps 180 min. It stops itself after 2026-12-27 (`STOP_AFTER`). Longer-term
+fix: add `GH_TOKEN` to the Cloudflare Worker and delete `timer.yml`.
+
 ## 9. Not yet run, and assumptions
 
 * **On GitHub so far:** `ci.yml`, `hunt.yml`, `sweep.yml` and `accuracy.yml` have all run
