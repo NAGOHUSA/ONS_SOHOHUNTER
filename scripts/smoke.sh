@@ -6,7 +6,10 @@ BASE="${1:?site url}"; BASE="${BASE%/}"
 fail() { echo "FAIL: $*"; exit 1; }
 get() { curl -fsS --max-time 30 "$1" || fail "GET $1"; }
 
-get "$BASE/" | grep -q "Comet Hunter" || fail "index.html does not look like the app"
+# Capture first: piping straight into "grep -q" lets grep exit early, curl then fails with
+# "Failure writing output" and pipefail turns a healthy page into a false alarm.
+HOME_HTML="$(get "$BASE/")"
+grep -q "Comet Hunter" <<<"$HOME_HTML" || fail "index.html does not look like the app"
 get "$BASE/js/app.js" >/dev/null
 STATUS="$(get "$BASE/data/status.json")"
 INDEX="$(get "$BASE/data/index.json")"
