@@ -1,0 +1,15 @@
+name = "ons-hunt-timer"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Must match the keys of SCHEDULE in worker.js exactly. Times are UTC.
+[triggers]
+crons = ["17 */4 * * *", "41 */3 * * *", "29 6 * * 1"]
+
+[observability]
+enabled = true
+
+# Secrets (never in this file):
+#   wrangler secret put GH_TOKEN   # fine-grained PAT: repo NAGOHUSA/ONS_SOHOHUNTER only, Actions: Read and write
+#   wrangler secret put RUN_KEY    # optional, any random string, enables POST /run
