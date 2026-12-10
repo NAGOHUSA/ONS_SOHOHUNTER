@@ -1,2 +1,2 @@
--r requirements.txt
+-r requirements-deepsky.txt
 pytest>=8

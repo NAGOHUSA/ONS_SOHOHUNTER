@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Deep-Sky Blink · Outer-system anomaly scanner · Our Night Sky</title>
+<meta name="description" content="Automated multi-epoch blink of NEOWISE, ZTF and Pan-STARRS archive imagery: moving and transient candidates vetted against Gaia, CatWISE and JPL, with an interactive blink comparator and MPC/ADES report export.">
+<meta name="theme-color" content="#070b12">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23070b12'/%3E%3Ccircle cx='22' cy='38' r='5' fill='%238ab4ff' opacity='.45'/%3E%3Ccircle cx='42' cy='26' r='6' fill='%238ab4ff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="ds">
+<header class="top">
+  <a class="brand" href="./" aria-label="Comet Hunter home">
+    <svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true"><circle cx="22" cy="40" r="6" fill="#8ab4ff" opacity=".4"/><circle cx="42" cy="24" r="8" fill="#8ab4ff"/><path d="M27 36 37 28" stroke="#8ab4ff" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 4"/></svg>
+    <span><b>Deep-Sky Blink</b><small>Outer-system anomaly scanner</small></span>
+  </a>
+  <nav class="seg sitenav" aria-label="Section">
+    <a href="./">SOHO LASCO</a>
+    <a href="deepsky.html" aria-current="page">Deep-Sky Blink</a>
+  </nav>
+  <button class="health" id="health" title="Scanner status" data-level="load"><i></i><span id="healthText">Loading…</span></button>
+  <button class="btn ghost" id="authBtn" hidden>Sign in</button>
+</header>
+
+<section class="telemetry" id="telemetry" aria-label="Tile scan telemetry">
+  <div><dt>Sky scanned</dt><dd id="tmArea">—</dd></div>
+  <div><dt>Tiles</dt><dd id="tmTiles">—</dd></div>
+  <div><dt>Current brick</dt><dd id="tmBrick">—</dd></div>
+  <div><dt>Epoch windows</dt><dd id="tmEpochs">—</dd></div>
+  <div><dt>Archives</dt><dd id="tmArchives">—</dd></div>
+  <div><dt>Next scan</dt><dd id="tmNext">—</dd></div>
+  <div class="tm-bar" title="Fraction of the sky scanned"><i id="tmFill"></i></div>
+</section>
+
+<main class="layout">
+  <section class="viewer-col" aria-label="Multi-epoch blink comparator">
+    <div class="bar wrap">
+      <div class="seg" id="rowSeg" aria-label="Display">
+        <button data-row="0" title="Epoch images on a common WCS grid">Epochs</button>
+        <button data-row="1" title="Each epoch minus a template of the others">Difference</button>
+      </div>
+      <span class="grow"></span>
+      <div class="seg" aria-label="Playback">
+        <button id="dsPrev" title="Previous epoch (←)">◀</button>
+        <button id="dsPlay" title="Auto-blink (Space)">Blink</button>
+        <button id="dsNext" title="Next epoch (→)">▶</button>
+      </div>
+      <label class="mini">Speed <input type="range" id="dsFps" min="1" max="10" value="3"></label>
+    </div>
+
+    <div class="stage ds-stage" id="dsStage">
+      <canvas id="dsCanvas" tabindex="0" aria-label="Aligned epoch cut-out. Move the pointer to read sky coordinates."></canvas>
+      <div class="stamp" id="dsStamp">—</div>
+      <div class="hud" id="dsHud" hidden></div>
+      <div class="note" id="dsNote" hidden></div>
+    </div>
+    <div class="scrub"><input type="range" id="dsScrub" min="0" max="0" value="0" aria-label="Epoch"></div>
+    <div class="bar wrap overlays">
+      <span class="lbl">Overlays</span>
+      <button class="chip" data-ov="cross" aria-pressed="true">WCS crosshair</button>
+      <button class="chip" data-ov="det" aria-pressed="true">Detections</button>
+      <button class="chip" data-ov="vec" aria-pressed="true">Motion vector</button>
+      <span class="grow"></span>
+      <span class="mini mono" id="dsCursor">RA — Dec —</span>
+    </div>
+    <div class="cells" id="dsCells" aria-label="All epochs"></div>
+
+    <div id="dsDetail"></div>
+  </section>
+
+  <aside class="side">
+    <nav class="tabs" id="dsTabs" role="tablist">
+      <button data-tab="registry" role="tab">Candidates <b id="dsCount"></b></button>
+      <button data-tab="tiles" role="tab">Tiles</button>
+      <button data-tab="about" role="tab">How it works</button>
+    </nav>
+    <div class="pane" id="pane-registry">
+      <div class="filters ds-filters">
+        <select id="fArchive" aria-label="Archive">
+          <option value="">All archives</option><option>NEOWISE</option><option>ZTF</option><option value="PS1">Pan-STARRS</option><option value="LEGACY">Legacy Survey</option>
+        </select>
+        <select id="fRegime" aria-label="Motion regime">
+          <option value="">Any motion</option><option value="slow">Slow / Outer-System</option>
+          <option value="fast">Fast / Near-Earth</option><option value="stationary">Stationary Transient</option>
+        </select>
+        <select id="fReview" aria-label="Review status">
+          <option value="open">Unreviewed + follow-up</option><option value="unreviewed">Unreviewed</option>
+          <option value="followup">High-Priority Follow-Up</option><option value="submitted">Submitted to MPC / Backyard Worlds</option>
+          <option value="known">Known Body</option><option value="artifact">Artifact</option><option value="">All statuses</option>
+        </select>
+        <label class="mini">Score ≥ <input type="range" id="fScore" min="0" max="90" step="5" value="0"><b id="fScoreV" class="mono">0</b></label>
+      </div>
+      <div id="dsList" class="list"></div>
+    </div>
+    <div class="pane" id="pane-tiles" hidden><div id="dsTiles"></div></div>
+    <div class="pane" id="pane-about" hidden>
+      <div class="card">
+        <h3>What the scanner does</h3>
+        <p class="muted">Every few hours a GitHub Actions job claims the next sky tiles (9′ bricks, ecliptic and high-galactic-latitude fields first), pulls every useful epoch from NASA/IPAC IRSA (WISE/NEOWISE W1+W2, ZTF), STScI MAST (Pan-STARRS1 warps) and the Legacy Surveys, puts them on one WCS grid, matches their photometry, subtracts a template built from the other epochs and links what is left.</p>
+        <ol class="check">
+          <li><b>Slow / outer-system</b>: a source that moves linearly across visits years apart (arcsec/yr). Brown dwarfs, nearby stars, and anything very distant and very slow.</li>
+          <li><b>Fast / near-Earth</b>: a source that moves within one visit (arcsec/h). Asteroids, comets, distant solar-system bodies seen by WISE over a day.</li>
+          <li><b>Stationary transient</b>: a point source present in one visit, in most of its frames, and absent from the template.</li>
+        </ol>
+        <p class="muted">Each candidate is checked against Gaia DR3 and CatWISE2020 proper motions, Gaia/AllWISE static sources, the JPL Small-Body Identification service at the exact time and observatory, and planet positions from JPL Horizons. A candidate here is a lead for a person to inspect, not a discovery.</p>
+        <p class="muted">Pipeline source and maths: <a id="docLink" target="_blank" rel="noopener">docs/DEEP_SKY_PIPELINE.md</a>.</p>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<footer class="foot">
+  <span>Imagery: NASA/IPAC IRSA (WISE/NEOWISE, ZTF), STScI MAST (Pan-STARRS1), NOIRLab/LBNL Legacy Surveys. Catalogues: ESA Gaia DR3, CatWISE2020, AllWISE. Ephemerides: JPL SSD.</span>
+  <span><a href="./">SOHO comet workbench</a> · <a href="https://ournightsky.us" target="_blank" rel="noopener">Our Night Sky</a> · <a id="repoLink" target="_blank" rel="noopener">Source</a></span>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script type="module" src="js/deepsky.js"></script>
+</body>
+</html>

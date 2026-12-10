@@ -120,6 +120,33 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ---- Deep-Sky Blink: Discovery Candidate Registry -------------------------
+    // Public read (the workbench normally reads the static registry.json, so this is for
+    // integrations); every list is capped. Machine fields (auto, class, score, ...) are written
+    // only by the pipeline's service account. Reviewers may set the `review` map and nothing else.
+    match /deep_sky_candidates/{id} {
+      allow get: if true;
+      allow list: if request.query.limit <= 100;
+      allow create, update: if isReviewer()
+                            && request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys().hasOnly(['review'])
+                            && validDeepReview(request.resource.data.review);
+      allow delete: if false;
+
+      function validDeepReview(r) {
+        return r.keys().hasOnly(['status', 'note', 'by', 'byName', 'at'])
+            && r.status in ['unreviewed', 'followup', 'submitted', 'known', 'artifact']
+            && r.by == request.auth.uid
+            && r.note is string && r.note.size() <= 500
+            && r.byName is string && r.byName.size() <= 80
+            && r.at == request.time;
+      }
+    }
+    // Scan cursor (scan_cursors/deep_sky_blink): readable by anyone, written by the pipeline only.
+    match /scan_cursors/{id} {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
     match /{document=**} { allow read, write: if false; }
   }
 }

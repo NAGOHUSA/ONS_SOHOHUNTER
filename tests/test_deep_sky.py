@@ -1,0 +1,232 @@
+"""Deep-sky pipeline: synthetic end-to-end, tiling/cursor, adapters' parsing. No network."""
+from __future__ import annotations
+
+import json
+import math
+
+import numpy as np
+import pytest
+
+pytest.importorskip("astropy")
+
+from astropy.wcs import WCS  # noqa: E402
+
+from pipeline.deep_sky import vetting as V  # noqa: E402
+from pipeline.deep_sky.adapters.base import Exposure, ExposureMeta, group_visits, pick_spread  # noqa: E402
+from pipeline.deep_sky.config import for_archive, load  # noqa: E402
+from pipeline.deep_sky.store import candidate_id, merge_run, render_strip  # noqa: E402
+from pipeline.deep_sky.tiles import LocalCursor, TileGrid  # noqa: E402
+
+RA0, DEC0, PIX, N = 150.0, 2.0, 1.0, 241      # optical-like grid, 1"/px
+
+
+def _wcs(rot_deg=0.0, dx=0.0, dy=0.0, n=N, pix=PIX):
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crval = [RA0, DEC0]
+    w.wcs.crpix = [(n + 1) / 2 + dx, (n + 1) / 2 + dy]
+    s = pix / 3600
+    c, si = math.cos(math.radians(rot_deg)), math.sin(math.radians(rot_deg))
+    w.wcs.cd = [[-s * c, s * si], [s * si, s * c]]
+    return w
+
+
+def _star(img, w, ra, dec, flux, fwhm):
+    x, y = w.wcs_world2pix([ra], [dec], 0)
+    s = fwhm / 2.3548
+    yy, xx = np.mgrid[0:img.shape[0], 0:img.shape[1]]
+    img += flux / (2 * math.pi * s * s) * np.exp(-((xx - x[0]) ** 2 + (yy - y[0]) ** 2) / (2 * s * s))
+
+
+def make_scene(seed=1):
+    rng = np.random.default_rng(seed)
+    stars = [(RA0 + rng.uniform(-0.028, 0.028), DEC0 + rng.uniform(-0.028, 0.028), rng.uniform(2000, 20000))
+             for _ in range(40)]
+    # inter-visit mover: 2"/yr toward PA ~ 230 deg, starting near the centre
+    pm = (-1.6, -1.2)                                       # arcsec/yr (mu_ra*, mu_dec)
+    # intra-visit mover in visit 2: 40"/h eastward-ish
+    fast = (30.0, 25.0)                                    # arcsec/h
+    visits = [55200.0, 55930.0, 56660.0, 57390.0, 58120.0]  # 5 visits, 2 yr apart
+    exps = []
+    for vi, t0 in enumerate(visits):
+        nf = 4 if vi == 2 else 3
+        for f in range(nf):
+            mjd = t0 + f * 0.02                            # ~29 min apart
+            w = _wcs(rot_deg=rng.uniform(-3, 3), dx=rng.uniform(-4, 4), dy=rng.uniform(-4, 4))
+            img = rng.normal(100.0, 5.0, (N, N)).astype(np.float64)
+            for ra, dec, fl in stars:
+                _star(img, w, ra, dec, fl, 2.0)
+            dt_yr = (mjd - visits[0]) / 365.25
+            ra_m = RA0 + 0.004 + pm[0] * dt_yr / 3600 / math.cos(math.radians(DEC0))
+            dec_m = DEC0 - 0.003 + pm[1] * dt_yr / 3600
+            _star(img, w, ra_m, dec_m, 3000, 2.0)
+            if vi == 2:
+                dt_h = (mjd - t0) * 24
+                _star(img, w, RA0 - 0.012 + fast[0] * dt_h / 3600 / math.cos(math.radians(DEC0)),
+                      DEC0 + 0.006 + fast[1] * dt_h / 3600, 4000, 2.0)
+            if vi == 1 and f == 1:                         # cosmic ray: one sharp pixel
+                img[60, 180] += 2500
+            m = ExposureMeta("ZTF", "zr", mjd, f"synthetic://{vi}/{f}", "I41", zp=25.0)
+            exps.append(Exposure(m, img.astype(np.float32), w, {"SYN": True}, zp=25.0, saturate=None,
+                                 fwhm_arcsec=2.0, exptime=30.0))
+    group_visits([e.meta for e in exps], gap_days=0.5)
+    return exps, pm, fast
+
+
+@pytest.fixture(scope="module")
+def run_scene():
+    exps, pm, fast = make_scene()
+    cfg = for_archive(load(), "ZTF")
+    grid = V.Grid(RA0, DEC0, PIX, N)
+    frames, flog = V.build_frames(exps, grid, {}, cfg)
+    res = V.analyze(frames, grid, {}, cfg)
+    tile = {"id": "t150-test", "ra": RA0, "dec": DEC0, "size_deg": N / 3600, "size_arcmin": N / 60}
+    cands = V.build_candidates(res, frames, grid, {}, cfg, None, V.JplBudget(0), tile)
+    return exps, pm, fast, frames, res, cands, grid
+
+
+def test_frames_aligned_and_normalised(run_scene):
+    exps, _, _, frames, *_ = run_scene
+    assert len(frames) == len(exps)
+    for f in frames:
+        assert np.isfinite(f.sigma) and f.sigma > 0
+        assert abs(np.nanmedian(f.det)) < 0.5 * f.sigma          # background removed
+
+
+def test_proper_motion_tracklet_recovered(run_scene):
+    _, pm, _, _, _, cands, _ = run_scene
+    inter = [c for c in cands if c["kind"] == "inter"]
+    assert len(inter) == 1, [c["motion"] for c in inter]
+    m = inter[0]["motion"]
+    assert m["unit"] == "arcsec/yr"
+    assert abs(m["mu_ra"] - pm[0]) < 0.3 and abs(m["mu_dec"] - pm[1]) < 0.3
+    assert inter[0]["regime"] == "slow"
+    assert len(inter[0]["epochs"]) >= 4
+
+
+def test_fast_mover_recovered(run_scene):
+    _, _, fast, _, _, cands, _ = run_scene
+    intra = [c for c in cands if c["kind"] == "intra"]
+    assert len(intra) == 1, [c["motion"] for c in intra]
+    m = intra[0]["motion"]
+    assert m["unit"] == "arcsec/h" and intra[0]["regime"] == "fast"
+    assert abs(m["mu_ra"] - fast[0]) < 3 and abs(m["mu_dec"] - fast[1]) < 3
+
+
+def test_no_static_or_cosmic_ray_candidates(run_scene):
+    *_, cands, grid = run_scene
+    ra_cr, dec_cr = grid.to_world(180, 60)
+    for c in cands:
+        e = c["epochs"][0]
+        assert V.sep_arcsec(e["ra"], e["dec"], ra_cr[0], dec_cr[0]) > 5 or c["class"] == "ARTIFACT_SUSPECT"
+    assert len([c for c in cands if c["class"] == "UNCATALOGED_CANDIDATE"]) <= 2
+
+
+def test_strip_renders(run_scene):
+    *_, frames, res, cands, grid = run_scene
+    c = dict(cands[0])
+    webp, meta = render_strip(c, res, frames, grid)
+    assert webp[:4] == b"RIFF" and len(webp) < 200_000
+    assert meta["n"] >= 3 and any(cell["det"] for cell in meta["cells"])
+
+
+def test_merge_run_and_registry(tmp_path, run_scene):
+    *_, frames, res, cands, grid = run_scene
+    run_dir, out = tmp_path / "run", tmp_path / "out"
+    (run_dir / "strips").mkdir(parents=True)
+    recs = []
+    for c in cands:
+        c = dict(c)
+        c["id"] = candidate_id(c)
+        webp, meta = render_strip(c, res, frames, grid)
+        (run_dir / "strips" / f"{c['id']}.webp").write_bytes(webp)
+        meta["file"] = f"strips/{c['id']}.webp"
+        c.pop("_render")
+        c.update(strip=meta, registered_at="2026-12-10T00:00:00Z", review={"status": "unreviewed"})
+        recs.append(c)
+    (run_dir / "run.json").write_text(json.dumps({"candidates": recs, "tiles": [{"id": "t", "archives": {"ZTF": {}}}],
+                                                  "cursor": {"tiles_done": 1, "area_sq_deg": 0.02}}, default=float))
+    st = merge_run(out, run_dir, load())
+    reg = json.loads((out / "registry.json").read_text())
+    assert reg["count"] == len(recs) and st["registry"]["total"] == len(recs)
+    assert all((out / c["strip"]["file"]).exists() for c in reg["candidates"])
+    # a second merge keeps a human review
+    reg["candidates"][0]["review"] = {"status": "followup"}
+    (out / "registry.json").write_text(json.dumps(reg))
+    merge_run(out, run_dir, load())
+    reg2 = json.loads((out / "registry.json").read_text())
+    assert {c["id"]: c["review"]["status"] for c in reg2["candidates"]}[reg["candidates"][0]["id"]] == "followup"
+
+
+# ------------------------------------------------------------------ tiling & cursor
+def test_tiling_is_deterministic_and_covers_sky():
+    tg = TileGrid(0.15)
+    assert 1_700_000 < tg.total < 1_900_000
+    t = tg.tile_at(133.79, -7.245)
+    assert tg.tile(t["flat"])["id"] == t["id"]
+    assert abs(t["ra"] - 133.79) < 0.15 and abs(t["dec"] + 7.245) < 0.15
+    o1, o2 = tg.order(), TileGrid(0.15).order()
+    assert (o1[:1000] == o2[:1000]).all() and len(np.unique(o1)) == tg.total
+    first = tg.tile(int(o1[0]))
+    assert tg.tier(first["flat"]) == 0
+    area = sum(tg.tile(int(i))["area_sq_deg"] for i in range(0, tg.total, 997)) * 997
+    assert abs(area - 41253) / 41253 < 0.02
+
+
+def test_cursor_claims_are_disjoint_and_retry(tmp_path):
+    c = LocalCursor(tmp_path / "cursor.json", 0.15)
+    a = c.claim(3, "w1")
+    assert a == [0, 1, 2]
+    assert c.claim(2, "w2") == []                          # leased by w1
+    tg = TileGrid(0.15)
+    done = [tg.tile(int(tg.order()[p])) for p in a[:2]]
+    st = c.finish(done, [a[2]], "w1", epochs_checked=7)
+    assert st["tiles_done"] == 2 and st["retry"] == [2] and st["epoch_windows_checked"] == 7
+    b = c.claim(3, "w2")
+    assert b[0] == 2 and b[1:] == [3, 4]
+
+
+def test_pick_spread_keeps_baseline():
+    assert pick_spread(list(range(10)), 3) == [0, 4, 9] or pick_spread(list(range(10)), 3) == [0, 5, 9]
+    assert pick_spread([1, 2], 5) == [1, 2]
+
+
+def test_ecliptic_helpers():
+    assert abs(V.ecliptic_latitude(90, 23.4393)) < 0.01
+    assert V.pa_diff(V.ecliptic_pa(0, 0), 66.56) < 0.5     # ecliptic heads NE at the equinox
+
+
+# ------------------------------------------------------------------ adapters (parsing only)
+class FakeHttp:
+    def __init__(self, text):
+        self._t = text
+
+    def text(self, url, **kw):
+        return self._t
+
+
+def test_neowise_plan_pairs_bands_and_spreads_visits():
+    from pipeline.deep_sky.adapters.irsa_neowise import NeowiseAdapter
+    hdr = "band,magzp,scan_id,scangrp,frame_num,mjd_obs,qual_frame,moon_sep,saa_sep"
+    rows = []
+    for v in range(10):
+        for f in range(12):
+            for b in (1, 2):
+                rows.append(f"{b},20.5,{v:05d}a,{v % 10}a,{f},{56700 + v * 180 + f * 0.066:.5f},10,90,90")
+    ad = NeowiseAdapter(FakeHttp("\n".join([hdr] + rows)), max_visits=4, per_visit=5, include_2010=False)
+    metas = ad.plan(150, 2, 600)
+    visits = {m.visit for m in metas}
+    assert len(visits) == 4 and len(metas) == 4 * 5 * 2
+    assert {m.band for m in metas} == {"W1", "W2"}
+    assert "-w1-int-1b.fits?center=150.000000,2.000000&size=600arcsec" in metas[0].url
+
+
+def test_ps1_plan_prefers_quad_night():
+    from pipeline.deep_sky.adapters.mast_panstarrs import PanstarrsAdapter
+    lines = ["projcell subcell ra dec filter mjd type filename shortname badflag"]
+    for k, mjd in enumerate([55191.53, 55191.54, 55191.55, 55191.56, 55500.4, 55900.3, 56300.2]):
+        lines.append(f"1360 59 150.0 2.0 r {mjd} warp /x/f{k}.fits f{k}.fits 0")
+    ad = PanstarrsAdapter(FakeHttp("\n".join(lines)), max_nights=3, per_night=1, quad_night=4)
+    metas = ad.plan(150, 2, 600)
+    assert sum(1 for m in metas if 55191 < m.mjd < 55192) == 4
+    assert "output_size=600" in metas[0].url and "size=2400" in metas[0].url

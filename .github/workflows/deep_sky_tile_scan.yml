@@ -1,0 +1,176 @@
+name: Deep-sky tile scan
+
+# Every 3 hours (off the top of the hour): claim the next sky tiles, blink NEOWISE / ZTF / Pan-STARRS
+# epochs, vet and publish candidates. Two jobs so the long scan never holds the site-wide publish lock:
+#   scan     no site lock; claims tiles from the cursor, writes a self-contained run directory artifact
+#   publish  site lock (shared with Hunt / Archive sweep); merges the run into data/deepsky and deploys
+# Public repository + standard runner = no Actions minutes charged.
+on:
+  schedule:
+    - cron: "41 */3 * * *"
+  workflow_dispatch:
+    inputs:
+      tiles:
+        description: "Tiles to claim from the cursor"
+        default: "4"
+      at:
+        description: "Scan only the tile containing RA,Dec in degrees (e.g. 133.79,-7.245); empty = cursor"
+        default: ""
+      archives:
+        description: "Archives (comma list)"
+        default: "NEOWISE,ZTF,PS1"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write      # Pages deployment + keyless Google auth (Workload Identity Federation)
+  actions: write       # keep-alive (re-enable this workflow)
+
+# One deep-sky run at a time end to end, so the file cursor can never hand out a tile twice.
+concurrency:
+  group: deep-sky
+  cancel-in-progress: false
+
+env:
+  DEEPSKY_CRON: "41 */3 * * *"
+  DEEPSKY_CONTACT: ${{ vars.DEEPSKY_CONTACT }}
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install --disable-pip-version-check -q -r requirements-deepsky.txt
+
+      # The published tree (incl. data/deepsky/cursor.json) rides in the Actions cache; read it only.
+      - uses: actions/cache/restore@v5
+        with:
+          path: data
+          key: hunter-data-${{ github.run_id }}-deepsky
+          restore-keys: hunter-data-
+
+      - name: Google auth (keyless)
+        if: vars.FIREBASE_PROJECT_ID != ''
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - name: Firestore client
+        if: vars.FIREBASE_PROJECT_ID != ''
+        run: python -m pip install -q -r requirements-firebase.txt
+
+      - name: Scan tiles
+        env:                       # inputs go through the environment, never straight into the shell line
+          TILES: ${{ inputs.tiles || '4' }}
+          AT: ${{ inputs.at }}
+          ARCHIVES: ${{ inputs.archives || 'NEOWISE,ZTF,PS1' }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          case "$TILES" in (*[!0-9]*|'') echo "::error::tiles must be a number"; exit 1;; esac
+          python -m pipeline.deep_sky.run_tile_scan scan --data data/deepsky --run-dir _deepsky_run --cache /tmp/deepsky-cache \
+            --tiles "$TILES" --archives "$ARCHIVES" --max-minutes 32 ${AT:+--at "$AT"}
+
+      - name: Summary
+        if: always()
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, pathlib
+          p = pathlib.Path("_deepsky_run/run.json")
+          if not p.exists():
+              print("No run.json was written."); raise SystemExit
+          r = json.loads(p.read_text())
+          print(f"**{r['tiles_scanned']} tile(s) scanned, {r['tiles_failed']} re-queued, {len(r['candidates'])} candidate(s)** "
+                f"in {r['duration_s']} s; {r['http']['requests']} requests, {r['http']['mb']} MB; JPL SB-Ident calls: {r.get('jpl_calls', 0)}\n")
+          print("| Tile | RA | Dec | Archive | Frames | Epochs | Candidates | Notes |\n|---|---|---|---|---|---|---|---|")
+          for t in r["tiles"]:
+              for a, i in (t.get("archives") or {"-": {}}).items():
+                  notes = "; ".join((i.get("log") or [])[-1:] + (i.get("errors") or [])[:1])[:120]
+                  print(f"| {t['id']} | {t['ra']:.4f} | {t['dec']:+.4f} | {a} | {i.get('frames', '-')} | {len(i.get('epochs', []))} | {t.get('candidates', 0)} | {notes} |")
+          unc = [c for c in r["candidates"] if c["class"] == "UNCATALOGED_CANDIDATE"]
+          if unc:
+              print("\n| Uncataloged | Score | Regime | Motion | Archive |\n|---|---|---|---|---|")
+              for c in sorted(unc, key=lambda c: -c["score"])[:15]:
+                  m = c["motion"]
+                  print(f"| {c['id']} | {c['score']} | {c['regime']} | {m.get('rate')} {m.get('unit')} | {c['archive']} |")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deepsky-run
+          path: _deepsky_run
+          retention-days: 3
+          if-no-files-found: ignore
+
+  publish:
+    needs: scan
+    if: always() && needs.scan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Same lock as Hunt (live) and Archive sweep: one writer of data/ and of the Pages deployment.
+    concurrency:
+      group: site
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup                 # restores the newest data/ (SOHO + deep-sky)
+      - run: python -m pip install --disable-pip-version-check -q -r requirements-deepsky.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: deepsky-run
+          path: _deepsky_run
+
+      - name: Google auth (keyless)
+        if: vars.FIREBASE_PROJECT_ID != ''
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - name: Firebase clients
+        if: vars.FIREBASE_PROJECT_ID != ''
+        run: python -m pip install -q -r requirements-firebase.txt
+
+      - name: Merge into the registry
+        env:
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          DEEPSKY_BUCKET: ${{ vars.DEEPSKY_BUCKET }}
+        continue-on-error: false
+        run: python -m pipeline.deep_sky.run_tile_scan merge --data data/deepsky --run-dir _deepsky_run
+
+      - id: publish
+        uses: ./.github/actions/publish
+
+      - name: Alert on strong uncataloged candidates
+        if: env.ALERT_WEBHOOK_URL != ''
+        env:
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, urllib.request
+          r = json.loads(pathlib.Path("_deepsky_run/run.json").read_text())
+          hits = [c for c in r["candidates"] if c["class"] == "UNCATALOGED_CANDIDATE" and c["score"] >= 70]
+          if hits:
+              best = max(hits, key=lambda c: c["score"])
+              text = (f"Deep-Sky Blink: {len(hits)} strong uncataloged candidate(s); best {best['id']} "
+                      f"({best['archive']}, {best['regime']}, score {best['score']}) https://comets.ournightsky.us/deepsky.html#{best['id']}")
+              body = json.dumps({"text": text, "content": text}).encode()
+              urllib.request.urlopen(urllib.request.Request(os.environ["ALERT_WEBHOOK_URL"], body,
+                                                            {"Content-Type": "application/json"}), timeout=15)
+          PY
+
+      # Scheduled workflows in public repos are disabled after 60 days without repository activity.
+      - name: Keep the schedule alive
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/deep_sky_tile_scan.yml/enable" || echo "::warning::keep-alive call failed"

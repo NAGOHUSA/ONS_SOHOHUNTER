@@ -95,3 +95,12 @@ export async function saveBookmark(b) {
   if (!f.user) throw new Error("Sign in to sync bookmarks.");
   await f.fs.setDoc(f.fs.doc(f.db, "users", f.user.uid, "bookmarks", b.id), { ...b, createdAt: f.fs.serverTimestamp() });
 }
+
+/** Deep-sky registry review (High-Priority Follow-Up, Submitted, Known Body, Artifact). Review map only. */
+export async function saveDeepSkyReview(candidate, status, note) {
+  const f = await sdk();
+  if (!canReview()) throw new Error("Your account is not a reviewer yet.");
+  await f.fs.setDoc(f.fs.doc(f.db, "deep_sky_candidates", candidate.id), {
+    review: { status, note: (note || "").slice(0, 500), by: f.user.uid, byName: f.user.displayName || "reviewer", at: f.fs.serverTimestamp() },
+  }, { merge: true });
+}

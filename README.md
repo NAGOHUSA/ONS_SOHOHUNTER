@@ -12,6 +12,21 @@ a static site where a person can blink, difference and measure the candidates.
 A candidate here is a lead for a human to check, not a discovery. Confirmations come from
 the [Sungrazer Project](https://sungrazer.nrl.navy.mil/).
 
+## Second section: Deep-Sky Blink ([/deepsky.html](https://comets.ournightsky.us/deepsky.html))
+
+Every three hours a separate workflow (`deep_sky_tile_scan.yml`) claims the next 9′ sky tiles
+(ecliptic and high-galactic-latitude fields first), pulls every useful epoch from WISE/NEOWISE,
+ZTF and Pan-STARRS1, puts them on one WCS grid, PSF- and photometry-matches them, subtracts a
+template of the other epochs, links what moves (arcsec/yr proper motions and arcsec/h solar-system
+motion) and vets every survivor against Gaia DR3, CatWISE2020, AllWISE and JPL (SB-Ident,
+Horizons, SBDB). The workbench blinks each candidate on the common grid and exports MPC 80-column
+and ADES reports. Details, maths and schemas: [docs/DEEP_SKY_PIPELINE.md](docs/DEEP_SKY_PIPELINE.md).
+
+```bash
+pip install -r requirements-deepsky.txt
+python -m pipeline.deep_sky.run_tile_scan all --at 133.79,-7.245 --archives NEOWISE   # finds WISE 0855-0714
+```
+
 ## Quick start (no accounts needed)
 
 ```bash

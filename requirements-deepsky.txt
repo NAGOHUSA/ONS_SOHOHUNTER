@@ -1,0 +1,3 @@
+-r requirements.txt
+# Deep-sky blink pipeline (pipeline/deep_sky): FITS + WCS (SIP/TPV) handling.
+astropy>=6.0

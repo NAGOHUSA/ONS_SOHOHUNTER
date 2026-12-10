@@ -1,2 +1,4 @@
-# Only for `python -m hunter sync` / `sweep-queue` (optional Firestore bridge).
+# Only for `python -m hunter sync` / `sweep-queue` and the deep-sky Firestore cursor / registry mirror.
 google-cloud-firestore>=2.16
+# Only used when the DEEPSKY_BUCKET repository variable is set (Cloud Storage needs the Blaze plan).
+google-cloud-storage>=2.14
