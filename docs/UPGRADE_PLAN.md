@@ -337,6 +337,16 @@ check), `accuracy.yml` (weekly injection-recovery on real frames), `scripts/smok
   fields filled; the math question, the honeypot and Save are deliberately left to the person.
   Nothing was submitted during testing.
 
+**2026-12-10, timer moved to Cloudflare.** GitHub's scheduler has not started a single
+scheduled run in this repository since 2026-10-30 (all workflows, including Deep-sky; manual
+and push runs always work; settings checked). Cloudflare Worker `ons-hunt-timer`
+(`cloudflare/hunt-timer/`, account support@nagoh.us) now calls `workflow_dispatch` on cron:
+hunt every 4 h at :17, deep-sky every 3 h at :41, accuracy Sundays 06:29 UTC. It needs the
+secret `GH_TOKEN` (fine-grained PAT, this repo only, Actions read/write, expires after a
+year: renew it). Health: `https://ons-hunt-timer.round-surf-f7de.workers.dev/`. The GitHub
+`schedule:` blocks are left in place; if GitHub ever fires them too, the `site` concurrency
+group just queues the duplicate.
+
 ## 9. Not yet run, and assumptions
 
 * **On GitHub so far:** `ci.yml`, `hunt.yml`, `sweep.yml` and `accuracy.yml` have all run

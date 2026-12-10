@@ -4,6 +4,8 @@ compatibility_date = "2026-12-01"
 workers_dev = true
 
 # Must match the keys of SCHEDULE in worker.js exactly. Times are UTC.
+# Cloudflare counts weekdays 1-7 from SUNDAY, so "29 6 * * 1" is Sunday 06:29 UTC here
+# (on GitHub it meant Monday). Deployed 2026-12-10 via the dashboard on the support@nagoh.us account.
 [triggers]
 crons = ["17 */4 * * *", "41 */3 * * *", "29 6 * * 1"]
 
