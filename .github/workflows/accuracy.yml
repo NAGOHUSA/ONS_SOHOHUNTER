@@ -5,7 +5,7 @@ name: Accuracy check (injection-recovery)
 # instrument change, this is where it shows up. Results go to the run summary only.
 on:
   schedule:
-    - cron: "29 6 * * 1"
+    - cron: "31 6 * * 1"
   workflow_dispatch:
 
 permissions:

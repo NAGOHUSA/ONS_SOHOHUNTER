@@ -7,7 +7,7 @@ name: Deep-sky tile scan
 # Public repository + standard runner = no Actions minutes charged.
 on:
   schedule:
-    - cron: "41 */3 * * *"
+    - cron: "43 */3 * * *"
   workflow_dispatch:
     inputs:
       tiles:
