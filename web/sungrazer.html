@@ -27,19 +27,21 @@
 
   <h2>Set it up once (pick one)</h2>
   <div class="card">
-    <h3>A. Automatic: userscript</h3>
+    <h3>A. Recommended: one bookmark</h3>
     <ol>
-      <li>Install the free <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener">Tampermonkey</a> extension (Chrome, Edge, Safari, Firefox).</li>
-      <li>Open <a href="sungrazer-fill.user.js">sungrazer-fill.user.js</a> and press <b>Install</b>.</li>
-      <li>From then on the form fills itself the moment it opens from the Comet Hunter.</li>
+      <li>Show your bookmarks bar (Ctrl+Shift+B, or Cmd+Shift+B on a Mac), then drag this button onto it:
+        <a class="bm" id="bm" href="#">Fill Sungrazer</a></li>
+      <li>When the form opens from the Comet Hunter, click that bookmark once. Every field fills in within a few seconds.</li>
     </ol>
+    <p class="muted">The same button is in the Comet Hunter's report dialog. No extension or permissions needed.</p>
   </div>
   <div class="card" style="margin-top:10px">
-    <h3>B. No extension: bookmarklet</h3>
+    <h3>B. Fully automatic: userscript</h3>
     <ol>
-      <li>Show your bookmarks bar, then drag this button onto it:
-        <a class="bm" id="bm" href="#">Fill Sungrazer report</a></li>
-      <li>When the form opens from the Comet Hunter, click that bookmark once.</li>
+      <li>Install the free <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener">Tampermonkey</a> extension.</li>
+      <li>Chrome and Edge only: open <code>chrome://extensions</code>, choose <b>Details</b> on Tampermonkey, set <b>Site access</b> to <b>On all sites</b> and turn on <b>Allow User Scripts</b> (older versions: turn on <b>Developer mode</b>). Without this the script never runs.</li>
+      <li>Open <a href="sungrazer-fill.user.js">sungrazer-fill.user.js</a> and press <b>Install</b>. From then on the form fills itself.</li>
+      <li>If it doesn't, the bookmark above always works.</li>
     </ol>
   </div>
 

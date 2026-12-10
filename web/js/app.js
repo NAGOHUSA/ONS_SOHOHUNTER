@@ -660,8 +660,19 @@ function checkReport() {
   return problems.length === 0 ? rows : null;
 }
 
+const SG_BM_KEY = "ons-sungrazer-bookmarklet";
+function bookmarkletHref() {
+  const src = new URL("js/sungrazer-fill.js", location.href).href;
+  return `javascript:(function(){var s=document.createElement('script');s.src='${src}?v='+Date.now();document.head.appendChild(s);})();`;
+}
+
 function bindReportDialog() {
   const f = $("#sgForm");
+  const bm = $("#sgBm");
+  bm.href = bookmarkletHref();
+  bm.addEventListener("click", (e) => { e.preventDefault(); toast("Drag this button onto your bookmarks bar, don't click it here."); });
+  bm.addEventListener("dragend", () => { lsSet(SG_BM_KEY, true); $("#sgBmHint").innerHTML = "Saved? When the Sungrazer form opens, click your <b>Fill Sungrazer</b> bookmark once."; });
+  if (lsGet(SG_BM_KEY, false)) $("#sgBmHint").innerHTML = "When the Sungrazer form opens, click your <b>Fill Sungrazer</b> bookmark once (it does nothing if the userscript already filled it).";
   f.addEventListener("input", checkReport);
   f.addEventListener("change", checkReport);
   $("#sgDialog").addEventListener("close", () => {
@@ -682,7 +693,7 @@ function bindReportDialog() {
     const sent = lsGet(SG_SENT_KEY, {}); sent[sgCtx.id] = new Date().toISOString().slice(0, 16) + ":00Z"; lsSet(SG_SENT_KEY, sent);
     window.__lastSungrazerUrl = `${CONFIG.links.sungrazerReport}#ons=${b64}`;
     window.open(window.__lastSungrazerUrl, "_blank");
-    toast("Form opened in a new tab. Answer its math question, Preview, then Save.");
+    toast("Form opened in a new tab. Click your “Fill Sungrazer” bookmark there, check the fields, answer the math question, then Save.");
     renderDetail();
   });
 }

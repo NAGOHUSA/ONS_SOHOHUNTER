@@ -149,3 +149,8 @@ ol.check { margin: 8px 0 0; padding-left: 18px; color: var(--mute); font-size: 1
 .dlg label .muted { margin: 2px 0 0; font-size: 11.5px; }
 #sgCheck.bad { color: var(--red); } #sgCheck.good { color: var(--green); }
 @media (max-width: 980px) { .dlg .form { grid-template-columns: 1fr; } }
+
+/* Sungrazer bookmarklet button in the report dialog */
+.sg-bm { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px dashed var(--line, #2a3242); border-radius: 10px; }
+.sg-bm .bm { flex: none; display: inline-block; padding: 7px 13px; border-radius: 9px; background: var(--amber, #f5b04a); color: #1a1203; font-weight: 600; text-decoration: none; cursor: grab; }
+.sg-bm .muted { font-size: 12.5px; line-height: 1.35; }
