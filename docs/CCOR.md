@@ -1,0 +1,84 @@
+# NOAA CCOR-1 and CCOR-2
+
+Added 2026-12-12. Two more coronagraphs run through the same pipeline as LASCO C2/C3 and
+appear as tabs on the site.
+
+| | CCOR-1 | CCOR-2 |
+|---|---|---|
+| Spacecraft | GOES-19 (geostationary) | SOLAR-1 / SWFO-L1 (Sun-Earth L1) |
+| Field used | 5-20 R☉ | 6.4-21.5 R☉ |
+| Plate scale (pipeline frame) | 38.66″/px | 48.55″/px |
+| Cadence, delay | 15 min, ~15 min | 15 min, ~15 min |
+| Sungrazer camera name | `CCOR1` | `CCOR2` |
+| Report pixel frame | 2048x1920, upper left | 2048x1920, upper left |
+| JPL Horizons observer | `500@-160133` | `500@-231` |
+
+## Data source
+
+`https://services.swpc.noaa.gov/products/ccor{1,2}/fits/`: calibrated 2048x1920 float FITS,
+8.6 MB each, kept for about 3.5 weeks. Each file is reduced once on download to a 1024x960
+array (2x2 binned, ~3 MB) plus a JSON copy of its pointing, and the FITS is deleted
+(`hunter/sources/ccor_swpc.py`). The reduced frames ride in the Actions cache, so a 4-hourly run
+downloads ~16 new frames per camera (~275 MB in total), not the whole window.
+
+NOAA's 8-bit JPEG2000 quick-looks were tried first and rejected: they are background-subtracted
+and clipped at zero, and on the same window the detector found 331 stars per frame in them
+against 1,401 in the FITS.
+
+## Geometry
+
+There is no Sun marker on these images. Everything comes from the header of each frame:
+
+* **Sun centre**: helioprojective (0,0) through the header WCS.
+* **Roll**: the images are celestial-north-up (CCOR-1) or close to it; the pipeline works
+  ecliptic-north-up, and the angle between the two swings ±23.4° through the year. It is
+  computed per frame.
+* **Lens**: the header's ZPN polynomial (differs from a tangent plane by ~3 px at the edge).
+* **Sun's position on the sky**: from the spacecraft position in the header (`HAE*_OBS`).
+  Those longitudes are J2000, settled by where the stars fall: with J2000, theta Oph, xi Oph,
+  44 Oph, 51 Oph, omicron Oph, 24 Oph and 26 Oph land within 2 px on a real CCOR-1 frame; with
+  ecliptic-of-date they miss by ~35 px.
+* **Pixel frame**: the 1024x960 frame is padded with 32 blank rows above and below so every
+  camera is 1024x1024 in the viewer. Report positions are converted back:
+  `report = (x * 2, (y - 32) * 2)`. The site does this wherever it shows or sends positions.
+
+## Camera-specific handling
+
+* **Moon (CCOR-1 only)**: from geostationary orbit the Moon crosses the field for a few hours
+  around each new moon. It is only 1.3-2.7x the coronal background there (earthshine), so it is
+  blanked by its computed position (Horizons, GOES-19 as observer) with an image-shape fallback.
+* **Eclipses (CCOR-1 only)**: frames flagged `E_ECLPSE` / `M_ECLPSE` in the header are skipped
+  (Earth-shadow seasons around the equinoxes).
+* **Pylon**: not blanked in the FITS; the strip along it is amplified noise and is masked.
+* **Detector columns**: three or more candidates confined to one image column are flagged
+  `detector_column` and marked down together. A single vertical track is left alone.
+* **Reports**: a candidate is matched to a filed Sungrazer report up to 4 h after the report's
+  last position (all cameras).
+* Thresholds: 5.0σ detection, 6-point minimum track, 12 px edge margin (`INSTRUMENT_DEFAULTS`
+  in `hunter/config.py`; override in `[CCOR1.*]` / `[CCOR2.*]` tables of `config/hunter.toml`).
+
+## Measured on real frames (2026-12-08 to 12-12)
+
+| Test | Result |
+|---|---|
+| CCOR-1, 2026-12-08 19:00 → 12-09 04:45 (Moon in the field for the last 4.5 h) | Sungrazer report `report_bb_20261208200450` recovered: rank 1, score 88.8, 10 detections, 0.8 px from the reported path extrapolated; nothing else above "weak" |
+| CCOR-2, 2026-12-11 06:00 → 13:45 (Kreutz comet `report_jr_20261211061318`) | **Not detected.** The comet is there (5σ in a 13-frame co-add along the reported path) but only ~1.4σ per frame |
+| Live window 2026-12-12 05:00 → 12:45 | CCOR-1: 0 strong, 1 possible. CCOR-2: 0 strong, 6 possible |
+| Injection-recovery, found at SNR 4 / 5 / 6 / 8 / 12 (6 per bin) | CCOR-1: 0 / 17 / 50 / 100 / 100 %. CCOR-2: 0 / 50 / 83 / 100 / 100 % |
+| Runtime, all four cameras, CCOR frames cached | 2 min 37 s |
+
+## Limits
+
+* Most comets reported from CCOR-2 are fainter than this detector's per-frame threshold, as the
+  Kreutz test above shows. Hunters find them by eye on full-resolution frames. The pipeline
+  catches the brighter ones, labels the ones already reported, and gives you the frames,
+  overlays and report form for the rest. A shift-and-stack search along the Kreutz corridor
+  would reach the faint ones; it is not built.
+* The viewer shows CCOR frames as local contrast (each pixel relative to its neighbourhood),
+  not brightness, so the corona looks flat and CMEs look like edges. Positions are unaffected.
+* NOAA keeps ~3.5 weeks of FITS, so archive sweeps for these cameras cannot go further back.
+* Star positions have a consistent ~1.5 px offset in x that was not tracked down. It is inside
+  every matching tolerance.
+* Not exercised yet: an Earth-eclipse season, a GOES-19 yaw flip, and Horizons having no
+  GOES-19 ephemeris for "now" (the code falls back to a geocentric observer for planets and to
+  the image-based Moon check).

@@ -96,10 +96,11 @@ def _sun_true(dt: datetime) -> tuple[float, float]:
     return lon, R
 
 
-def sun_state_meeus(dt: datetime) -> SunState:
+def sun_state_meeus(dt: datetime, observer_fraction: float = L1_FRACTION) -> SunState:
     """Geocentric apparent Sun scaled to L1. Good to ~0.01 deg for Earth, but
     SOHO's halo orbit moves the apparent Sun by up to ~0.26 deg, so use the
-    Horizons provider when sub-degree positions of *other* bodies matter."""
+    Horizons provider when sub-degree positions of *other* bodies matter.
+    ``observer_fraction`` = 1 for an Earth-orbiting observer (GOES)."""
     lon, R = _sun_true(dt)
     T = centuries_j2000(dt)
     omega = math.radians(125.04 - 1934.136 * T)
@@ -107,15 +108,25 @@ def sun_state_meeus(dt: datetime) -> SunState:
     from datetime import timedelta
     lon2, _ = _sun_true(dt + timedelta(hours=1))
     rate = ((lon2 - lon + 540.0) % 360.0) - 180.0
-    return SunState(app, 0.0, R * L1_FRACTION, rate, "meeus-geocentric")
+    return SunState(app, 0.0, R * observer_fraction, rate, "meeus-geocentric")
 
 
-def observer_helio_j2000(dt: datetime) -> np.ndarray:
-    """Approximate heliocentric J2000-ecliptic position of SOHO (AU)."""
+def sun_state_from_observer(obs_au: Sequence[float], rate_deg_h: float, source: str = "frame-header",
+                            frame: str = "j2000") -> SunState:
+    """Sun as seen from a heliocentric ecliptic observer position (AU): the
+    spacecraft position NOAA writes into every CCOR header (HAE axes)."""
+    x, y, z = (float(v) for v in obs_au)
+    r = math.sqrt(x * x + y * y + z * z)
+    return SunState(math.degrees(math.atan2(-y, -x)) % 360.0, math.degrees(math.asin(-z / r)), r, rate_deg_h, source, frame)
+
+
+def observer_helio_j2000(dt: datetime, observer_fraction: float = L1_FRACTION) -> np.ndarray:
+    """Approximate heliocentric J2000-ecliptic position of the observer (AU):
+    on the Sun-Earth line, at ``observer_fraction`` of Earth's distance."""
     lon, R = _sun_true(dt)
     T = centuries_j2000(dt)
     lon_e = math.radians((lon + 180.0 - PRECESSION_DEG_PER_CENTURY * T) % 360.0)
-    r = R * L1_FRACTION
+    r = R * observer_fraction
     return np.array([r * math.cos(lon_e), r * math.sin(lon_e), 0.0])
 
 
@@ -129,11 +140,41 @@ class Camera:
     center: tuple[float, float]        # Sun centre (x, y), origin upper-left
     roll_deg: float = 0.0              # CCW rotation of sky in the image
     size: int = 1024
+    # Lens mapping, if it is not a plain tangent plane: radius on the detector (radians at the
+    # nominal plate scale) = sum(radial[m] * theta**m), theta = angle from the axis. This is the
+    # FITS "ZPN" polynomial the CCOR headers carry; it differs from tan(theta) by ~0.6 % (3 px)
+    # at the edge of the CCOR-1 field. Applied about the Sun, which is within 25 px of the true
+    # optical axis: that shortcut costs < 0.5 px at the very edge.
+    radial: tuple[float, ...] | None = None
+
+    def _lens(self, theta):
+        return sum(c * theta ** m for m, c in enumerate(self.radial))
+
+    def _distort(self, xi, eta):
+        """Tangent-plane offsets -> offsets as this lens images them."""
+        t = np.hypot(xi, eta)                                   # tan(theta)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            f = np.where(t > 1e-9, self._lens(np.arctan(t)) / t, 1.0)
+        return xi * f, eta * f
+
+    def _undistort(self, xi, eta):
+        R = np.hypot(xi, eta)
+        theta = R.copy() if isinstance(R, np.ndarray) else np.asarray(R, dtype=float)
+        c = self.radial
+        for _ in range(4):                                      # Newton: converges in 2-3 steps at these angles
+            d = sum(m * c[m] * theta ** (m - 1) for m in range(1, len(c)))
+            theta = theta - (self._lens(theta) - R) / np.where(np.abs(d) > 1e-9, d, 1.0)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            f = np.where(R > 1e-9, np.tan(theta) / R, 1.0)
+        return xi * f, eta * f
 
     def offsets_to_pixel(self, xi_rad, eta_rad):
         """Tangent-plane offsets (east, north; radians) -> pixel (x, y)."""
-        xi = np.asarray(xi_rad, dtype=float) * ARCSEC_PER_RAD / self.plate_scale
-        eta = np.asarray(eta_rad, dtype=float) * ARCSEC_PER_RAD / self.plate_scale
+        xi, eta = np.asarray(xi_rad, dtype=float), np.asarray(eta_rad, dtype=float)
+        if self.radial is not None:
+            xi, eta = self._distort(xi, eta)
+        xi = xi * ARCSEC_PER_RAD / self.plate_scale
+        eta = eta * ARCSEC_PER_RAD / self.plate_scale
         c, s = math.cos(math.radians(self.roll_deg)), math.sin(math.radians(self.roll_deg))
         # unrolled: east is -x, north is -y (y grows downward)
         dx, dy = -xi, -eta
@@ -146,6 +187,8 @@ class Camera:
         c, s = math.cos(math.radians(self.roll_deg)), math.sin(math.radians(self.roll_deg))
         dx, dy = c * px - s * py, s * px + c * py
         k = self.plate_scale / ARCSEC_PER_RAD
+        if self.radial is not None:
+            return self._undistort(-dx * k, -dy * k)
         return -dx * k, -dy * k
 
     def radius_rsun(self, x, y, rsun_arcsec: float):
@@ -304,16 +347,17 @@ def _tau_grid(span_days: float, n: int = 240) -> np.ndarray:
 
 
 def group_corridors(dt: datetime, cam: Camera, groups: dict[str, list[Elements]] | None = None,
-                    span_days: float = 3.0, max_r_px: float | None = None) -> list[Corridor]:
+                    span_days: float = 3.0, max_r_px: float | None = None,
+                    observer_fraction: float = L1_FRACTION) -> list[Corridor]:
     """Projected track of every group member orbit as it would appear at
     ``dt`` for *any* perihelion time: the locus a group comet must lie on,
     plus the apparent velocity it would have at each point."""
     groups = groups or load_groups()
-    obs0 = observer_helio_j2000(dt)
+    obs0 = observer_helio_j2000(dt, observer_fraction)
     from datetime import timedelta
     h = 0.5 / 24.0                                   # +-30 min for velocity
-    obs_p = observer_helio_j2000(dt + timedelta(days=h))
-    obs_m = observer_helio_j2000(dt - timedelta(days=h))
+    obs_p = observer_helio_j2000(dt + timedelta(days=h), observer_fraction)
+    obs_m = observer_helio_j2000(dt - timedelta(days=h), observer_fraction)
     max_r = max_r_px if max_r_px is not None else cam.size * 0.75
     taus = _tau_grid(span_days)
     out: list[Corridor] = []

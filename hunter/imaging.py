@@ -8,6 +8,11 @@ from PIL import Image
 
 
 def load_rgb(path: str | Path) -> np.ndarray:
+    """An image file as float32 RGB, or a reduced CCOR frame (``.npz``, see
+    sources/ccor_swpc.py) as a float32 2-D intensity array."""
+    if str(path).endswith(".npz"):
+        with np.load(path) as z:
+            return z["img"].astype(np.float32)
     with Image.open(path) as im:
         return np.asarray(im.convert("RGB"), dtype=np.float32)
 
@@ -23,6 +28,22 @@ def to_intensity(rgb: np.ndarray) -> np.ndarray:
 
 def load_intensity(path: str | Path) -> np.ndarray:
     return to_intensity(load_rgb(path))
+
+
+def pad_square(img: np.ndarray, size: int, pad_top: int) -> np.ndarray:
+    """Put a product that is shorter than ``size`` rows (CCOR: 1024x960) on a
+    ``size`` x ``size`` canvas, ``pad_top`` blank rows above it. Square frames
+    pass through. Everything downstream (viewer, cut-outs, corridors) can then
+    assume one frame shape; only Sungrazer report coordinates need the offset
+    taken back out (``Instrument.to_report_xy``)."""
+    h, w = img.shape[:2]
+    if h == size and w == size:
+        return img
+    if w != size or h + pad_top > size:
+        raise ValueError(f"expected a {size}px-wide frame at most {size - pad_top}px tall, got {w}x{h}")
+    out = np.zeros((size, size) + img.shape[2:], dtype=img.dtype)
+    out[pad_top:pad_top + h] = img
+    return out
 
 
 def find_sun_marker(rgb: np.ndarray, expected_r_px: float, search_px: int = 60,

@@ -17,11 +17,14 @@ import urllib.parse
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+from ..config import INSTRUMENTS
 from ..http import HttpClient, HttpError
 from .base import FieldContext, KnownObject
 
 SITE = "https://sungrazer.nrl.navy.mil"
-LISTING = SITE + "/plain-text-reports?items_per_page=60"
+# 100 per page: since CCOR-2 came online most reports are for that camera, and the
+# newest 60 no longer reach back a full day for C2/C3.
+LISTING = SITE + "/plain-text-reports?items_per_page=100"
 _ID = re.compile(r"report_?([a-z]+)_?(\d{14})", re.I)
 _FRAME = re.compile(r"(?<!\d)([0-2]\d):?([0-5]\d)\s+(\d{1,4}(?:\.\d+)?)\s+(\d{1,4}(?:\.\d+)?)(?!\d)")
 _TYPES = ("Potential Comet", "Known Comet Now Entering", "Possible Fragment/Companion", "Correction",
@@ -99,6 +102,22 @@ def to_upper_left_1024(rep: Report, x: float, y: float) -> tuple[float, float]:
     return x * k, y * k
 
 
+def to_pipeline_xy(rep: Report, x: float, y: float, instrument: str) -> tuple[float, float]:
+    """A reported position in the pixel frame the pipeline works in for that
+    camera. LASCO: 1024-px upper-left. CCOR: reports are measured on the
+    2048x1920 image; the pipeline frame is that image halved and padded."""
+    inst = INSTRUMENTS.get(instrument)
+    if inst is None or (inst.native == (1024, 1024) and not inst.pad_top):
+        return to_upper_left_1024(rep, x, y)
+    w = float(rep.size or round(inst.native[0] * inst.report_scale))
+    h = w * inst.native[1] / inst.native[0]
+    if "Right" in rep.origin:
+        x = (w - 1) - x
+    if "Lower" in rep.origin:
+        y = (h - 1) - y
+    return inst.from_report_xy(x, y, w)
+
+
 class SungrazerReportsProvider:
     name = "sungrazer_reports"
 
@@ -144,7 +163,7 @@ class SungrazerReportsProvider:
                     day = day + timedelta(days=1)
                     t = day.replace(hour=h, minute=mi)
                 prev = t
-                ux, uy = to_upper_left_1024(rep, x, y)
+                ux, uy = to_pipeline_xy(rep, x, y, ctx.instrument)
                 ts.append(t); xs.append(ux); ys.append(uy)
             if ts[-1] < ctx.start - timedelta(hours=12) or ts[0] > ctx.end + timedelta(hours=12):
                 continue

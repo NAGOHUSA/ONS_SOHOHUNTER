@@ -76,13 +76,19 @@ def match_known(times: Sequence[datetime], xs: Sequence[float], ys: Sequence[flo
     for obj in known:
         if obj.kind == "star":
             continue
-        seps = []
+        # A filed report covers the hour or two its author measured; the same comet is usually
+        # still in the field hours later. Follow a report's own motion for up to 4 h past its last
+        # position, with a tolerance that grows as the straight-line guess ages.
+        reach = 4.0 if obj.kind == "report" and len(obj.times) >= 2 else 1.0
+        seps, slack = [], []
         for t, x, y in zip(times, xs, ys):
-            p = obj.position(t)
+            p = obj.position(t, reach)
             if p is not None:
                 seps.append(float(np.hypot(p[0] - x, p[1] - y)))
+                beyond = max((obj.times[0] - t).total_seconds(), (t - obj.times[-1]).total_seconds(), 0.0) / 3600.0
+                slack.append(2.0 * max(beyond - 1.0, 0.0))
         if len(seps) >= 2:
             med = float(np.median(seps))
-            if med <= tol_px and (best is None or med < best[1]):
+            if med <= tol_px + float(np.median(slack)) and (best is None or med < best[1]):
                 best = (obj, med)
     return best

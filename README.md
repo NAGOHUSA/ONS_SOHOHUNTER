@@ -1,10 +1,12 @@
 # ONS_SOHOHUNTER
 
-Comet and transient hunting workbench for SOHO/LASCO C2 and C3, behind
-**[comets.ournightsky.us](https://comets.ournightsky.us)**.
+Comet and transient hunting workbench for four coronagraphs: SOHO/LASCO C2 and C3, and
+NOAA's CCOR-1 (GOES-19) and CCOR-2 (SOLAR-1), behind
+**[comets.ournightsky.us](https://comets.ournightsky.us)**. The CCOR cameras are described
+in [docs/CCOR.md](docs/CCOR.md).
 
 Every four hours a GitHub Action pulls the latest coronagraph frames from the NASA SOHO
-archive, removes background stars by their shared drift, links what is left into
+archive and NOAA's Space Weather Prediction Center, removes background stars by their shared drift, links what is left into
 multi-frame tracks, scores each track on independent evidence, cross-checks it against
 JPL Horizons and the reports already filed with the NRL Sungrazer Project, and publishes
 a static site where a person can blink, difference and measure the candidates.
@@ -48,7 +50,7 @@ python -m http.server 8765 -d _site
 
 | Command | What it does |
 |---|---|
-| `python -m hunter hunt` | live window for C2 and C3 → `data/` |
+| `python -m hunter hunt` | live window for C2, C3, CCOR1 and CCOR2 → `data/` (`--instruments C3,CCOR1` to pick) |
 | `python -m hunter sweep --instrument C3 --start 2025-07-23T18:00:00Z --end 2025-07-25T06:00:00Z` | archival sweep → `data/sweeps/<id>/` |
 | `python -m hunter inject --instrument C3` | injection-recovery: recall by SNR and false-candidate load on today's real frames |
 | `python -m hunter sync` | push candidates to Firestore, export review state (optional) |
@@ -83,6 +85,7 @@ re-run `python -m hunter inject` afterwards.
 ## Credits
 
 Imagery courtesy of the SOHO/LASCO consortium; SOHO is a project of international
-cooperation between ESA and NASA. Ephemerides from the JPL Horizons system. Report
+cooperation between ESA and NASA. CCOR-1 and CCOR-2 data courtesy of the NOAA Space Weather
+Prediction Center; the instruments were built by the U.S. Naval Research Laboratory. Ephemerides from the JPL Horizons system. Report
 cross-checks use the public pages of the NRL Sungrazer Project.
 Built by [Nagoh Creative](https://nagohcreative.com) for [Our Night Sky](https://ournightsky.us).

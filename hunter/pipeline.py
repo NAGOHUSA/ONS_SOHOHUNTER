@@ -17,12 +17,12 @@ from .clutter import apply_mask, busy_mask
 from .config import INSTRUMENTS, HunterConfig, for_instrument
 from .detect import detect_all
 from .drift import estimate_drift, tag_sidereal
-from .imaging import to_intensity, load_rgb
-from .preprocess import build_stack
+from .imaging import load_rgb, pad_square, to_intensity
+from .preprocess import build_stack, header_geometry, mask_discs
 from .report import SCHEMA, build_candidate, inherit_ids, make_strip
 from .scoring import compute_features, score_features, tier
 from .sources.base import FrameRef
-from .timeutil import cadence_report, iso
+from .timeutil import cadence_report, iso, parse_iso
 from .tracking import link_tracks
 
 log = logging.getLogger("hunter")
@@ -44,6 +44,26 @@ def _corridor_json(corridors: Sequence[G.Corridor], size: int) -> dict[str, list
     return out
 
 
+def sun_from_header(geom: dict | None) -> G.SunState | None:
+    """Apparent Sun from the spacecraft position in the frame headers, with
+    its rate of motion taken from the two ends of the window."""
+    if not geom or not geom.get("observer"):
+        return None
+    (t0, p0), (t1, p1) = geom["observer"]
+    a, b = G.sun_state_from_observer(p0, 0.0), G.sun_state_from_observer(p1, 0.0)
+    dt_h = (parse_iso(t1) - parse_iso(t0)).total_seconds() / 3600.0
+    if dt_h <= 0.25:
+        return None
+    rate = (((b.lon_deg - a.lon_deg + 540.0) % 360.0) - 180.0) / dt_h
+    mid = [(u + v) / 2.0 for u, v in zip(p0, p1)]
+    return G.sun_state_from_observer(mid, rate, "frame-header", HEADER_ECLIPTIC_FRAME)
+
+
+# NOAA's HAE (heliocentric Aries ecliptic) spacecraft position: which equinox the longitudes refer
+# to was settled against star positions on real CCOR-1 and CCOR-2 frames (see docs/CCOR.md).
+HEADER_ECLIPTIC_FRAME = "j2000"
+
+
 def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path], cfg: HunterConfig, *,
                strips_dir: Path | None = None, providers: Sequence[KnownObjectProvider] = (),
                sun: G.SunState | None = None, previous: Sequence[dict] = (), source_name: str = "",
@@ -58,18 +78,63 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
     inst = INSTRUMENTS[instrument]
     times = [r.time for r in refs]
     t_mid = times[len(times) // 2]
-    sun = sun or G.sun_state_meeus(t_mid)
+    # Cameras without a limb marker (CCOR) are calibrated from the header NOAA puts in every frame.
+    geom = header_geometry(paths, inst) if len(paths) else None
+    if stack is not None and geom is None:
+        geom = stack.extra.get("geom")
+    sun = sun or sun_from_header(geom) or G.sun_state_meeus(t_mid, inst.observer_fraction)
 
     if stack is None:                       # tests / injection pass a prepared stack
-        stack = build_stack(paths, times, inst, sun.rsun_arcsec, cfg.detect)
-    dets = detect_all(stack, cfg.detect)
+        stack = build_stack(paths, times, inst, sun.rsun_arcsec, cfg.detect, geom)
+    stack.extra["geom"] = geom
+    roll0 = geom["roll_deg"] if geom else 0.0
+    radial = geom.get("radial") if geom else None
+    cam0 = G.Camera(inst.plate_scale, stack.sun_center, roll0, inst.size, radial)
 
-    cam0 = G.Camera(inst.plate_scale, stack.sun_center, 0.0, inst.size)
+    known: list[KnownObject] = []
+    checks: dict[str, str] = {}
+
+    def ask_providers(camera: G.Camera) -> None:
+        ctx = FieldContext(instrument, camera, sun, times[0], times[-1])
+        for prov in providers:
+            try:
+                objs = prov.objects(ctx)
+                known.extend(objs)
+                checks[prov.name] = f"ok ({len(objs)})"
+            except Exception as e:                      # a failed catalogue must not kill the run
+                checks[prov.name] = f"failed: {type(e).__name__}: {str(e)[:120]}"
+                log.warning("known-object provider %s failed: %s", prov.name, e)
+
+    if geom:
+        # Header-calibrated cameras know their orientation up front, so the catalogues can be asked
+        # before detection. That matters for CCOR-1: the Moon has to be blanked first.
+        ask_providers(cam0)
+        if inst.moon:
+            moon = next((k for k in known if k.name == "Moon"), None)
+            if moon is not None:
+                # 0.27 deg is the largest the Moon gets from geostationary orbit; +16 px for its glow
+                # and for the hourly ephemeris being interpolated along a curved (parallax) path.
+                radius = 0.27 * 3600.0 / inst.plate_scale + 16.0
+                hit = mask_discs(stack, [moon.position(t) for t in times], radius)
+                stack.extra["bright_body_frames"] = sorted(set(stack.extra.get("bright_body_frames", [])) | set(hit))
+            # The Horizons provider only lists bodies near the field, so "no Moon" with a working
+            # Horizons means it is elsewhere; without Horizons only the image-based check ran.
+            if moon is not None:
+                checks["moon_mask"] = "ok (ephemeris)"
+            elif checks.get("horizons", "").startswith("ok"):
+                checks["moon_mask"] = "ok (Moon not near the field)"
+            else:
+                checks["moon_mask"] = "image only (no ephemeris)"
+
+    dets = detect_all(stack, cfg.detect)
     expected = G.expected_star_drift(sun, cam0)
     drift = estimate_drift(dets, stack.hours, expected, cfg.drift)
     tag_sidereal(dets, stack.hours, drift, cfg.drift, stack.fov.shape)
-    roll = drift.roll_deg if drift.measured and abs(drift.roll_deg) > 1.0 else 0.0
-    cam = G.Camera(inst.plate_scale, stack.sun_center, roll, inst.size)
+    if geom:                                # the header knows the roll better than ~30 stars do
+        roll = roll0
+    else:
+        roll = drift.roll_deg if drift.measured and abs(drift.roll_deg) > 1.0 else 0.0
+    cam = G.Camera(inst.plate_scale, stack.sun_center, roll, inst.size, radial)
 
     pool = [d.subset(~d.sidereal & (d.snr >= cfg.track.k_link)) for d in dets]
     clutter = busy_mask(pool, stack.fov.shape)
@@ -84,22 +149,12 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
     min_speed = cfg.track.min_speed_arcsec_h / inst.plate_scale
     tracks, link_stats = link_tracks(pool, stack.hours, cfg.track, min_speed, vmax, stack.valid_at, acc)
 
-    # ---- known objects ------------------------------------------------------
-    ctx = FieldContext(instrument, cam, sun, times[0], times[-1])
-    known: list[KnownObject] = []
-    checks: dict[str, str] = {}
-    for prov in providers:
-        try:
-            objs = prov.objects(ctx)
-            known.extend(objs)
-            checks[prov.name] = f"ok ({len(objs)})"
-        except Exception as e:                      # a failed catalogue must not kill the run
-            checks[prov.name] = f"failed: {type(e).__name__}: {str(e)[:120]}"
-            log.warning("known-object provider %s failed: %s", prov.name, e)
+    if not geom:                                # LASCO: orientation comes from the star drift measured above
+        ask_providers(cam)
 
-    corridors = G.group_corridors(t_mid, cam)
+    corridors = G.group_corridors(t_mid, cam, observer_fraction=inst.observer_fraction)
     sigma_grp = cfg.score.group_sigma_rsun * stack.rsun_px
-    tol_known = cfg.score.known_match_px * (2.5 if instrument == "C2" else 1.0)
+    tol_known = cfg.score.known_match_px * inst.known_tol
     km_px = cam.km_per_pixel(sun.dist_au)
     valid_area = float((stack.fov & ~clutter).sum())
 
@@ -127,6 +182,7 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
         forced_by_id[id(c)] = feats["_forced"]
         cands.append(c)
 
+    flag_detector_columns(cands, cfg)
     cands.sort(key=lambda c: -c["score"])
     cands = cands[: cfg.score.max_candidates]
     inherit_ids(cands, previous)
@@ -154,7 +210,12 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
                                 "expected": [round(expected[0], 3), round(expected[1], 3)],
                                 "pairs": drift.n_pairs},
             "roll_deg": round(drift.roll_deg, 2) if drift.measured else None,
+            "roll_header_deg": round(roll0, 2) if geom else None,
+            "roll_used_deg": round(roll, 2),
+            "pad_top": inst.pad_top,
         },
+        "report_frame": inst.report_frame,
+        "bright_body_frames": stack.extra.get("bright_body_frames", []),
         "noise": {"detections_per_frame": int(np.median([len(d) for d in dets])),
                   "sidereal_fraction": round(n_sid / max(sum(len(d) for d in dets), 1), 3),
                   "pool_per_frame": int(np.median([len(d) for d in pool])),
@@ -178,11 +239,54 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
     return WindowResult(report, len(tracks))
 
 
+def flag_detector_columns(cands: list[dict[str, Any]], cfg: HunterConfig, width_px: float = 2.5, min_tracks: int = 3) -> int:
+    """A real object makes one track. A misbehaving detector column makes
+    several: noise peaks that all sit on the same x and link up at assorted
+    speeds (seen in CCOR-1 while the Moon is in the field, and in CCOR-2).
+    Three or more candidates confined to one column are flagged and marked
+    down together. A lone vertical track is left alone: Kreutz comets in
+    CCOR-2 climb almost straight up the image."""
+    cols = []
+    for c in cands:
+        xs = [p["x"] for p in c["positions"]]
+        cols.append((float(np.median(xs)), max(xs) - min(xs)))
+    hit = 0
+    for i, c in enumerate(cands):
+        if cols[i][1] > width_px or c["class"] != "candidate":
+            continue
+        mates = sum(1 for j in range(len(cands)) if cols[j][1] <= width_px and abs(cols[j][0] - cols[i][0]) <= width_px)
+        if mates >= min_tracks:
+            c["flags"].append("detector_column")
+            c["score"] = round(c["score"] * 0.55, 1)
+            c["tier"] = tier(c["score"], cfg)
+            hit += 1
+    return hit
+
+
 def _mirror_name(name: str) -> str:
     return Path(name).with_suffix(".webp").name
 
 
-def mirror_frame(src: Path, dest_dir: Path, quality: int = 0) -> Path:
+def flatten_for_display(img: np.ndarray, scale_px: int = 25, span: float = 0.10) -> np.ndarray:
+    """8-bit view of a calibrated coronagraph frame for the blink viewer.
+
+    The corona spans five decades while a faint comet is a ~1 % bump on its
+    local background, so no global stretch can show both in 8 bits. Each
+    pixel is divided by the mean of its ``scale_px`` neighbourhood instead:
+    the corona flattens to mid-grey and anything compact (stars, planets,
+    comets) or sharp-edged (CME fronts) stands out by its *relative*
+    brightness, +-``span`` mapped to black..white. Pixel values are therefore
+    contrast, not brightness; positions are untouched."""
+    from scipy import ndimage as ndi
+    sky = img > 0
+    num = ndi.uniform_filter(np.where(sky, img, 0.0).astype(np.float32), scale_px, mode="nearest")
+    den = ndi.uniform_filter(sky.astype(np.float32), scale_px, mode="nearest")
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ratio = np.where(sky & (den > 0.2) & (num > 0), img * den / num - 1.0, -span)
+    return np.clip(127.5 + 127.5 * ratio / span, 0, 255).astype(np.uint8)
+
+
+def mirror_frame(src: Path, dest_dir: Path, quality: int = 0, inst=None) -> Path:
     """Write a grayscale WebP copy for the web viewer. Same-origin (or CORS
     enabled), so the browser may read pixels for difference and centroid work.
 
@@ -193,7 +297,13 @@ def mirror_frame(src: Path, dest_dir: Path, quality: int = 0) -> Path:
     dest = Path(dest_dir) / _mirror_name(src.name)
     if dest.exists():
         return dest
-    gray = np.clip(to_intensity(load_rgb(src)), 0, 255).astype(np.uint8)
+    img = to_intensity(load_rgb(src))
+    if str(src).endswith(".npz"):           # calibrated float frame (CCOR): needs a display stretch
+        gray = flatten_for_display(img)
+    else:
+        gray = np.clip(img, 0, 255).astype(np.uint8)
+    if inst is not None:                    # CCOR frames are 1024x960: same square canvas as the pipeline
+        gray = pad_square(gray, inst.size, inst.pad_top)
     dest.parent.mkdir(parents=True, exist_ok=True)
     if quality <= 0:
         Image.fromarray(gray).save(dest, "WEBP", lossless=True, method=4)

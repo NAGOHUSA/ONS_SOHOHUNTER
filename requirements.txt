@@ -1,4 +1,6 @@
-# Detection pipeline. Deliberately small: no OpenCV, no astropy.
+# Detection pipeline. Deliberately small: no OpenCV.
 numpy>=1.26
 scipy>=1.11
 pillow>=10.3
+# Only to read NOAA's tile-compressed CCOR FITS (hunter/sources/ccor_swpc.py); imported lazily.
+astropy>=6.0

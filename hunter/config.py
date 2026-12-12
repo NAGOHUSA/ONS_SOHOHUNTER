@@ -13,20 +13,71 @@ from typing import Any
 
 @dataclass(frozen=True)
 class Instrument:
-    key: str                       # "C2" / "C3"
+    key: str                       # "C2" / "C3" / "CCOR1" / "CCOR2" (the Sungrazer camera names)
     plate_scale: float             # arcsec / px in the 1024 product
-    sun_center: tuple[float, float]  # fallback if the marker ring is not found
+    sun_center: tuple[float, float]  # fallback if neither a marker ring nor a header gives it
     inner_rsun: float              # ignore detections inside this radius
     outer_rsun: float              # ...and outside this one
     cadence_min: float             # nominal cadence
     overlay_boxes: tuple[tuple[int, int, int, int], ...] = ()  # x0, y0, x1, y1 burned-in text
-    size: int = 1024
+    size: int = 1024               # the pipeline always works on a square frame of this size
+    label: str = ""                # name shown to people
+    source: str = "lasco_nascom"   # default source adapter
+    # --- geometry -----------------------------------------------------------
+    marker: bool = True            # Sun-limb ring drawn on the image (LASCO). False: pointing comes from the frame header
+    pad_top: int = 0               # rows of padding added above a non-square product to make it size x size
+    native: tuple[int, int] = (1024, 1024)   # width, height of the product as published
+    observer_fraction: float = 0.99          # observer's distance from the Sun / Earth's (L1 = 0.99, Earth orbit = 1)
+    horizons_center: str = "500@-21"         # JPL Horizons observer code (SOHO)
+    horizons_fallback: str | None = None     # used if the spacecraft has no ephemeris for the date
+    moon: bool = False             # the Moon can cross the field (Earth-orbiting observer)
+    # Occulter pylon that is not blanked in the product: (direction from the Sun in degrees
+    # clockwise from image-up, half-width in px). The calibration divides by a vignetting
+    # function that is nearly zero there, so the strip is amplified noise.
+    pylon: tuple[float, float] | None = None
+    known_tol: float = 1.0         # x ScoreParams.known_match_px
+    # --- how Sungrazer reports for this camera are measured ------------------
+    report_size: str = "1024x1024"           # the form's "Image Size" option
+    report_scale: float = 1.0                # reported pixel = (pipeline pixel - offset) * scale
+    report_min: int = 3                      # positions needed for a report
+
+    @property
+    def report_offset(self) -> tuple[float, float]:
+        return (0.0, float(self.pad_top))
+
+    def to_report_xy(self, x: float, y: float) -> tuple[float, float]:
+        """Pipeline pixel -> the pixel a Sungrazer report states (upper-left origin)."""
+        return x * self.report_scale, (y - self.pad_top) * self.report_scale
+
+    def from_report_xy(self, x: float, y: float, report_width: float | None = None) -> tuple[float, float]:
+        """A reported pixel (measured on an image ``report_width`` wide) -> pipeline pixel."""
+        k = (self.native[0] / report_width) if report_width else 1.0 / self.report_scale
+        return x * k, y * k + self.pad_top
+
+    @property
+    def report_frame(self) -> dict:
+        return {"camera": self.key, "size": self.report_size, "scale": self.report_scale,
+                "dx": 0.0, "dy": -float(self.pad_top), "min_positions": self.report_min,
+                "width": int(round(self.native[0] * self.report_scale)),
+                "height": int(round(self.native[1] * self.report_scale))}
 
 
 INSTRUMENTS: dict[str, Instrument] = {
     # plate scales from the LASCO instrument papers / Helioviewer metadata
-    "C2": Instrument("C2", 11.9, (512.5, 518.9), 2.1, 6.6, 12.0, ((0, 975, 440, 1024),)),
-    "C3": Instrument("C3", 56.0, (505.5, 530.2), 3.9, 29.5, 12.0, ((0, 975, 440, 1024),)),
+    "C2": Instrument("C2", 11.9, (512.5, 518.9), 2.1, 6.6, 12.0, ((0, 975, 440, 1024),), label="LASCO C2",
+                     known_tol=2.5, report_min=2),
+    "C3": Instrument("C3", 56.0, (505.5, 530.2), 3.9, 29.5, 12.0, ((0, 975, 440, 1024),), label="LASCO C3"),
+    # NOAA Compact Coronagraphs: the 2048x1920 FITS binned 2x2 to 1024x960, padded to 1024x1024
+    # with 32 blank rows above and below. Scales, Sun centres and roll are read from every frame's
+    # header; the numbers here are the fallback (headers of 2026-12-11/12).
+    "CCOR1": Instrument("CCOR1", 38.6641, (501.1, 506.3), 5.0, 30.0, 15.0, label="GOES-19 CCOR-1", pylon=(180.0, 58.0),
+                        source="ccor_swpc", marker=False, pad_top=32, native=(1024, 960), observer_fraction=1.0,
+                        horizons_center="500@-160133", horizons_fallback="500@399", moon=True,
+                        report_size="2048x1920 (CCOR1)", report_scale=2.0),
+    "CCOR2": Instrument("CCOR2", 48.5468, (502.6, 524.7), 6.4, 21.5, 15.0, label="SOLAR-1 CCOR-2", pylon=(0.0, 30.0),
+                        source="ccor_swpc", marker=False, pad_top=32, native=(1024, 960), observer_fraction=0.99,
+                        horizons_center="500@-231", horizons_fallback="500@-21",
+                        report_size="2048x1920 (CCOR1)", report_scale=2.0),
 }
 
 
@@ -42,6 +93,7 @@ class DetectParams:
     missing_ratio: float = 0.30     # frame < ratio * median => telemetry drop-out block
     streak_elong: float = 2.2       # elongation above this = cosmic-ray streak
     min_frames: int = 6             # below this there is no usable background model
+    noise_tail: float = 0.0         # > 0: also size the noise by this upper percentile; for products clipped at zero (preprocess.noise_map)
 
 
 @dataclass(frozen=True)
@@ -77,7 +129,7 @@ class ScoreParams:
     keep_min: float = 35.0          # candidates below this are not written to the report
     max_candidates: int = 60
     group_sigma_rsun: float = 0.9   # corridor half-width used for group matching
-    known_match_px: float = 6.0     # ephemeris / report match radius (C3); C2 uses x2.5
+    known_match_px: float = 6.0     # ephemeris / report match radius (x Instrument.known_tol: C2 uses 2.5)
 
 
 @dataclass(frozen=True)
@@ -88,6 +140,14 @@ class HunterConfig:
     score: ScoreParams = field(default_factory=ScoreParams)
     window_hours: float = 8.0       # frames per detection window
     user_agent: str = "ONS_SOHOHUNTER/2.0 (+https://github.com/NAGOHUSA/ONS_SOHOHUNTER; comets.ournightsky.us)"
+
+
+# Built-in per-camera overrides, applied before the ``[<camera>.*]`` tables of the TOML file.
+# The CCOR values were set on real frames of 2026-12-08..12 (docs/CCOR.md has the measurements).
+INSTRUMENT_DEFAULTS: dict[str, dict[str, dict[str, Any]]] = {
+    "CCOR1": {"detect": {"edge_erode": 12, "k_detect": 5.0}, "track": {"min_points": 6}},
+    "CCOR2": {"detect": {"edge_erode": 12, "k_detect": 5.0}, "track": {"min_points": 6}},
+}
 
 
 def _merge(obj: Any, patch: dict[str, Any]) -> Any:
@@ -118,9 +178,14 @@ def load_config(path: str | Path | None = None) -> HunterConfig:
 
 
 def for_instrument(cfg: HunterConfig, key: str) -> HunterConfig:
-    patch = getattr(cfg, "_per_instrument", {}).get(key)
-    if not patch:
+    if getattr(cfg, "_resolved_for", None) == key:      # already specialised (run_window is re-entered by the harness)
         return cfg
-    out = _merge(cfg, patch)
+    out = cfg
+    for patch in (INSTRUMENT_DEFAULTS.get(key), getattr(cfg, "_per_instrument", {}).get(key)):
+        if patch:
+            out = _merge(out, patch)
+    if out is cfg:
+        return cfg
     object.__setattr__(out, "_per_instrument", getattr(cfg, "_per_instrument", {}))
+    object.__setattr__(out, "_resolved_for", key)
     return out

@@ -17,7 +17,7 @@ from ..http import HttpClient
 
 @dataclass(frozen=True)
 class FrameRef:
-    instrument: str        # "C2" / "C3"
+    instrument: str        # "C2" / "C3" / "CCOR1" / "CCOR2"
     time: datetime         # observation time, UTC
     name: str              # canonical file name, e.g. 20261209_0430_c3_1024.jpg
     url: str               # where it came from (shown to the user as provenance)
@@ -25,6 +25,8 @@ class FrameRef:
 
 class Source(Protocol):
     name: str
+    # Cameras this source serves. Absent = any (the local-directory source).
+    instruments: tuple[str, ...]
 
     def list_frames(self, instrument: str, start: datetime, end: datetime) -> list[FrameRef]:
         """Frames with start <= time <= end, sorted by time."""
@@ -39,6 +41,9 @@ def get_source(name: str, http: HttpClient, **kw) -> Source:
     if name == "lasco_nascom":
         from .lasco_nascom import LascoNascom
         return LascoNascom(http)
+    if name == "ccor_swpc":
+        from .ccor_swpc import CcorSwpc
+        return CcorSwpc(http)
     if name == "helioviewer":
         from .helioviewer import Helioviewer
         return Helioviewer(http)

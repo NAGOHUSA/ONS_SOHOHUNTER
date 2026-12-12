@@ -92,9 +92,15 @@ def build_candidate(track: Track, feats: dict[str, Any], score: float, breakdown
                      "compactness": round(feats["conc"], 2), "speed_vs_freefall": round(feats["kepler_ratio"], 2)},
         "group": None, "match": None,
         "positions": pos,
-        "sungrazer_lines": [f"{stack.times[int(f)]:%H%M} {int(round(float(x)))} {int(round(float(y)))}"
+        # In the pixel frame Sungrazer reports for this camera use (CCOR: the 2048x1920 image).
+        "sungrazer_lines": [_report_line(stack, int(f), float(x), float(y))
                             for f, x, y in zip(track.frames, track.x, track.y)],
     }
+
+
+def _report_line(stack: FrameStack, f: int, x: float, y: float) -> str:
+    rx, ry = stack.instrument.to_report_xy(x, y)
+    return f"{stack.times[f]:%H%M} {int(round(rx))} {int(round(ry))}"
 
 
 def inherit_ids(cands: list[dict], previous: Sequence[dict], tol_px: float = 1.5) -> None:

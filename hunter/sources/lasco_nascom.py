@@ -19,6 +19,7 @@ BASE = "https://soho.nascom.nasa.gov/data/REPROCESSING/Completed"
 
 class LascoNascom:
     name = "lasco_nascom"
+    instruments = ("C2", "C3")
 
     def __init__(self, http: HttpClient, size: int = 1024):
         self.http, self.size = http, size

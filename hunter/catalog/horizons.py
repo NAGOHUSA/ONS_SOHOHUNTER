@@ -1,15 +1,19 @@
 """JPL Horizons provider: the Sun, planets and any listed small bodies as
-seen from SOHO itself (Horizons observer code ``500@-21``).
+seen from the spacecraft itself (Horizons observer codes: SOHO ``500@-21``,
+GOES-19 ``500@-160133``, SOLAR-1/SWFO-L1 ``500@-231``; see
+``Instrument.horizons_center``).
 
 Using the spacecraft as the observer matters: SOHO's halo orbit shifts the
 apparent Sun by up to ~0.26 deg relative to a geocentric ephemeris, which is
-15 px in C3 and ~80 px in C2.
+15 px in C3 and ~80 px in C2. From GOES-19 it is what puts the Moon, 6 deg of
+parallax away from where the Earth's centre sees it, in the right place.
 """
 from __future__ import annotations
 
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 
+from ..config import INSTRUMENTS
 from ..geometry import SunState, ecliptic_to_offsets
 from ..http import HttpClient, HttpError
 from .base import FieldContext, KnownObject
@@ -20,10 +24,11 @@ PLANETS = {"199": "Mercury", "299": "Venus", "499": "Mars", "599": "Jupiter", "6
 SOHO = "500@-21"
 
 
-def _query(http: HttpClient, command: str, start: datetime, stop: datetime, step: str) -> list[tuple[datetime, float, float, float, float | None]]:
+def _query(http: HttpClient, command: str, start: datetime, stop: datetime, step: str,
+           center: str = SOHO) -> list[tuple[datetime, float, float, float, float | None]]:
     params = {
         "format": "text", "COMMAND": f"'{command}'", "OBJ_DATA": "'NO'", "MAKE_EPHEM": "'YES'",
-        "EPHEM_TYPE": "'OBSERVER'", "CENTER": f"'{SOHO}'",
+        "EPHEM_TYPE": "'OBSERVER'", "CENTER": f"'{center}'",
         "START_TIME": f"'{start:%Y-%m-%d %H:%M}'", "STOP_TIME": f"'{stop:%Y-%m-%d %H:%M}'", "STEP_SIZE": f"'{step}'",
         "QUANTITIES": "'31,20,9'", "CSV_FORMAT": "'YES'", "ANG_FORMAT": "'DEG'", "EXTRA_PREC": "'YES'",
     }
@@ -42,10 +47,10 @@ def _query(http: HttpClient, command: str, start: datetime, stop: datetime, step
     return rows
 
 
-def sun_state(http: HttpClient, t: datetime) -> SunState:
-    """Apparent Sun from SOHO at ``t`` (J2000-ecliptic longitudes)."""
+def sun_state(http: HttpClient, t: datetime, center: str = SOHO) -> SunState:
+    """Apparent Sun from the spacecraft at ``t`` (J2000-ecliptic longitudes)."""
     t0 = t.replace(second=0, microsecond=0)
-    rows = _query(http, "10", t0, t0 + timedelta(hours=1), "1h")
+    rows = _query(http, "10", t0, t0 + timedelta(hours=1), "1h", center)
     (_, lon0, lat0, d0, _), (_, lon1, *_rest) = rows[0], rows[1]
     rate = ((lon1 - lon0 + 540.0) % 360.0) - 180.0
     return SunState(lon0, lat0, d0, rate, "horizons-soho", "j2000")
@@ -62,12 +67,23 @@ class HorizonsProvider:
     def objects(self, ctx: FieldContext) -> list[KnownObject]:
         start = ctx.start.replace(minute=0, second=0, microsecond=0)
         stop = ctx.end.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
-        sun_rows = {r[0]: r for r in _query(self.http, "10", start, stop, "1h")}
+        inst = INSTRUMENTS.get(ctx.instrument)
+        center = inst.horizons_center if inst else SOHO
+        try:
+            sun_rows = {r[0]: r for r in _query(self.http, "10", start, stop, "1h", center)}
+        except HttpError:
+            # A spacecraft's Horizons ephemeris can end before "now" (GOES-19 is propagated from
+            # tracking data). The fallback observer is close enough for planets, not for the Moon.
+            if not (inst and inst.horizons_fallback):
+                raise
+            center = inst.horizons_fallback
+            sun_rows = {r[0]: r for r in _query(self.http, "10", start, stop, "1h", center)}
         out: list[KnownObject] = []
-        bodies = {**{k: v for k, v in PLANETS.items() if k not in ("399", "301")}, **self.extra}
+        skip = {"399"} if (inst and inst.moon and center == inst.horizons_center) else {"399", "301"}
+        bodies = {**{k: v for k, v in PLANETS.items() if k not in skip}, **self.extra}
         for cmd, label in bodies.items():
             try:
-                rows = _query(self.http, cmd, start, stop, "1h")
+                rows = _query(self.http, cmd, start, stop, "1h", center)
             except HttpError:
                 continue                     # unknown designation or transient failure: skip this body
             ts, xs, ys, mag = [], [], [], None

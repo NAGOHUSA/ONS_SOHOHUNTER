@@ -362,6 +362,16 @@ any token: each run queues its successor, starts hunt + deep-sky (+ accuracy whe
 old), then sleeps 180 min. It stops itself after 2026-12-27 (`STOP_AFTER`). Longer-term
 fix: add `GH_TOKEN` to the Cloudflare Worker and delete `timer.yml`.
 
+**2026-12-12, CCOR-1 and CCOR-2 added.** NOAA's two compact coronagraphs (GOES-19 and
+SOLAR-1/SWFO-L1) now run in every hunt beside C2/C3 and have their own tabs, sweeps, accuracy
+checks and Sungrazer report conversion (2048x1920 pixel frame). Source: NOAA SWPC FITS, reduced
+on download; reduced frames are carried in the Actions cache (`.cache/frames/CCOR*`). New
+dependency: astropy (FITS reader only). On real frames the pipeline recovered a comet reported
+from CCOR-1 on 2026-12-08 at rank 1 and did not detect a faint Kreutz comet reported from CCOR-2
+on 2026-12-11 (~1.4σ per frame). Details, measurements and limits: `docs/CCOR.md`. Also in this
+change, for all cameras: a candidate is matched to a filed report up to 4 h past the report's
+last position, and the newest 100 (was 60) reports are read.
+
 ## 9. Not yet run, and assumptions
 
 * **On GitHub so far:** `ci.yml`, `hunt.yml`, `sweep.yml` and `accuracy.yml` have all run

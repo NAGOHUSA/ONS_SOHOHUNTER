@@ -32,6 +32,7 @@ SOURCE_ID = {"C2": 4, "C3": 5}
 
 class Helioviewer:
     name = "helioviewer"
+    instruments = ("C2", "C3")
 
     def __init__(self, http: HttpClient, step_min: float = 12.0):
         self.http, self.step_min = http, step_min
