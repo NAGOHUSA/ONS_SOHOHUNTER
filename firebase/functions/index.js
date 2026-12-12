@@ -64,7 +64,7 @@ exports.dispatchSweep = onDocumentCreated(
     const d = event.data && event.data.data();
     if (!d || d.status !== "queued") return;
     const start = Date.parse(d.start), end = Date.parse(d.end);
-    if (!["C2", "C3"].includes(d.instrument) || !(end > start) || end - start > 7 * 864e5) {
+    if (!["C2", "C3", "CCOR1", "CCOR2"].includes(d.instrument) || !(end > start) || end - start > 7 * 864e5) {
       await event.data.ref.update({ status: "failed", result: { error: "invalid window (max 7 days)" } });
       return;
     }

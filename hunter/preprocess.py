@@ -11,7 +11,7 @@ import numpy as np
 from scipy import ndimage as ndi
 
 from .config import DetectParams, Instrument
-from .imaging import find_sun_marker, load_rgb, to_intensity
+from .imaging import find_sun_marker, load_rgb, pad_square, to_intensity
 
 
 @dataclass
@@ -58,6 +58,12 @@ def build_fov_mask(data: np.ndarray, median: np.ndarray, inst: Instrument, sun_c
     yy, xx = np.mgrid[0:h, 0:w]
     r = np.hypot(xx - sun_center[0], yy - sun_center[1]) / rsun_px
     fov &= (r >= inst.inner_rsun) & (r <= inst.outer_rsun)
+    if inst.pylon:
+        ang = np.radians(inst.pylon[0])
+        ux, uy = np.sin(ang), -np.cos(ang)                       # unit vector along the pylon (image y is down)
+        along = (xx - sun_center[0]) * ux + (yy - sun_center[1]) * uy
+        across = (xx - sun_center[0]) * -uy + (yy - sun_center[1]) * ux
+        fov &= ~((along > 0) & (np.abs(across) <= inst.pylon[1]))
     for x0, y0, x1, y1 in inst.overlay_boxes:
         fov[y0:y1, x0:x1] = False
     fov = ndi.binary_opening(fov, structure=np.ones((3, 3), bool))
@@ -81,11 +87,98 @@ def find_missing(data: np.ndarray, median: np.ndarray, fov: np.ndarray, p: Detec
     return out
 
 
-def noise_map(m: np.ndarray, valid: np.ndarray, tile: int) -> np.ndarray:
+def find_bright_bodies(data: np.ndarray, median: np.ndarray, fov: np.ndarray, grow: int = 14) -> np.ndarray:
+    """The Moon, seen from GOES-19, is a ~45 px disc that crosses the CCOR-1
+    field in a few hours around every new moon. Its limb and surface detail
+    would seed detections, so it is blanked (plus a margin) exactly like a
+    telemetry drop-out: no detections there, and no penalty for a track that
+    passes behind it.
+
+    This is the image-only fallback for runs without an ephemeris (see
+    ``mask_discs``, which uses the Moon's computed position). So close to the
+    Sun the Moon is lit only by earthshine and is just 1.3-2.7x the coronal
+    background (measured 2026-12-09), so it is found by shape: a compact,
+    roughly round patch 20 % or more above the background of its window."""
+    out = np.zeros(data.shape, dtype=bool)
+    box = np.ones((3, 3), bool)
+    for k in range(data.shape[0]):
+        m = (data[k] > 1.2 * median) & (median > 0.0) & fov
+        if int(m.sum()) < 500:
+            continue
+        m = ndi.binary_opening(m, structure=box, iterations=2)
+        lab, n = ndi.label(m)
+        if n == 0:
+            continue
+        hit = np.zeros(m.shape, bool)
+        for i, sl in enumerate(ndi.find_objects(lab), start=1):
+            blob = lab[sl] == i
+            area = int(blob.sum())
+            hh, ww = blob.shape
+            # a disc fills pi/4 of its bounding box; CME fronts and streamers are thin or ragged
+            if 500 <= area <= 4000 and area >= 0.6 * hh * ww and 0.7 <= hh / ww <= 1.4:
+                hit[sl] |= blob
+        if hit.any():
+            out[k] = ndi.binary_dilation(hit, iterations=grow) & fov
+    return out
+
+
+def mask_discs(stack: "FrameStack", centres: Sequence[tuple[float, float] | None], radius_px: float) -> list[int]:
+    """Blank a disc in each frame where ``centres[k]`` is not ``None`` (the
+    Moon's computed position). Returns the frames that were touched."""
+    h, w = stack.fov.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    hit = []
+    for k, c in enumerate(centres):
+        if c is None or not (-radius_px <= c[0] < w + radius_px and -radius_px <= c[1] < h + radius_px):
+            continue
+        disc = np.hypot(xx - c[0], yy - c[1]) <= radius_px
+        stack.missing[k] |= disc & stack.fov
+        if stack.snr is not None:
+            stack.snr[k][disc] = 0
+        hit.append(k)
+    return hit
+
+
+def header_geometry(paths: Sequence[str | Path], inst: Instrument) -> dict | None:
+    """Pointing for a window from the per-frame header sidecars written by
+    the CCOR source (``<frame>.json``): median Sun centre, roll and lens
+    polynomial, plus the observer position at both ends of the window.
+    ``None`` when the frames carry no header (LASCO, local fixtures)."""
+    if inst.marker:
+        return None
+    from .sources.ccor_swpc import load_sidecar
+    geoms = [g for g in (load_sidecar(p) for p in paths) if g and g.get("sun_center")]
+    if len(geoms) < max(2, len(paths) // 2):
+        return None
+    cx = float(np.median([g["sun_center"][0] for g in geoms]))
+    cy = float(np.median([g["sun_center"][1] for g in geoms])) + inst.pad_top
+    rolls = np.array([g["roll_deg"] for g in geoms])
+    with_obs = [g for g in geoms if g.get("observer_hae_au") and g.get("time")]
+    rs = [g["rsun_arcsec"] for g in geoms if g.get("rsun_arcsec")]
+    return {
+        "sun_center": (cx, cy),
+        "roll_deg": float(np.median(rolls)), "roll_spread_deg": float(rolls.max() - rolls.min()),
+        "plate_scale": float(np.median([g["plate_scale"] for g in geoms])),
+        "radial": tuple(geoms[0]["radial"]) if geoms[0].get("radial") else None,
+        "rsun_arcsec": float(np.median(rs)) if rs else None,
+        "parity_ok": all(g.get("parity_ok", True) for g in geoms),
+        "observer": [(g["time"], g["observer_hae_au"]) for g in (with_obs[0], with_obs[-1])] if len(with_obs) >= 2 else None,
+        "sun_moon_deg": [g.get("sun_moon_deg") for g in geoms],
+        "frames_with_header": len(geoms),
+    }
+
+
+def noise_map(m: np.ndarray, valid: np.ndarray, tile: int, tail: float = 0.0) -> np.ndarray:
     """Robust local sigma (1.4826 * MAD) on a tile grid, bilinearly upsampled.
     Local, because photon noise in a bright streamer is several times that of
     the dark outer field, and a global threshold would either flood the
-    streamers with false peaks or go blind everywhere else."""
+    streamers with false peaks or go blind everywhere else.
+
+    ``tail`` (a percentile, e.g. 97.7 = +2 sigma) adds a second estimate from
+    the upper tail of each tile and keeps the larger. On clean Gaussian noise
+    the two agree. Where the product has been clipped at zero (CCOR level 3)
+    most pixels are identical, the MAD is 0, and only the tail still measures
+    the speckle a real point source has to beat."""
     h, w = m.shape
     th, tw = h // tile, w // tile
     a = np.where(valid, m, np.nan)[: th * tile, : tw * tile].reshape(th, tile, tw, tile).swapaxes(1, 2).reshape(th, tw, -1)
@@ -95,6 +188,10 @@ def noise_map(m: np.ndarray, valid: np.ndarray, tile: int) -> np.ndarray:
             warnings.simplefilter("ignore", RuntimeWarning)
             med = np.nanmedian(a, axis=2)
             sig = 1.4826 * np.nanmedian(np.abs(a - med[..., None]), axis=2)
+            if tail > 0.0:
+                from statistics import NormalDist
+                z = NormalDist().inv_cdf(tail / 100.0)
+                sig = np.fmax(sig, (np.nanpercentile(a, tail, axis=2) - med) / z)
     enough = np.isfinite(a).sum(axis=2) >= 0.25 * tile * tile
     good = enough & np.isfinite(sig) & (sig > 0)
     glob = float(np.median(sig[good])) if good.any() else 1.0
@@ -105,8 +202,10 @@ def noise_map(m: np.ndarray, valid: np.ndarray, tile: int) -> np.ndarray:
 
 
 def build_stack(paths: Sequence[str | Path], times: Sequence[datetime], inst: Instrument, rsun_arcsec: float,
-                p: DetectParams) -> FrameStack:
-    """Load frames (already sorted by time) and build the calibrated stack."""
+                p: DetectParams, geom: dict | None = None) -> FrameStack:
+    """Load frames (already sorted by time) and build the calibrated stack.
+    ``geom`` (from :func:`header_geometry`) supplies the Sun centre for
+    cameras whose frames have no limb marker."""
     if len(paths) != len(times):
         raise ValueError("paths and times differ in length")
     if len(paths) < p.min_frames:
@@ -116,28 +215,40 @@ def build_stack(paths: Sequence[str | Path], times: Sequence[datetime], inst: In
     pick = set(np.linspace(0, len(paths) - 1, min(5, len(paths))).round().astype(int).tolist())
     for i, path in enumerate(paths):
         rgb = load_rgb(path)
-        if rgb.shape[0] != inst.size or rgb.shape[1] != inst.size:
-            raise ValueError(f"{path}: expected {inst.size}px frame, got {rgb.shape[:2]}")
-        if i in pick:
+        try:
+            rgb = pad_square(rgb, inst.size, inst.pad_top)
+        except ValueError as e:
+            raise ValueError(f"{path}: {e}") from None
+        if i in pick and inst.marker:
             rgbs_for_marker.append(rgb)
         frames.append(to_intensity(rgb))
-    marker = find_sun_marker(np.median(np.stack(rgbs_for_marker), axis=0), rsun_arcsec / inst.plate_scale)
+    center, src = None, None
+    if inst.marker:
+        marker = find_sun_marker(np.median(np.stack(rgbs_for_marker), axis=0), rsun_arcsec / inst.plate_scale)
+        center = (marker[0], marker[1]) if marker else None
+    elif geom:
+        center, src = tuple(geom["sun_center"]), "header"
     return stack_from_arrays(np.stack(frames).astype(np.float32), times, [Path(x).name for x in paths], inst,
-                             rsun_arcsec, p, (marker[0], marker[1]) if marker else None)
+                             rsun_arcsec, p, center, center_source=src)
 
 
 def stack_from_arrays(data: np.ndarray, times: Sequence[datetime], names: Sequence[str], inst: Instrument,
-                      rsun_arcsec: float, p: DetectParams, sun_center: tuple[float, float] | None = None) -> FrameStack:
+                      rsun_arcsec: float, p: DetectParams, sun_center: tuple[float, float] | None = None,
+                      center_source: str | None = None) -> FrameStack:
     """Background model, masks and SNR maps for an (n, H, W) intensity cube.
     Separate from file loading so tests and the injection harness can feed
     synthetic or modified frames."""
     median = np.median(data, axis=0)
     expected_r = rsun_arcsec / inst.plate_scale
-    src = "marker" if sun_center is not None else "default"
+    src = (center_source or "marker") if sun_center is not None else "default"
     sun_center = sun_center or inst.sun_center
 
     fov = build_fov_mask(data, median, inst, sun_center, expected_r, p)
     missing = find_missing(data, median, fov, p)
+    bodies = None
+    if inst.moon:
+        bodies = find_bright_bodies(data, median, fov)
+        missing |= bodies
 
     n = data.shape[0]
     snr = np.zeros(data.shape, dtype=np.float16)
@@ -151,14 +262,17 @@ def stack_from_arrays(data: np.ndarray, times: Sequence[datetime], names: Sequen
         wide = ndi.gaussian_filter(res, p.bg_sigma)
         hp[k] = res - wide
         m = ndi.gaussian_filter(res, p.psf_sigma) - wide
-        sig = noise_map(m, valid, p.noise_tile)
+        sig = noise_map(m, valid, p.noise_tile, p.noise_tail)
         noise[k] = sig[:: p.noise_tile, :: p.noise_tile]
         snr[k] = np.clip(np.where(valid, m / sig, 0.0), -300, 300).astype(np.float16)
         quality[k] = 1.0 - min(1.0, 2.0 * float(missing[k].sum()) / fov_area)
 
     hours = np.array([(t - times[0]).total_seconds() / 3600.0 for t in times])
+    extra = {"noise_grid": noise}
+    if bodies is not None:
+        extra["bright_body_frames"] = [int(k) for k in np.nonzero(bodies.any(axis=(1, 2)))[0]]
     return FrameStack(inst, list(times), list(names), hours, data, median, fov, missing,
-                      sun_center, src, expected_r, snr, hp, quality, {"noise_grid": noise})
+                      sun_center, src, expected_r, snr, hp, quality, extra)
 
 
 def noise_grid_shape(shape: tuple[int, int], tile: int) -> tuple[int, int]:

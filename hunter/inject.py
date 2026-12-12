@@ -101,7 +101,8 @@ def inject(stack, comets: Sequence[Injected], cfg: HunterConfig, psf_sigma: floa
             amp = c.snr * sig / gain
             psf = amp * np.exp(-((xx - (x - xi)) ** 2 + (yy - (y - yi)) ** 2) / (2 * psf_sigma ** 2))
             data[k, yi - 4:yi + 5, xi - 4:xi + 5] += psf.astype(np.float32)
-    return np.clip(data, 0, 255)
+    # 8-bit products saturate; calibrated float frames (CCOR) do not
+    return np.clip(data, 0, 255) if float(stack.data.max()) <= 255.0 else data
 
 
 def match_truth(cands: Sequence[dict], comets: Sequence[Injected], t0_iso_hours, tol_px: float = 2.5):
@@ -132,10 +133,14 @@ def run_injection(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Pat
     icfg = for_instrument(cfg, instrument)
     inst = INSTRUMENTS[instrument]
     times = [r.time for r in refs]
-    sun = sun or G.sun_state_meeus(times[len(times) // 2])
-    base = build_stack(paths, times, inst, sun.rsun_arcsec, icfg.detect)
-    cam = G.Camera(inst.plate_scale, base.sun_center, 0.0, inst.size)
-    center = base.sun_center if base.sun_center_source == "marker" else None
+    from .pipeline import sun_from_header
+    from .preprocess import header_geometry
+    geom = header_geometry(paths, inst)
+    sun = sun or sun_from_header(geom) or G.sun_state_meeus(times[len(times) // 2], inst.observer_fraction)
+    base = build_stack(paths, times, inst, sun.rsun_arcsec, icfg.detect, geom)
+    base.extra["geom"] = geom
+    cam = G.Camera(inst.plate_scale, base.sun_center, geom["roll_deg"] if geom else 0.0, inst.size)
+    center = base.sun_center if base.sun_center_source in ("marker", "header") else None
 
     from .timeutil import parse_iso
 
@@ -151,7 +156,8 @@ def run_injection(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Pat
     for _ in range(trials):
         comets = draw_population(rng, per_trial, snrs, base, cam, sun)
         data = inject(base, comets, icfg)
-        st = stack_from_arrays(data, times, base.names, inst, sun.rsun_arcsec, icfg.detect, center)
+        st = stack_from_arrays(data, times, base.names, inst, sun.rsun_arcsec, icfg.detect, center,
+                               center_source=base.sun_center_source if center else None)
         rep = run_window(instrument, refs, paths, cfg, sun=sun, stack=st).report
         found, used = match_truth(rep["candidates"], comets, hours_of)
         for c, hit in zip(comets, found):

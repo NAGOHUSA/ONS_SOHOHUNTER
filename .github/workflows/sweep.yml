@@ -9,7 +9,7 @@ on:
       instrument:
         description: "Camera"
         type: choice
-        options: [C3, C2]
+        options: [C3, C2, CCOR1, CCOR2]
         default: C3
       start:
         description: "Start (ISO UTC), e.g. 2011-12-14T00:00:00Z"

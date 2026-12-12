@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        instrument: [C3, C2]
+        instrument: [C3, C2, CCOR1, CCOR2]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

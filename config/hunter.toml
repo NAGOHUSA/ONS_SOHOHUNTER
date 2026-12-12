@@ -1,5 +1,6 @@
 # ONS_SOHOHUNTER tunables. Every key is optional; defaults are in hunter/config.py.
-# Per-instrument overrides go in [C2.*] / [C3.*] tables.
+# Per-instrument overrides go in [C2.*] / [C3.*] / [CCOR1.*] / [CCOR2.*] tables.
+# The CCOR cameras also have built-in defaults (INSTRUMENT_DEFAULTS in hunter/config.py, docs/CCOR.md).
 # After changing anything, run:  python -m hunter inject --instrument C3 --hours 8
 # and compare recall / false-candidate counts with docs/TUNING.md.
 

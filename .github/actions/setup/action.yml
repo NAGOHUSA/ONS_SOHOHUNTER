@@ -10,6 +10,8 @@ runs:
         cache-dependency-path: requirements*.txt
     - shell: bash
       run: python -m pip install --disable-pip-version-check -q -r requirements.txt
+    # .cache/frames/CCOR* are the reduced NOAA frames (3 MB each instead of an 8.6 MB FITS download);
+    # the hunt prunes them to the current window.
     # data/ is the published tree (reports, strips, mirrored frames). It is NOT in git:
     # it rides in the Actions cache from one run to the next. Keys are immutable, so each
     # run saves under its own run id and restores the most recent earlier one.
@@ -18,5 +20,7 @@ runs:
         path: |
           data
           .cache/http
+          .cache/frames/CCOR1
+          .cache/frames/CCOR2
         key: hunter-data-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: hunter-data-
