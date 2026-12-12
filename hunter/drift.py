@@ -72,7 +72,12 @@ def estimate_drift(dets: list[Detections], hours: np.ndarray, expected: tuple[fl
     edges = np.arange(-lim, lim + binw, binw)
     H, _, _ = np.histogram2d(v[:, 0], v[:, 1], bins=[edges, edges])
     H = H + np.roll(H, 1, 0) + np.roll(H, 1, 1) + np.roll(np.roll(H, 1, 0), 1, 1)   # 2x2 box: no bin-edge splitting
-    ix, iy = np.unravel_index(int(H.argmax()), H.shape)
+    # Look for the mode only at speeds stars can have. Slowly evolving coronal structure (a bright
+    # streamer) yields many near-zero-velocity pairs that would otherwise win and void the measurement.
+    gx, gy = np.meshgrid(edges[:-1], edges[:-1], indexing="ij")
+    speed = np.hypot(gx, gy)
+    band = (speed >= 0.5 * v_exp) & (speed <= 1.6 * v_exp)
+    ix, iy = np.unravel_index(int(np.where(band, H, -1.0).argmax()), H.shape)
     peak = float(H[ix, iy])
     bg = float(np.median(H[H > 0])) if (H > 0).any() else 0.0
     c = np.array([edges[ix], edges[iy]])           # centre of the 2x2 box

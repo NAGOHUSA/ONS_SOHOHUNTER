@@ -387,3 +387,5 @@ last position, and the newest 100 (was 60) reports are read.
 * **Bright-star table**: 37 stars; six were checked on real frames.
 * **Roll**: the NASA JPEGs were ecliptic-north-up on the test dates. The pipeline measures
   roll from the star drift each run instead of trusting that.
+
+- 2026-12-12: C2 star drift went unmeasured all day (a bright streamer gave many near-stationary pairs, so the drift mode locked on zero). The mode is now searched only at plausible sidereal speeds; 4 windows re-run (Dec 10–12) all measure within 3%. Regression test added. Timer chain healthy: hunt + deep-sky every 3 h since Dec 10, all succeeded.
