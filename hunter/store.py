@@ -3,7 +3,7 @@
     data/
       status.json                 health of the last run (always written)
       index.json                  what exists: runs per instrument, sweeps
-      latest_C2.json, latest_C3.json
+      latest_C2.json, latest_C3.json, latest_CCOR1.json, latest_CCOR2.json
       reports/<INST>/<run_id>.json
       strips/<candidate_id>.png
       frames/<INST>/<name>.webp   rolling mirror for the blink viewer

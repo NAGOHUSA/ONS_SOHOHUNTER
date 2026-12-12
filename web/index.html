@@ -16,13 +16,15 @@
     <span><b>Comet Hunter</b><small>SOHO LASCO workbench</small></span>
   </a>
   <nav class="seg sitenav" aria-label="Section">
-    <a href="./" aria-current="page">SOHO LASCO</a>
+    <a href="./" aria-current="page">Coronagraphs</a>
     <a href="deepsky.html">Deep-Sky Blink</a>
   </nav>
   <button class="health" id="health" title="Pipeline status" data-level="load"><i></i><span id="healthText">Loading…</span></button>
   <div class="seg" id="instSeg" role="tablist" aria-label="Instrument">
     <button data-inst="C2" role="tab">C2 <small>2–6 R☉</small></button>
     <button data-inst="C3" role="tab">C3 <small>4–30 R☉</small></button>
+    <button data-inst="CCOR1" role="tab" title="NOAA GOES-19 Compact Coronagraph">CCOR-1 <small>5–20 R☉</small></button>
+    <button data-inst="CCOR2" role="tab" title="NOAA SOLAR-1 (SWFO-L1) Compact Coronagraph">CCOR-2 <small>6–21 R☉</small></button>
   </div>
   <button class="btn ghost" id="authBtn" hidden>Sign in</button>
 </header>
@@ -114,7 +116,7 @@
         <h3>Sweep an archive window</h3>
         <p class="muted">Runs the same detection on historical frames (1996 → today) and ranks what cannot be explained by stars, planets or known reports. Keep windows short: a day is ~7 detection windows.</p>
         <form id="sweepForm" class="form">
-          <label>Camera <select name="instrument"><option>C3</option><option>C2</option></select></label>
+          <label>Camera <select name="instrument"><option>C3</option><option>C2</option><option value="CCOR1">CCOR-1 (last ~3 weeks only)</option><option value="CCOR2">CCOR-2 (last ~3 weeks only)</option></select></label>
           <label>From (UT) <input type="datetime-local" name="start" required></label>
           <label>To (UT) <input type="datetime-local" name="end" required></label>
           <label class="full">Note <input type="text" name="note" maxlength="200" placeholder="Why this window? (optional)"></label>
@@ -164,7 +166,7 @@
     <label>Comet group <select name="group"><option value="">Not sure</option><option>Kreutz</option><option>Meyer</option>
       <option>Kracht</option><option>Marsden</option><option>Kracht II</option><option>Non-Group</option></select></label>
     <label id="sgRefWrap">Referenced report (UT) <input type="datetime-local" name="ref" step="1"></label>
-    <label class="full">Positions: frame time (UT), x, y on the 1024×1024 image, origin upper left. Edit or delete lines freely.
+    <label class="full">Positions: frame time (UT), x, y on the <span id="sgFrameSize">1024×1024</span> image, origin upper left. Edit or delete lines freely.
       <textarea name="frames" rows="8" class="mono" spellcheck="false"></textarea></label>
     <label class="full">Note to admin <input type="text" name="note" maxlength="250"></label>
     <p class="full muted" id="sgCheck"></p>

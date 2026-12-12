@@ -166,7 +166,7 @@ export class Viewer {
 
     if (cal && s.show.rings) {
       const [cx, cy] = cal.sun_center, k = (W / SIZE) * s.zoom;
-      const steps = this.report.instrument === "C2" ? [3, 4, 5, 6] : [5, 10, 15, 20, 25];
+      const steps = this.report.instrument === "C2" ? [3, 4, 5, 6] : this.report.instrument === "C3" ? [5, 10, 15, 20, 25] : [5, 10, 15, 20];
       for (const n of steps) {
         ring(cx, cy, n * cal.rsun_px * k, "rgba(160,180,210,.22)", [3 * dpr, 5 * dpr]);
         const [sx, sy] = this.toScreen(cx, cy - n * cal.rsun_px);

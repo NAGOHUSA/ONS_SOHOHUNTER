@@ -62,7 +62,7 @@ service cloud.firestore {
             && r.note is string && r.note.size() <= 500
             && r.byName is string && r.byName.size() <= 80
             && r.at == request.time
-            && request.resource.data.instrument in ['C2', 'C3']
+            && request.resource.data.instrument in ['C2', 'C3', 'CCOR1', 'CCOR2']
             && isoLike(request.resource.data.firstSeen);
       }
     }
@@ -89,7 +89,7 @@ service cloud.firestore {
                   && (resource.data.uid == request.auth.uid || isAdmin());
       allow create: if isReviewer()
                     && request.resource.data.keys().hasOnly(['instrument', 'start', 'end', 'note', 'status', 'uid', 'byName', 'createdAt'])
-                    && request.resource.data.instrument in ['C2', 'C3']
+                    && request.resource.data.instrument in ['C2', 'C3', 'CCOR1', 'CCOR2']
                     && isoLike(request.resource.data.start) && isoLike(request.resource.data.end)
                     && request.resource.data.status == 'queued'
                     && request.resource.data.uid == request.auth.uid

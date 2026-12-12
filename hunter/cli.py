@@ -52,20 +52,28 @@ def _extra_bodies(manual: Path) -> dict[str, str]:
         return {}
 
 
-def _sun(http: HttpClient, t: datetime, offline: bool) -> G.SunState:
+def _sun(http: HttpClient, t: datetime, offline: bool, instrument: str = "C3") -> G.SunState | None:
+    """Apparent Sun for the camera's own vantage point. ``None`` for the CCOR
+    cameras: their frames carry the spacecraft position, and the pipeline
+    works the Sun out from that (falling back to the built-in ephemeris)."""
+    inst = INSTRUMENTS[instrument]
+    if not inst.marker:
+        return None
     if not offline:
         try:
             from .catalog.horizons import sun_state
-            return sun_state(http, t)
+            return sun_state(http, t, inst.horizons_center)
         except Exception as e:                      # Horizons down: degrade, do not stop
             log.warning("Horizons unavailable (%s); using built-in solar ephemeris", e)
-    return G.sun_state_meeus(t)
+    return G.sun_state_meeus(t, inst.observer_fraction)
 
 
 def _gather(sources, instrument: str, start: datetime, end: datetime, cache: Path):
     """List + fetch with source fallback. Returns (refs, paths, source_name, errors)."""
     errors = []
     for src in sources:
+        if instrument not in getattr(src, "instruments", (instrument,)):
+            continue                                # e.g. the NASA LASCO archive has no CCOR frames
         try:
             refs = src.list_frames(instrument, start, end)
             if not refs:
@@ -82,7 +90,24 @@ def _gather(sources, instrument: str, start: datetime, end: datetime, cache: Pat
                 return got_refs, paths, src.name, errors
         except Exception as e:
             errors.append(f"{src.name}: {type(e).__name__}: {e}")
+    if not errors:
+        errors.append(f"no source configured for {instrument} (try --source {INSTRUMENTS[instrument].source})")
     return [], [], "", errors
+
+
+def _prune_frame_cache(folder: Path, oldest: datetime) -> int:
+    """Reduced CCOR frames are kept between runs (they ride in the Actions
+    cache, so a run downloads only what is new). Drop the ones that have
+    left the window, or the cache would grow by ~300 MB a day."""
+    from .timeutil import parse_frame_time
+    n = 0
+    for p in folder.glob("*.np[yz]"):
+        t = parse_frame_time(p.name)
+        if t is not None and t < oldest - timedelta(hours=1):
+            p.unlink(missing_ok=True)
+            p.with_suffix(".json").unlink(missing_ok=True)
+            n += 1
+    return n
 
 
 def _make_sources(args, http: HttpClient):
@@ -116,15 +141,17 @@ def cmd_hunt(args) -> int:
             previous = json.loads(latest.read_text()).get("candidates", []) if latest.exists() else []
             res = run_window(inst, refs, paths, cfg, strips_dir=out / "strips",
                              providers=_providers(http, args, Path(args.known)),
-                             sun=_sun(http, refs[len(refs) // 2].time, args.offline), previous=previous,
+                             sun=_sun(http, refs[len(refs) // 2].time, args.offline, inst), previous=previous,
                              source_name=src_name, frame_url_prefix=f"frames/{inst}/" if args.mirror != "none" else None)
             rep = res.report
             rel = f"reports/{inst}/{rep['run_id']}.json"
             write_json(out / rel, rep)
             write_json(latest, rep)
+            if not INSTRUMENTS[inst].marker:
+                _prune_frame_cache(cache / "frames" / inst, refs[0].time)
             if args.mirror != "none":
                 for p in paths:
-                    mirror_frame(p, out / "frames" / inst, args.mirror_quality)
+                    mirror_frame(p, out / "frames" / inst, args.mirror_quality, INSTRUMENTS[inst])
             entry.update(ok=True, run_id=rep["run_id"], report=rel, **rep["summary"],
                          known_checks=rep["known_checks"], gaps=len(rep["window"]["gaps"]))
             log.info("%s: %d frames, %d candidates (%d strong, %d possible)", inst, len(refs),
@@ -165,7 +192,7 @@ def run_sweep(args, cfg, http, sweep_id: str, instrument: str, start: datetime, 
         try:
             rep = run_window(instrument, refs, paths, cfg, strips_dir=sdir / "strips",
                              providers=_providers(http, args, Path(args.known)),
-                             sun=_sun(http, refs[len(refs) // 2].time, args.offline), previous=all_prev,
+                             sun=_sun(http, refs[len(refs) // 2].time, args.offline, instrument), previous=all_prev,
                              source_name=src_name).report
         except Exception as e:
             summary["errors"].append(f"{iso(a)}: {type(e).__name__}: {e}")
@@ -189,6 +216,7 @@ def run_sweep(args, cfg, http, sweep_id: str, instrument: str, start: datetime, 
             for p in paths:
                 if str(p).startswith(str(Path(args.cache))):
                     Path(p).unlink(missing_ok=True)
+                    Path(p).with_suffix(".json").unlink(missing_ok=True)      # CCOR header sidecar
     ranked = link_segments(sorted(best.values(), key=lambda c: -c["score"]))
     summary["anomalies"] = [c for c in ranked if c["class"] == "candidate" and c["tier"] != "weak"]
     summary["known"] = [c for c in ranked if c["class"] != "candidate"]
@@ -249,8 +277,9 @@ FOLLOW_UP = [
     "Does a planet, bright star or known comet transit there? (Horizons observer @SOHO, Sungrazer 'transits' pages)",
     "Is the motion consistent with a group corridor for that date, or clearly non-group?",
     "Check the level-0.5/1 FITS frames (VSO / LASCO archive): JPEG artefacts and cosmic rays do not survive there.",
-    "Is it also in the other coronagraph (C2/C3 overlap 3.7-6 Rsun) or in STEREO/CCOR at the same time?",
-    "Only then file a report: at least 2 positions in C2 or 3 in C3, 1024px upper-left pixel coordinates.",
+    "Is it also in another coronagraph at the same time? (C2/C3 overlap 3.7-6 Rsun; CCOR-1 and CCOR-2 cover 4-20 Rsun, inside C3)",
+    "Only then file a report: at least 2 positions in C2 or 3 in C3/CCOR, upper-left pixel coordinates "
+    "(1024x1024 for LASCO, 2048x1920 for CCOR: the report lines here are already in that frame).",
 ]
 
 
@@ -349,13 +378,15 @@ def main(argv=None) -> int:
         p.add_argument("--config", default=None, help="TOML overrides (default: config/hunter.toml)")
         p.add_argument("--out", default="data")
         p.add_argument("--cache", default=".cache")
-        p.add_argument("--source", default="lasco_nascom", help="comma-separated, tried in order (lasco_nascom, helioviewer, local)")
+        p.add_argument("--source", default="lasco_nascom,ccor_swpc",
+                       help="comma-separated, tried in order; each serves its own cameras "
+                            "(lasco_nascom: C2/C3, ccor_swpc: CCOR1/CCOR2, helioviewer: C2/C3, local: any)")
         p.add_argument("--local-root", default="fixtures/frames", help="root for --source local")
         p.add_argument("--known", default="config/known_objects.json")
         p.add_argument("--offline", action="store_true", help="no Horizons / Sungrazer lookups")
 
     p = sub.add_parser("hunt"); common(p)
-    p.add_argument("--instruments", default="C2,C3")
+    p.add_argument("--instruments", default=",".join(INSTRUMENTS))
     p.add_argument("--hours", type=float, default=None)
     p.add_argument("--end", default=None, help="ISO time (default: now)")
     p.add_argument("--mirror", choices=["webp", "none"], default="webp")

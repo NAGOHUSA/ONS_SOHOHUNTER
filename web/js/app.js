@@ -1,7 +1,7 @@
 import { CONFIG } from "../config.js";
 import { dataUrl, fmtAge, fmtTime, health, hhmm, loadIndex, loadReport, loadReviews, loadStatus, loadSweep } from "./data.js";
 import { ReviewStore, STATUSES, bookmarks, download, toCsv } from "./reviews.js";
-import { Viewer, fitMeasures, sungrazerLine, trackAt } from "./viewer.js";
+import { Viewer, fitMeasures, trackAt } from "./viewer.js";
 import * as fbx from "./firebase.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -52,6 +52,24 @@ async function boot() {
     fbx.initAuth((a) => { S.auth = a; renderAuth(); pullTeamReviews(); }).catch((e) => toast(`Sign-in unavailable: ${e.message}`));
   }
   renderArchive();
+}
+
+// ---------------------------------------------------------------- report pixel frame
+// The viewer and every report work in one 1024x1024 pixel frame per camera. Sungrazer reports
+// use each camera's own image: 1024x1024 for LASCO (identical), 2048x1920 for the CCORs (twice
+// the scale, and without the 32 blank rows this site adds above the frame). `report_frame` in
+// each report says how to convert; old reports without it are LASCO.
+const LASCO_FRAME = { size: "1024x1024", scale: 1, dx: 0, dy: 0, width: 1024, height: 1024 };
+function reportFrame(inst) {
+  const rf = S.report?.report_frame;
+  if (rf && (!inst || inst === S.report.instrument)) return rf;
+  return { ...LASCO_FRAME, min_positions: inst === "C2" ? 2 : 3 };
+}
+const toReport = (x, y, rf) => [Math.round((x + rf.dx) * rf.scale), Math.round((y + rf.dy) * rf.scale)];
+const frameLabel = (rf) => `${rf.width}x${rf.height}`;
+function reportLine(m, rf = reportFrame()) {
+  const [x, y] = toReport(m.x, m.y, rf);
+  return `${m.t.slice(11, 13)}${m.t.slice(14, 16)} ${x} ${y}`;
 }
 
 function pickInstrument(insts) {
@@ -246,7 +264,7 @@ function renderDetail() {
     <p class="muted">${st ? `Marked ${esc(st.status)}${st.by ? ` by ${esc(st.by)}` : ""} (${esc(reviews.origin(c.id))}).` : fbx.canReview() ? "Your verdict is saved for the whole team." : "Verdicts are saved in this browser. Sign in as a reviewer to share them."}</p>
   </div>`;
   $("#dClose").onclick = () => { S.selected = null; viewer.setCandidates(S.report.candidates, null); viewer.state.range = null; viewer.resetView(); renderList(); renderDetail(); drawTicks(); };
-  $("#dCopy").onclick = () => copy(`${c.instrument} ${c.first.slice(0, 10)} (1024x1024, upper left)\n${c.sungrazer_lines.join("\n")}`, "Positions copied");
+  $("#dCopy").onclick = () => copy(`${c.instrument} ${c.first.slice(0, 10)} (${frameLabel(reportFrame(c.instrument))}, upper left)\n${c.sungrazer_lines.join("\n")}`, "Positions copied");
   $("#dBookmark").onclick = () => { bookmarks.add({ id: c.id, kind: "candidate", run: S.runPath, instrument: c.instrument, first: c.first, score: c.score }); toast("Bookmarked in this browser"); renderQueue(); };
   $("#dPlay").onclick = () => viewer.toggle("rock");
   $("#dReport").onclick = () => openReport({
@@ -532,7 +550,9 @@ async function setMode(mode) {
 
 function autoStretch() {
   const diff = viewer.state.mode !== "normal";
-  const [b, w] = diff ? [0.44, 0.60] : S.report?.instrument === "C2" ? [0.02, 0.62] : [0.12, 0.72];
+  // CCOR frames are mirrored as local contrast around mid-grey (see hunter/pipeline.py), not brightness.
+  const flat = (S.report?.instrument || "").startsWith("CCOR");
+  const [b, w] = diff ? [0.44, 0.60] : flat ? [0.38, 0.80] : S.report?.instrument === "C2" ? [0.02, 0.62] : [0.12, 0.72];
   $("#black").value = b * 100; $("#white").value = w * 100;
   $$("#modeSeg button").forEach((x) => x.classList.toggle("on", x.dataset.mode === viewer.state.mode));
   viewer.state.black = b; viewer.state.white = w; viewer.render();
@@ -549,12 +569,12 @@ function drawTicks() {
 // ---------------------------------------------------------------- measurements
 function measureText() {
   const ms = viewer.measures; if (!ms.length) return "";
-  return `${S.report?.instrument || ""} ${ms[0].t.slice(0, 10)} (1024x1024, upper left)\n${ms.map(sungrazerLine).join("\n")}`;
+  return `${S.report?.instrument || ""} ${ms[0].t.slice(0, 10)} (${frameLabel(reportFrame())}, upper left)\n${ms.map((m) => reportLine(m)).join("\n")}`;
 }
 function renderMeasures(ms) {
   $("#measureCard").hidden = !ms.length; if (!ms.length) return;
-  $("#measureLines").textContent = ms.map((m) => `${sungrazerLine(m)}    (${m.x.toFixed(1)}, ${m.y.toFixed(1)})${m.refined ? "" : "  click position"}`).join("\n");
-  const fit = fitMeasures(ms), need = S.report?.instrument === "C2" ? 2 : 3;
+  $("#measureLines").textContent = ms.map((m) => `${reportLine(m)}    (${m.x.toFixed(1)}, ${m.y.toFixed(1)} here)${m.refined ? "" : "  click position"}`).join("\n");
+  const fit = fitMeasures(ms), need = reportFrame().min_positions;
   $("#measureFit").textContent = fit
     ? `${fit.speed.toFixed(1)} px/h (${fit.vx.toFixed(1)}, ${fit.vy.toFixed(1)}) · scatter ${fit.rms.toFixed(2)} px · ${ms.length < 6 ? `${ms.length} positions: the Sungrazer Project asks for at least ${need} to report and 6–7 frames to confirm` : "enough positions for a report"}`
     : "Step to another frame and click the object again.";
@@ -563,7 +583,7 @@ function saveManual() {
   const ms = viewer.measures; if (ms.length < 2) return toast("Measure the object in at least two frames first.");
   const id = `${S.report.instrument}-manual-${ms[0].t.slice(0, 16).replace(/[-:T]/g, "")}-${Math.round(ms[0].x)}-${Math.round(ms[0].y)}`;
   const fit = fitMeasures(ms);
-  reviews.setLocal(id, "probable", "manual measurement", { instrument: S.report.instrument, first: ms[0].t, speed_px_h: fit?.speed, run: S.runPath, lines: ms.map(sungrazerLine) });
+  reviews.setLocal(id, "probable", "manual measurement", { instrument: S.report.instrument, first: ms[0].t, speed_px_h: fit?.speed, run: S.runPath, lines: ms.map((m) => reportLine(m)) });
   toast("Added to your queue as Probable");
 }
 
@@ -620,9 +640,11 @@ function openReport(ctx) {
   if (![...f.group.options].some((o) => o.value === f.group.value)) f.group.value = "";
   const ref = reported && /(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(ctx.match.note || ctx.match.ref || "");
   f.ref.value = ref ? `${ref[1]}-${ref[2]}-${ref[3]}T${ref[4]}:${ref[5]}:${ref[6]}` : "";
-  f.frames.value = pos.map((p) => `${p.t.slice(11, 13)}${p.t.slice(14, 16)} ${Math.round(p.x)} ${Math.round(p.y)}`).join("\n");
+  const rf = (sgCtx.frame = reportFrame(ctx.instrument));
+  f.frames.value = pos.map((p) => reportLine(p, rf)).join("\n");
   f.note.value = "Positions measured with ONS Comet Hunter (comets.ournightsky.us) and checked by eye.";
-  $("#sgCam").textContent = `${ctx.instrument} · 1024×1024 · origin upper left`;
+  $("#sgCam").textContent = `${ctx.instrument} · ${rf.width}×${rf.height} · origin upper left`;
+  $("#sgFrameSize").textContent = `${rf.width}×${rf.height}`;
   $("#sgContrib").href = CONFIG.links.sungrazerContributor;
   $("#sgSummary").innerHTML = reported
     ? `This object already matches a filed report (<a href="${esc(ctx.match.ref)}" target="_blank" rel="noopener">${esc(ctx.match.note || "open")}</a>). File only if you are adding positions they do not have.`
@@ -636,14 +658,15 @@ function parseFrames() {
   const rows = [], bad = [];
   $("#sgForm").frames.value.split(/\n/).map((l) => l.trim()).filter(Boolean).forEach((l, i) => {
     const m = /^(\d{1,2}):?(\d{2})\s*[,\s]\s*(\d{1,4}(?:\.\d+)?)\s*[,\s]\s*(\d{1,4}(?:\.\d+)?)$/.exec(l);
-    if (!m || +m[1] > 23 || +m[2] > 59 || +m[3] > 1023 || +m[4] > 1023) bad.push(i + 1);
+    const rf = sgCtx?.frame || LASCO_FRAME;
+    if (!m || +m[1] > 23 || +m[2] > 59 || +m[3] > rf.width - 1 || +m[4] > rf.height - 1) bad.push(i + 1);
     else rows.push([m[1].padStart(2, "0") + m[2], Math.round(+m[3]), Math.round(+m[4])]);
   });
   return { rows, bad };
 }
 
 function checkReport() {
-  const f = $("#sgForm"), { rows, bad } = parseFrames(), need = sgCtx?.instrument === "C2" ? 2 : 3;
+  const f = $("#sgForm"), { rows, bad } = parseFrames(), need = sgCtx?.frame?.min_positions ?? (sgCtx?.instrument === "C2" ? 2 : 3);
   const isAdd = ["Additional Observations", "Correction"].includes(f.sighting.value);
   $("#sgRefWrap").hidden = !isAdd;
   const problems = [];
@@ -683,7 +706,7 @@ function bindReportDialog() {
     const firstT = [...sgCtx.positions].sort((a, b) => a.t.localeCompare(b.t))[0].t;
     const payload = {
       v: 1, id: sgCtx.id, contributor: name, sighting: f.sighting.value, date: firstT.slice(0, 10),
-      camera: sgCtx.instrument, size: "1024x1024", origin: "Upper Left", group: f.group.value || null,
+      camera: sgCtx.instrument, size: sgCtx.frame?.size || "1024x1024", origin: "Upper Left", group: f.group.value || null,
       ref: f.ref.value && !$("#sgRefWrap").hidden ? { date: f.ref.value.slice(0, 10), time: (f.ref.value.slice(11) + ":00").slice(0, 8) } : null,
       frames: rows, note: f.note.value.trim(),
     };

@@ -50,4 +50,6 @@ runs:
         path: |
           data
           .cache/http
+          .cache/frames/CCOR1
+          .cache/frames/CCOR2
         key: hunter-data-${{ github.run_id }}-${{ github.run_attempt }}
