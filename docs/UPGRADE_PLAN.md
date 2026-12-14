@@ -372,6 +372,8 @@ on 2026-12-11 (~1.4σ per frame). Details, measurements and limits: `docs/CCOR.m
 change, for all cameras: a candidate is matched to a filed report up to 4 h past the report's
 last position, and the newest 100 (was 60) reports are read.
 
+**2026-12-14, live stream card.** The workbench shows the Our Night Sky 24/7 YouTube live stream in a card under the frame inspector (`#liveCard`, embed by channel ID so it follows each new broadcast). Player kept at least 356x200 so embedded plays count on YouTube.
+
 ## 9. Not yet run, and assumptions
 
 * **On GitHub so far:** `ci.yml`, `hunt.yml`, `sweep.yml` and `accuracy.yml` have all run
