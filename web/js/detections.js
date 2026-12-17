@@ -34,7 +34,8 @@ function card(d, section) {
     ? (d.same_as ? `Same comet as the one reported from ${esc(camName[d.same_as.instrument])}`
       : d.match?.kind === "report" ? "Filed with the Sungrazer Project" : `Known object: ${esc(d.match?.name)}`)
     : section === "unlikely" || section === "marked" ? esc(d.why.slice(0, 2).join("; ")) : `Seen in ${d.n} frames, closing in on the Sun${d.same_as ? `. Also seen by ${esc(camName[d.same_as.instrument])}` : ""}`;
-  a.innerHTML = `<span class="dot"${d.strip ? ` style="background-image:url('${esc(dataUrl(`strips/${d.strip}`))}')"` : ""}></span>
+  const badge = d.class === "reported" ? ["rep", "✓ Reported"] : d.class === "known" ? ["rep", "✓ Known"] : section === "look" ? ["new", "Not reported"] : null;
+  a.innerHTML = `<span class="pic"><span class="dot"${d.strip ? ` style="background-image:url('${esc(dataUrl(`strips/${d.strip}`))}')"` : ""}></span>${badge ? `<span class="badge ${badge[0]}">${badge[1]}</span>` : ""}</span>
     <span class="txt"><span class="l1"><b>${esc(camName[d.instrument] || d.instrument)}</b> ${tags}<span class="sc" title="Pipeline score out of 100">${Math.round(d.score)}</span></span>
     <span class="l2">${esc(date(d.first))}, ${esc(hhmm(d.first))}–${esc(hhmm(d.last))} UT</span>
     <span class="l2">${d.r[0].toFixed(1)} → ${d.r[1].toFixed(1)} R☉ · ${d.speed.toFixed(1)} px/h</span>
