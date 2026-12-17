@@ -9,6 +9,7 @@ from typing import Any, Sequence
 
 import numpy as np
 from PIL import Image
+from scipy import ndimage as ndi
 
 from .preprocess import FrameStack
 from .timeutil import iso
@@ -23,11 +24,14 @@ def candidate_id(instrument: str, t: datetime, x: float, y: float) -> str:
     return f"{instrument}-{t:%Y%m%d-%H%M}-{int(round(x)):04d}-{int(round(y)):04d}"
 
 
-def make_strip(stack: FrameStack, forced: dict[str, Any], out_path: Path) -> dict[str, Any]:
+def make_strip(stack: FrameStack, forced: dict[str, Any], out_path: Path, filtered: bool = False) -> dict[str, Any]:
     """Row of background-subtracted cut-outs that *follow the fitted track*,
     one per frame, plus a final co-added tile. In a real detection the object
     sits at the centre of every tile while stars slide past; in the co-add it
-    reinforces and everything else averages away."""
+    reinforces and everything else averages away. ``filtered`` (stacked
+    leads, ~1 sigma per frame) adds the filtered, clipped frames instead and
+    uses every frame: a plain average of the raw cut-outs would not show them."""
+    every = [np.asarray(forced[k]) for k in ("frames", "x", "y")]
     idx = np.asarray(forced["frames"])
     xs, ys = np.asarray(forced["x"]), np.asarray(forced["y"])
     if idx.size > MAX_TILES:
@@ -56,7 +60,22 @@ def make_strip(stack: FrameStack, forced: dict[str, Any], out_path: Path) -> dic
     def stretch(a, s):
         return np.clip((a - med + 2.5 * s) / (10.5 * s) * 255.0, 0, 255).astype(np.uint8)
 
-    row = [stretch(t, sig) for t in cube] + [stretch(coadd, sig / math.sqrt(len(tiles)) * 1.5)]
+    last = stretch(coadd, sig / math.sqrt(len(tiles)) * 1.5)
+    if filtered:
+        acc, cnt = np.zeros((TILE, TILE)), np.zeros((TILE, TILE))
+        for f, x, y in zip(*every):
+            x0, y0 = int(round(float(x))) - half, int(round(float(y))) - half
+            if x0 < 0 or y0 < 0 or x0 + TILE > w or y0 + TILE > h:
+                continue
+            box = (slice(y0, y0 + TILE), slice(x0, x0 + TILE))
+            res = np.where(stack.valid(int(f)), stack.data[int(f)] - stack.median, 0.0)[y0:y0 + TILE, x0:x0 + TILE].astype(np.float32)
+            m = ndi.gaussian_filter(res, 0.65) - ndi.gaussian_filter(res, 2.5)
+            s = 1.4826 * float(np.median(np.abs(m - np.median(m)))) or 1.0
+            acc += np.clip(m / s, -4.0, 4.0)
+            cnt += stack.valid(int(f))[box]
+        z = acc / np.sqrt(np.maximum(cnt, 1.0))
+        last = np.clip((z + 2.5) / 10.0 * 255.0, 0, 255).astype(np.uint8)
+    row = [stretch(t, sig) for t in cube] + [last]
     out_path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(np.hstack(row)).save(out_path, optimize=True)
     return {"tile": TILE, "n": len(row), "coadd": True,
@@ -96,6 +115,46 @@ def build_candidate(track: Track, feats: dict[str, Any], score: float, breakdown
         "sungrazer_lines": [_report_line(stack, int(f), float(x), float(y))
                             for f, x, y in zip(track.frames, track.x, track.y)],
     }
+
+
+def build_stacked_candidate(hit, stack: FrameStack, cam, sun, km_per_px: float, cfg, control: float) -> tuple[dict[str, Any], dict[str, Any]]:
+    """A lead from the stacked search in the same shape as a normal candidate
+    (so the viewer, review queue and report dialog work unchanged), plus the
+    per-frame path for :func:`make_strip`. Its positions lie on the fitted
+    path: the object is too faint to measure in one frame."""
+    f = hit.frames
+    t = stack.hours[f]
+    x, y = hit.x[f], hit.y[f]
+    t_ref = float(0.5 * (t[0] + t[-1]))
+    cx = [float(v) for v in np.polyfit(t - t_ref, x, 2)[::-1]]
+    cy = [float(v) for v in np.polyfit(t - t_ref, y, 2)[::-1]]
+    speed = math.hypot(hit.vx, hit.vy)
+    r = cam.radius_rsun(x, y, sun.rsun_arcsec)
+    score = float(np.clip(55.0 + 10.0 * (hit.s - 6.0), 50.0, 95.0))
+    snr = [float(stack.snr[int(k)][int(round(b)), int(round(a))]) for k, a, b in zip(f, x, y)]
+    pos = [{"t": iso(stack.times[int(k)]), "frame": int(k), "x": round(float(a), 2), "y": round(float(b), 2), "snr": round(s, 1),
+            "flux": 0.0} for k, a, b, s in zip(f, x, y, snr)]
+    cand = {
+        "id": candidate_id(stack.instrument.key, stack.times[int(f[0])], x[0], y[0]), "instrument": stack.instrument.key,
+        "class": "candidate", "tier": "strong" if score >= cfg.score.strong else "possible", "score": round(score, 1),
+        "method": "stacked", "breakdown": {}, "flags": ["stacked_search"],
+        "n": len(f), "opportunities": len(f), "span_min": round(float(t[-1] - t[0]) * 60.0, 1), "first": pos[0]["t"], "last": pos[-1]["t"],
+        "motion": {"vx_px_h": round(hit.vx, 2), "vy_px_h": round(hit.vy, 2), "speed_px_h": round(speed, 2),
+                   "speed_arcsec_h": round(speed * cam.plate_scale, 1), "speed_km_s_sky": round(speed * km_per_px / 3600.0, 1),
+                   "direction_deg": round(math.degrees(math.atan2(-hit.vy, hit.vx)) % 360.0, 1),
+                   "r_rsun": [round(float(r[0]), 2), round(float(r[-1]), 2)], "sunward": bool(r[-1] < r[0]), "speed_vs_escape": 0.0},
+        "fit": {"model": "kreutz orbit", "rms_px": 0.0, "t_ref": iso(stack.times[0]), "t_ref_h": round(t_ref, 5),
+                "cx": [round(v, 5) for v in cx], "cy": [round(v, 5) for v in cy]},
+        "evidence": {"median_snr": round(float(np.median(snr)), 1), "forced_frames": len(f), "forced_z": round(hit.s_sum, 1),
+                     "expected_chance": 0.0, "coverage": 1.0, "brightening": 1.0, "compactness": round(1.0 - hit.streak, 2),
+                     "speed_vs_freefall": 0.0},
+        "stacked": {"sigma": round(hit.s_sum, 1), "control": round(control, 1), "frames_with_signal": round(hit.frac_positive, 2),
+                    "streak": round(hit.streak, 2)},
+        "group": {"name": "Kreutz", "like": hit.des, "match": 0.5, "days_to_perihelion": round(hit.days_to_perihelion, 2)},
+        "match": None, "positions": pos,
+        "sungrazer_lines": [_report_line(stack, int(k), float(a), float(b)) for k, a, b in zip(f, x, y)],
+    }
+    return cand, {"frames": f, "x": x, "y": y, "detected": np.zeros(len(f), bool)}
 
 
 def _report_line(stack: FrameStack, f: int, x: float, y: float) -> str:

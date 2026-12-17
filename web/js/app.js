@@ -20,6 +20,8 @@ const FLAG_HELP = {
   no_signal_between_detections: "No trace of it in the frames between its detections",
   near_sidereal: "Moves almost exactly with the background stars",
   streak_like: "Detections are elongated, like cosmic-ray streaks",
+  detector_column: "Several tracks share this camera column: noise",
+  stacked_search: "Too faint for single frames. Found by adding the frames along a Kreutz comet path, so the positions come from that path, not from measuring each frame",
   degraded_frames: "Relies on frames with missing blocks or a particle storm",
 };
 const PARTS = [["persistence", 22, "Persistence"], ["fit", 18, "Path fit"], ["forced", 15, "Gap signal"], ["compact", 15, "Point-like"],
@@ -45,7 +47,7 @@ async function boot() {
   await refresh(true);
   const want = new URLSearchParams(location.hash.slice(1));
   const insts = Object.keys(S.index?.instruments || {});
-  await selectInstrument(insts.includes(want.get("inst")) ? want.get("inst") : pickInstrument(insts), want.get("id"));
+  await selectInstrument(insts.includes(want.get("inst")) ? want.get("inst") : pickInstrument(insts), want.get("id"), want.get("run"));
   schedule();
   if (fbx.firebaseEnabled()) {
     $("#authBtn").hidden = false;
@@ -105,7 +107,7 @@ function schedule() {
 }
 
 // ---------------------------------------------------------------- runs
-async function selectInstrument(inst, selectId) {
+async function selectInstrument(inst, selectId, run) {
   S.inst = inst;
   $$("#instSeg button").forEach((b) => b.setAttribute("aria-selected", b.dataset.inst === inst));
   const entry = S.index?.instruments?.[inst];
@@ -117,7 +119,8 @@ async function selectInstrument(inst, selectId) {
     $("#detail").innerHTML = ""; renderStatus();
     return;
   }
-  await loadRun(entry.latest, "strips/", selectId);
+  // a link from the all-cameras page names the run; only runs in the index are opened
+  await loadRun(entry.runs.some((r) => r.path === run) ? run : entry.latest, "strips/", selectId);
 }
 
 async function loadRun(path, stripBase, selectId) {
@@ -166,6 +169,7 @@ function visibleCandidates() {
 
 function candLine(c) {
   const m = c.motion;
+  if (c.method === "stacked") return `${c.stacked.sigma}σ over ${c.n} frames · ${m.speed_px_h.toFixed(1)} px/h · ${m.r_rsun[0].toFixed(1)}→${m.r_rsun[1].toFixed(1)} R☉ · sunward`;
   return `${c.n} det · ${m.speed_px_h.toFixed(1)} px/h · ${m.r_rsun[0].toFixed(1)}→${m.r_rsun[1].toFixed(1)} R☉ · ${m.sunward ? "sunward" : "outbound"}`;
 }
 
@@ -227,6 +231,10 @@ function renderDetail() {
     ["Speed", `${m.speed_px_h.toFixed(1)} px/h`], ["On sky", `${m.speed_km_s_sky.toFixed(0)} km/s`], ["Distance", `${m.r_rsun[0].toFixed(1)} → ${m.r_rsun[1].toFixed(1)} R☉`],
     ["Path fit", `${c.fit.rms_px.toFixed(2)} px · ${c.fit.model}`], ["Gap signal", e.forced_frames ? `${e.forced_z.toFixed(1)}σ in ${e.forced_frames}` : "no gaps"],
     ["Chance tracks", e.expected_chance < 0.001 ? "< 0.001" : e.expected_chance.toPrecision(2)]];
+  const stacked = c.method === "stacked";
+  if (stacked) kv.splice(0, kv.length, ["Stacked signal", `${c.stacked.sigma}σ in ${c.n} frames`], ["Best fluke", `${c.stacked.control}σ (motion reversed)`],
+    ["Frames with signal", `${Math.round(c.stacked.frames_with_signal * 100)} %`], ["Speed", `${m.speed_px_h.toFixed(1)} px/h`], ["Span", `${c.span_min.toFixed(0)} min`],
+    ["Distance", `${m.r_rsun[0].toFixed(1)} → ${m.r_rsun[1].toFixed(1)} R☉`]);
   let call = "";
   if (c.match) {
     const ref = /^https:\/\//.test(c.match.ref || "") ? `<a href="${esc(c.match.ref)}" target="_blank" rel="noopener">open ${c.match.kind === "report" ? "report" : "source"}</a>` : "";
@@ -244,7 +252,7 @@ function renderDetail() {
     <div class="card-h"><h2>${esc(c.id)}</h2><span class="grow"></span><button class="chip" id="dClose" title="Close (Esc)">Close</button></div>
     ${call}
     <dl class="kv">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
-    <div class="bars">${PARTS.map(([k, max, label]) => `<span class="t">${label}</span><span class="b"><i style="width:${Math.min(100, (c.breakdown[k] || 0) / max * 100)}%"></i></span><span class="v">${(c.breakdown[k] || 0).toFixed(0)}/${max}</span>`).join("")}</div>
+    ${stacked ? "" : `<div class="bars">${PARTS.map(([k, max, label]) => `<span class="t">${label}</span><span class="b"><i style="width:${Math.min(100, (c.breakdown[k] || 0) / max * 100)}%"></i></span><span class="v">${(c.breakdown[k] || 0).toFixed(0)}/${max}</span>`).join("")}</div>`}
     ${c.flags.length ? `<div class="row">${c.flags.map((f) => `<span class="tag flag" title="${esc(FLAG_HELP[f] || "")}">${esc(f.replace(/_/g, " "))}</span>`).join("")}</div>
       <p class="muted">${esc(c.flags.map((f) => FLAG_HELP[f]).filter(Boolean).join(". "))}.</p>` : ""}
     ${c.strip ? `<div class="strip"><div><div class="tile" id="tile"></div><div class="cap" id="tileCap"></div></div>
@@ -268,7 +276,7 @@ function renderDetail() {
   $("#dBookmark").onclick = () => { bookmarks.add({ id: c.id, kind: "candidate", run: S.runPath, instrument: c.instrument, first: c.first, score: c.score }); toast("Bookmarked in this browser"); renderQueue(); };
   $("#dPlay").onclick = () => viewer.toggle("rock");
   $("#dReport").onclick = () => openReport({
-    id: c.id, instrument: c.instrument, positions: c.positions, group: c.group, match: c.match, cls: c.class,
+    id: c.id, instrument: c.instrument, positions: c.positions, group: c.group, match: c.match, cls: c.class, stacked: c.method === "stacked",
   });
   $$(".verdict button", box).forEach((b) => (b.onclick = () => setVerdict(c, b.dataset.s)));
   if ($("#dClear")) $("#dClear").onclick = () => setVerdict(c, null);
@@ -642,7 +650,9 @@ function openReport(ctx) {
   f.ref.value = ref ? `${ref[1]}-${ref[2]}-${ref[3]}T${ref[4]}:${ref[5]}:${ref[6]}` : "";
   const rf = (sgCtx.frame = reportFrame(ctx.instrument));
   f.frames.value = pos.map((p) => reportLine(p, rf)).join("\n");
-  f.note.value = "Positions measured with ONS Comet Hunter (comets.ournightsky.us) and checked by eye.";
+  f.note.value = ctx.stacked
+    ? "Faint: found by stacking frames with ONS Comet Hunter (comets.ournightsky.us). Positions are from the fitted path."
+    : "Positions measured with ONS Comet Hunter (comets.ournightsky.us) and checked by eye.";
   $("#sgCam").textContent = `${ctx.instrument} · ${rf.width}×${rf.height} · origin upper left`;
   $("#sgFrameSize").textContent = `${rf.width}×${rf.height}`;
   $("#sgContrib").href = CONFIG.links.sungrazerContributor;

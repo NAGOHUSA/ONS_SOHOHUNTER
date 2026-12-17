@@ -1,0 +1,59 @@
+import json
+from datetime import datetime, timezone
+
+import numpy as np
+from PIL import Image
+
+from hunter.catalog.sungrazer import Report
+from hunter.triage import build_detections, point_test, triage
+
+
+def tile(kind):
+    rng = np.random.default_rng(1)
+    t = 60 + rng.normal(0, 8, (48, 48))
+    yy, xx = np.mgrid[0:48, 0:48]
+    if kind == "dot":
+        t += 150 * np.exp(-((xx - 24) ** 2 + (yy - 24) ** 2) / 1.5)
+    if kind == "line":
+        t += 120 * np.exp(-((xx - 24) ** 2) / 3.0)
+    return np.clip(t, 0, 255).astype(np.uint8)
+
+
+def cand(cid="CCOR2-1", **kw):
+    c = {"id": cid, "instrument": "CCOR2", "class": "candidate", "tier": "strong", "score": 80.0, "n": 8, "opportunities": 9, "span_min": 120,
+         "first": "2026-12-15T09:30:14Z", "last": "2026-12-15T11:30:14Z", "flags": [], "group": None, "match": None,
+         "motion": {"speed_px_h": 11.0, "r_rsun": [9.0, 7.5], "sunward": True}, "strip": {"file": f"{cid}.png"},
+         "positions": [{"t": "2026-12-15T09:30:14Z", "x": 414.0, "y": 724.0}, {"t": "2026-12-15T10:00:14Z", "x": 414.0, "y": 717.5}]}
+    return {**c, **kw}
+
+
+def test_point_test_tells_a_dot_from_a_line():
+    assert point_test(tile("dot"))[0] > 5 and point_test(tile("dot"))[1] < 0.35
+    assert point_test(tile("line"))[1] > 0.35
+
+
+def test_triage_gives_reasons(tmp_path):
+    Image.fromarray(tile("dot")).save(tmp_path / "a.png")
+    assert triage(cand(), tmp_path / "a.png") == {"look": True, "why": []}
+    t = triage(cand(flags=["chance_alignment_likely"], n=4, motion={"speed_px_h": 1, "r_rsun": [7.0, 7.1], "sunward": False}), tmp_path / "a.png")
+    assert not t["look"] and len(t["why"]) == 3
+    assert not triage(cand(), None)["look"]
+
+
+def test_list_covers_all_cameras_once_and_picks_up_late_reports(tmp_path):
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    (tmp_path / "strips").mkdir()
+    for inst, runs in {"CCOR2": [[cand(score=70.0)], [cand(), cand("CCOR2-weak", tier="weak")]], "C3": [[cand("C3-1", instrument="C3")]]}.items():
+        (tmp_path / "reports" / inst).mkdir(parents=True)
+        for i, cs in enumerate(runs):
+            for c in cs:
+                Image.fromarray(tile("dot")).save(tmp_path / "strips" / f"{c['id']}.png")
+            (tmp_path / "reports" / inst / f"{i}.json").write_text(json.dumps({"window": {"end": now}, "candidates": cs}))
+    rep = Report("report_nu_1", "/report/x", datetime(2026, 12, 15, tzinfo=timezone.utc), "CCOR2", "Potential Comet", "Kreutz",
+                 [(9, 30, 828.0, 1384.0), (10, 0, 828.0, 1371.0)])
+    d = {x["id"]: x for x in build_detections(tmp_path, reports=[rep])["detections"]}
+    assert set(d) == {"CCOR2-1", "C3-1"}                                  # one entry each, weak ones left out
+    assert d["CCOR2-1"]["score"] == 80.0 and d["CCOR2-1"]["runs"] == 2
+    assert d["CCOR2-1"]["class"] == "reported" and d["CCOR2-1"]["match"]["note"] == "report_nu_1"
+    assert d["C3-1"]["class"] == "candidate" and d["C3-1"]["look"]
+    assert json.loads((tmp_path / "detections.json").read_text())["detections"]

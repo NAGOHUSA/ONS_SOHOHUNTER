@@ -133,11 +133,36 @@ class ScoreParams:
 
 
 @dataclass(frozen=True)
+class StackSearchParams:
+    """Stacked search for faint Kreutz comets (hunter/stacksearch.py). Off unless a camera enables it."""
+    enabled: bool = False
+    psf_sigma: float = 0.65         # px, filter core (sharper than detect.psf_sigma, see _clean_cube)
+    bg_sigma: float = 2.5
+    clip: float = 4.0               # one frame can add at most this many sigma: no single bright pixel makes a lead
+    half_px: int = 24               # sideways reach around each catalogued orbit
+    dv_max: float = 1.5             # px/h either way from the orbit's own speed
+    dv_step: float = 0.25
+    inner_margin_rsun: float = 0.9  # skip the stray-light ring just outside the occulter
+    min_frames: int = 12
+    min_part_sigma: float = 0.7     # every quarter of the window used must show at least this much
+    min_positive: float = 0.6       # share of frames with any signal
+    keep_sigma: float = 4.2         # bookkeeping floor
+    max_streak: float = 0.28        # co-added image: light along a line through the dot / the dot (real comets <= 0.21, streaks >= 0.33)
+    max_checked: int = 6000         # best paths looked at in detail
+    prior_px: float = 10.0          # comets cluster around the catalogued orbits: far-off paths need more signal
+    prior_dv: float = 0.7
+    min_sigma: float = 6.0          # a lead needs at least this...
+    control_margin: float = 0.3     # ...and this much more than the best reversed-motion path
+    max_leads: int = 4
+
+
+@dataclass(frozen=True)
 class HunterConfig:
     detect: DetectParams = field(default_factory=DetectParams)
     drift: DriftParams = field(default_factory=DriftParams)
     track: TrackParams = field(default_factory=TrackParams)
     score: ScoreParams = field(default_factory=ScoreParams)
+    stacked: StackSearchParams = field(default_factory=StackSearchParams)
     window_hours: float = 8.0       # frames per detection window
     user_agent: str = "ONS_SOHOHUNTER/2.0 (+https://github.com/NAGOHUSA/ONS_SOHOHUNTER; comets.ournightsky.us)"
 
@@ -145,8 +170,11 @@ class HunterConfig:
 # Built-in per-camera overrides, applied before the ``[<camera>.*]`` tables of the TOML file.
 # The CCOR values were set on real frames of 2026-12-08..12 (docs/CCOR.md has the measurements).
 INSTRUMENT_DEFAULTS: dict[str, dict[str, dict[str, Any]]] = {
-    "CCOR1": {"detect": {"edge_erode": 12, "k_detect": 5.0}, "track": {"min_points": 6}},
-    "CCOR2": {"detect": {"edge_erode": 12, "k_detect": 5.0}, "track": {"min_points": 6}},
+    # CCOR-1 has noisy detector columns right along the winter Kreutz path (x = 855-863), worth up to
+    # 8.6 sigma in the week of 2026-12-13..17: its stacked search only speaks up well above that.
+    "CCOR1": {"detect": {"edge_erode": 12, "k_detect": 5.0}, "track": {"min_points": 6},
+              "stacked": {"enabled": True, "min_sigma": 9.0}},
+    "CCOR2": {"detect": {"edge_erode": 12, "k_detect": 5.0}, "track": {"min_points": 6}, "stacked": {"enabled": True}},
 }
 
 

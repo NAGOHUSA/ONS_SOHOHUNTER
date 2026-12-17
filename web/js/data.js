@@ -23,6 +23,7 @@ export const loadStatus = () => getJson("status.json", { fresh: true });
 export const loadIndex = () => getJson("index.json", { fresh: true });
 export const loadReport = (rel) => getJson(rel);
 export const loadSweep = (rel) => getJson(rel, { fresh: true });
+export const loadDetections = () => getJson("detections.json", { fresh: true });
 export const loadReviews = () => getJson("reviews.json", { fresh: true }).catch(() => ({ reviews: {} }));
 
 /** Age of the newest frame in minutes, and a plain-language health verdict. */
