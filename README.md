@@ -5,7 +5,7 @@ NOAA's CCOR-1 (GOES-19) and CCOR-2 (SOLAR-1), behind
 **[comets.ournightsky.us](https://comets.ournightsky.us)**. The CCOR cameras are described
 in [docs/CCOR.md](docs/CCOR.md).
 
-Every four hours a GitHub Action pulls the latest coronagraph frames from the NASA SOHO
+Every hour a GitHub Action pulls the latest coronagraph frames from the NASA SOHO
 archive and NOAA's Space Weather Prediction Center, removes background stars by their shared drift, links what is left into
 multi-frame tracks, scores each track on independent evidence, cross-checks it against
 JPL Horizons and the reports already filed with the NRL Sungrazer Project, and publishes

@@ -76,3 +76,27 @@ def test_a_reported_comet_is_followed_for_hours_and_across_cameras():
     link_cameras(es, pos, dict.fromkeys("abcd", cal))
     assert es[2]["class"] == "reported" and es[2]["same_as"]["instrument"] == "CCOR2"
     assert es[3]["class"] == "candidate" and es[3]["same_as"]["id"] == "b"        # unreported pair: linked, still worth a look
+
+
+def test_one_cosmic_ray_on_an_empty_path_is_not_worth_a_look(tmp_path):
+    Image.fromarray(tile("dot")).save(tmp_path / "a.png")
+    pos = lambda snrs: [{"t": "2026-12-14T15:18:00Z", "x": 1.0, "y": 1.0, "snr": s} for s in snrs]
+    bad = triage(cand(positions=pos([5.4, 5.2, 4.7, 4.6, 23.8, 4.9])), tmp_path / "a.png")       # C3, 2026-12-14
+    assert not bad["look"] and "single frame" in bad["why"][0]
+    assert triage(cand(positions=pos([6.4, 7.0, 5.9, 8.8, 11.5, 12.0])), tmp_path / "a.png")["look"]
+
+
+def test_old_hourly_reports_are_thinned_but_finds_are_kept(tmp_path):
+    from datetime import timedelta
+    from hunter.store import thin_reports
+    d = tmp_path / "reports" / "CCOR2"
+    d.mkdir(parents=True)
+    now = datetime.now(timezone.utc)
+    for h in range(0, 120):
+        end = now - timedelta(hours=h)
+        cs = [{"class": "reported"}] if h == 100 else [{"class": "candidate"}]
+        (d / f"CCOR2-{end:%Y%m%dT%H%MZ}.json").write_text(json.dumps({"window": {"end": f"{end:%Y-%m-%dT%H:%M:%SZ}"}, "candidates": cs}))
+    thin_reports(tmp_path)
+    left = sorted(d.glob("*.json"))
+    assert (d / f"CCOR2-{now - timedelta(hours=100):%Y%m%dT%H%MZ}.json").exists()
+    assert 72 + 12 <= len(left) <= 72 + 14                  # 3 days in full, then every 4th hour, plus the find
