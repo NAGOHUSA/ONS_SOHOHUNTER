@@ -31,8 +31,9 @@ function card(d, section) {
   const tags = [d.method === "stacked" || d.stacked ? `<span class="tag stacked" title="Found by adding frames along a comet path">stacked ${d.stacked.sigma}σ</span>` : "",
     d.group ? `<span class="tag">${esc(d.group)}-like</span>` : "", v ? `<span class="tag ${esc(v)}">${esc(v)}</span>` : ""].join("");
   const note = section === "reported"
-    ? (d.match?.kind === "report" ? "Filed with the Sungrazer Project" : `Known object: ${esc(d.match?.name)}`)
-    : section === "unlikely" || section === "marked" ? esc(d.why.slice(0, 2).join("; ")) : `Seen in ${d.n} frames, closing in on the Sun`;
+    ? (d.same_as ? `Same comet as the one reported from ${esc(camName[d.same_as.instrument])}`
+      : d.match?.kind === "report" ? "Filed with the Sungrazer Project" : `Known object: ${esc(d.match?.name)}`)
+    : section === "unlikely" || section === "marked" ? esc(d.why.slice(0, 2).join("; ")) : `Seen in ${d.n} frames, closing in on the Sun${d.same_as ? `. Also seen by ${esc(camName[d.same_as.instrument])}` : ""}`;
   a.innerHTML = `<span class="dot"${d.strip ? ` style="background-image:url('${esc(dataUrl(`strips/${d.strip}`))}')"` : ""}></span>
     <span class="txt"><span class="l1"><b>${esc(camName[d.instrument] || d.instrument)}</b> ${tags}<span class="sc" title="Pipeline score out of 100">${Math.round(d.score)}</span></span>
     <span class="l2">${esc(date(d.first))}, ${esc(hhmm(d.first))}–${esc(hhmm(d.last))} UT</span>

@@ -91,40 +91,110 @@ def triage(c: dict[str, Any], strip: Path | None) -> dict[str, Any]:
     return {"look": not why, "why": why}
 
 
+MAX_GAP_H = 10.0        # follow a reported comet this long before its first / past its last reported position
+
+
+def _path(positions: list[dict]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    t = np.array([parse_iso(p["t"]).timestamp() / 3600.0 for p in positions])
+    return t, np.array([p["x"] for p in positions], float), np.array([p["y"] for p in positions], float)
+
+
 def late_reports(entries: list[dict[str, Any]], positions: dict[str, list[dict]], reports) -> int:
-    """Reports are often filed hours after the run that saw the object, when
-    that run's own check found nothing. Compare every listed detection with
-    the current report listing again. Returns how many were newly matched."""
+    """Compare every listed detection with the current report listing again.
+
+    Reports are often filed hours after the run that saw the object, and a
+    comet stays in view long after the last position somebody filed. So the
+    detection's own straight path is run back (or on) to the reported times,
+    up to ``MAX_GAP_H`` away, with a tolerance that grows with the gap.
+    Returns how many were newly matched."""
     from .catalog.sungrazer import SITE, to_pipeline_xy
     from .config import INSTRUMENTS
-    by_cam: dict[str, dict[str, list]] = {}
+    by_cam: dict[str, list] = {}
     for rep in reports:
-        if rep.date is None or rep.camera not in INSTRUMENTS or rep.sighting == "Retracting Report":
+        if rep.date is None or rep.camera not in INSTRUMENTS or rep.sighting == "Retracting Report" or len(rep.frames) < 2:
             continue
         if rep.camera.startswith("CCOR"):
             rep.size = 2048                      # the listing omits the size; CCOR reports are measured on the full frame
-        prev = None
+        rows, prev = [], None
         for h, mi, x, y in rep.frames:
             t = rep.date + timedelta(hours=h, minutes=mi)
             while prev is not None and t < prev:     # positions that run past midnight keep the first day's date
                 t += timedelta(days=1)
             prev = t
-            by_cam.setdefault(rep.camera, {}).setdefault(t.strftime("%Y-%m-%dT%H:%M"), []).append((rep, *to_pipeline_xy(rep, x, y, rep.camera)))
+            rows.append((t.timestamp() / 3600.0, *to_pipeline_xy(rep, x, y, rep.camera)))
+        by_cam.setdefault(rep.camera, []).append((rep, np.array(rows)))
     n = 0
     for e in entries:
+        pos = positions.get(e["id"], ())
+        if e["class"] != "candidate" or len(pos) < 2:
+            continue
+        t, x, y = _path(pos)
+        t0 = t.mean()
+        fx, fy = np.polyfit(t - t0, x, 1), np.polyfit(t - t0, y, 1)
+        tol0 = 6.0 * INSTRUMENTS[e["instrument"]].known_tol
+        # A short track's speed is too uncertain to be run far: never further than 3 times its own length.
+        reach = min(MAX_GAP_H, 3.0 * float(np.ptp(t)))
+        best = None
+        for rep, rows in by_cam.get(e["instrument"], ()):
+            gap = np.maximum(np.maximum(t.min() - rows[:, 0], rows[:, 0] - t.max()), 0.0)
+            near = gap <= reach
+            if near.sum() < 2:
+                continue
+            r, g = rows[near], gap[near]
+            # inside the track use its measured positions, outside run the straight line on
+            px = np.where(g > 0, np.polyval(fx, r[:, 0] - t0), np.interp(r[:, 0], t, x))
+            py = np.where(g > 0, np.polyval(fy, r[:, 0] - t0), np.interp(r[:, 0], t, y))
+            if g.max() > 0:                      # away from the overlap, going the same way at the same speed counts too
+                v_rep = np.polyfit(rows[:, 0] - rows[0, 0], rows[:, 1:], 1)[0]
+                if np.hypot(*(v_rep - (fx[0], fy[0]))) > max(1.5, 0.25 * np.hypot(*v_rep)):
+                    continue
+            off = float(np.median(np.hypot(px - r[:, 1], py - r[:, 2]) / (tol0 + 1.5 * g)))
+            if off <= 1.0 and (best is None or off < best[0]):
+                best = (off, rep)
+        if best:
+            rep = best[1]
+            e["class"] = "reported"
+            e["match"] = {"name": f"{rep.sighting or 'Report'} ({rep.group or 'group not stated'})", "kind": "report",
+                          "ref": SITE + rep.path, "note": rep.rid}
+            n += 1
+    return n
+
+
+def sky_rsun(cal: dict[str, Any], x, y) -> tuple[np.ndarray, np.ndarray]:
+    """Pixel -> offset from the Sun in solar radii with ecliptic north up, so cameras can be compared."""
+    a = math.radians(cal.get("roll_used_deg") or 0.0)
+    dx, dy = np.asarray(x, float) - cal["sun_center"][0], np.asarray(y, float) - cal["sun_center"][1]
+    return (math.cos(a) * dx - math.sin(a) * dy) / cal["rsun_px"], (math.sin(a) * dx + math.cos(a) * dy) / cal["rsun_px"]
+
+
+def link_cameras(entries: list[dict[str, Any]], positions: dict[str, list[dict]], cals: dict[str, dict], tol_rsun: float = 0.35) -> int:
+    """The same comet seen by two cameras: say so (``same_as``), and if one of
+    the two is already reported the other is no news either."""
+    look = [e for e in entries if (e["look"] or e["class"] != "candidate") and cals.get(e["id"]) and len(positions.get(e["id"], ())) >= 2]
+    tracks = {}
+    for e in look:
+        t, x, y = _path(positions[e["id"]])
+        tracks[e["id"]] = (t, *sky_rsun(cals[e["id"]], x, y))
+    n = 0
+    for e in look:
         if e["class"] != "candidate":
             continue
-        tol = 6.0 * INSTRUMENTS[e["instrument"]].known_tol
-        votes: dict[str, int] = {}
-        for p in positions.get(e["id"], ()):
-            for rep, x, y in by_cam.get(e["instrument"], {}).get(p["t"][:16], ()):
-                if math.hypot(p["x"] - x, p["y"] - y) <= tol:
-                    votes[rep.rid] = votes.get(rep.rid, 0) + 1
-                    if votes[rep.rid] >= 2:
-                        e["class"] = "reported"
-                        e["match"] = {"name": f"{rep.sighting or 'Report'} ({rep.group or 'group not stated'})", "kind": "report",
-                                      "ref": SITE + rep.path, "note": rep.rid}
-        n += e["class"] == "reported"
+        t, u, v = tracks[e["id"]]
+        for o in sorted(look, key=lambda o: o["class"] == "candidate"):         # reported ones first
+            if o["instrument"] == e["instrument"] or o["class"] == "known":
+                continue
+            t2, u2, v2 = tracks[o["id"]]
+            lo, hi = max(t.min(), t2.min()), min(t.max(), t2.max())
+            if hi - lo < 0.75:
+                continue
+            at = np.linspace(lo, hi, 8)
+            d = np.hypot(np.interp(at, t, u) - np.interp(at, t2, u2), np.interp(at, t, v) - np.interp(at, t2, v2))
+            if float(d.max()) <= tol_rsun:
+                e["same_as"] = {"id": o["id"], "instrument": o["instrument"]}
+                if o["class"] == "reported":
+                    e["class"], e["match"] = "reported", o["match"]
+                n += 1
+                break
     return n
 
 
@@ -152,7 +222,7 @@ def build_detections(root: Path, days: float = 30.0, reports=()) -> dict[str, An
                 if c["class"] != "candidate":
                     matched[c["id"]] = (c["class"], c["match"])
                 if c["id"] not in best or c["score"] > best[c["id"]]["score"]:
-                    best[c["id"]] = {**c, "_run": p.relative_to(root).as_posix()}
+                    best[c["id"]] = {**c, "_run": p.relative_to(root).as_posix(), "_cal": rep.get("calibration")}
         except (ValueError, KeyError, TypeError) as e:
             log.warning("detections list: skipped %s (%s)", p.name, e)
     out = []
@@ -171,8 +241,10 @@ def build_detections(root: Path, days: float = 30.0, reports=()) -> dict[str, An
                     "match": {k: c["match"].get(k) for k in ("name", "kind", "ref", "note")} if c.get("match") else None,
                     "strip": strip if strip and (root / "strips" / strip).exists() else None,
                     "run": c["_run"], "runs": runs[cid], "look": t["look"], "why": t["why"]})
+    pos = {cid: c.get("positions", []) for cid, c in best.items()}
     if reports:
-        late_reports(out, {cid: c["positions"] for cid, c in best.items()}, reports)
+        late_reports(out, pos, reports)
+    link_cameras(out, pos, {cid: c["_cal"] for cid, c in best.items() if c.get("_cal")})
     out.sort(key=lambda d: d["last"], reverse=True)
     res = {"generated_at": iso(now), "days": days, "detections": out}
     write_json(root / "detections.json", res)
