@@ -185,7 +185,7 @@ function candCard(c, onClick, stripBase = S.stripBase) {
   const b = document.createElement("button");
   b.className = `cand${S.selected?.id === c.id ? " sel" : ""}`;
   b.innerHTML = `<div class="score" style="--v:${c.score};--c:${color}"><span>${Math.round(c.score)}</span></div>
-    <div><div class="l1">${c.class !== "candidate" ? `<span class="tag ${esc(c.class)}">${esc(c.class)}</span>` : `<span class="tag ${esc(c.tier)}">${esc(c.tier)}</span>`}
+    <div><div class="l1">${c.class !== "candidate" ? `<span class="badge rep">✓ ${esc(c.class)}</span>` : `<span class="tag ${esc(c.tier)}">${esc(c.tier)}</span>`}
       ${c.group ? `<span class="tag">${esc(c.group.name)}-like</span>` : ""}${st ? `<span class="tag ${esc(st)}">${esc(st)}</span>` : ""}
       <span class="id">${esc(c.instrument)} ${esc(hhmm(c.first))}–${esc(hhmm(c.last))} UT</span></div>
       <div class="l2">${esc(candLine(c))}</div>

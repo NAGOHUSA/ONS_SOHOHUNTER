@@ -215,3 +215,9 @@ ol.check { margin: 8px 0 0; padding-left: 18px; color: var(--mute); font-size: 1
 .tag.stacked { color: var(--violet); border-color: rgba(199,146,234,.45); }
 @media (max-width: 800px) { .cams { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 420px) { .cam .n small { display: none; } .grid { grid-template-columns: 1fr; } }
+
+/* reported / not reported, readable at a glance */
+.badge { display: inline-block; padding: 2px 7px; border-radius: 5px; font: 700 11px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .03em; text-transform: uppercase; text-align: center; white-space: nowrap; }
+.badge.rep { background: var(--green); color: #06210f; } .badge.new { background: var(--amber); color: #1a1203; }
+.det .pic { display: flex; flex-direction: column; gap: 6px; } .det .pic .badge { padding: 3px 2px; font-size: 10.5px; letter-spacing: 0; }
+.det.reported { border-color: rgba(126,224,161,.5); }
