@@ -376,6 +376,8 @@ last position, and the newest 100 (was 60) reports are read.
 
 **2026-12-17, "Comets you can see right now" card.** Under the live stream card (`#visCard`, `web/js/visible-comets.js`): known comets in reach of a telescope tonight, with a finder chart. The list (`data/comets-now.json`, rebuilt daily) and the chart code come from live.ournightsky.us (repo ONSLIVE, see its CLAUDE.md); nothing is added to this pipeline. The card stays hidden when that list cannot be reached or is over 4 days old. These are known comets, not leads from this workbench.
 
+**2026-12-17, stacked search, all-detections page, Deep-Sky cut-out fix.** Faint Kreutz comets are now searched for by adding CCOR frames along comet paths (`docs/CCOR.md` has the measurements). `detections.html` lists every camera's detections of the last 30 days on one page from `data/detections.json` (`hunter/triage.py`): "worth a look", "already reported or known", "probably not comets" with the reason. Each run re-checks that list against the current Sungrazer log, so reports filed later are picked up. Deep-Sky blink cut-outs grow to hold the whole path (a 161 px cap left the first dot of ds-ztf-654d025a3c outside its picture); older records are redrawn when their tile is scanned again.
+
 ## 9. Not yet run, and assumptions
 
 * **On GitHub so far:** `ci.yml`, `hunt.yml`, `sweep.yml` and `accuracy.yml` have all run

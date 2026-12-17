@@ -45,6 +45,9 @@ drawing conclusions from small differences.
 | `score.keep_min` | 35 | bigger reports | weak tracks disappear from "All" |
 | `window_hours` | 8 | less time for slow objects; background model noisier | slow objects better, more download per run |
 
+| `stacked.min_sigma` | 6.0 (CCOR-1: 9.0) | more faint leads, and flukes: reversed-motion paths often reach 5-6 | only the brighter stacked comets |
+| `stacked.max_streak` | 0.28 | comets lying on a streamer are lost | streamer edges and detector columns come through (they start near 0.33) |
+
 Per-camera overrides go in `[C2.detect]`, `[C2.track]`, `[C3.score]`, and so on.
 
 ## Reading a score

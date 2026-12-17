@@ -14,6 +14,9 @@ a static site where a person can blink, difference and measure the candidates.
 A candidate here is a lead for a human to check, not a discovery. Confirmations come from
 the [Sungrazer Project](https://sungrazer.nrl.navy.mil/).
 
+**[All detections](https://comets.ournightsky.us/detections.html)** shows every camera on one page,
+sorted into worth a look, already reported, and probably not a comet (with the reason).
+
 ## Second section: Deep-Sky Blink ([/deepsky.html](https://comets.ournightsky.us/deepsky.html))
 
 Every three hours a separate workflow (`deep_sky_tile_scan.yml`) claims the next 9′ sky tiles
@@ -33,7 +36,7 @@ python -m pipeline.deep_sky.run_tile_scan all --at 133.79,-7.245 --archives NEOW
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest                    # 77 tests, no network
+python -m pytest                    # no network
 python scripts/demo.py              # synthetic window -> _site/
 python -m http.server 8765 -d _site # http://localhost:8765
 ```

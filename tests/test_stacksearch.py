@@ -41,7 +41,7 @@ def scene(amp=0.0, streak=False, seed=3):
 
 
 def test_comet_too_faint_for_single_frames_is_found_on_its_path():
-    stack, cors, cam, sun, x, y = scene(amp=2.6)
+    stack, cors, cam, sun, x, y = scene(amp=1.6)
     k = np.arange(32)
     per_frame = [float(stack.snr[i][int(round(y[i])), int(round(x[i]))]) for i in k]
     assert np.median(per_frame) < 3.0                                     # the normal detector needs 5
