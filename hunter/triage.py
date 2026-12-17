@@ -38,6 +38,9 @@ BAD_FLAGS = {
 }
 MIN_FRAMES = 6
 MIN_APPROACH_RSUN = 0.3
+# Brightest frame / typical frame. One cosmic-ray hit on an otherwise empty path makes a perfect dot in the
+# co-add (2026-12-12 and 12-14: 8.4 and 4.7). The real comets of that week stayed at or below 1.9.
+MAX_ONE_FRAME = 4.0
 
 _LINES = [[(round(r * math.cos(a)), round(r * math.sin(a))) for r in (3, 4, 5)] for a in np.radians(np.arange(0, 180, 15))]
 
@@ -83,6 +86,9 @@ def triage(c: dict[str, Any], strip: Path | None) -> dict[str, Any]:
             why.append("nothing left when the frames are added up")
         elif streak > 0.35:
             why.append("adds up to a streak, not a dot (glare or streamer edge)")
+    snr = [p["snr"] for p in c.get("positions", ()) if p.get("snr")]
+    if len(snr) >= 3 and max(snr) >= MAX_ONE_FRAME * max(float(np.median(snr)), 0.1):
+        why.insert(0, "one bright speck in a single frame, like a cosmic ray")
     if c["n"] < MIN_FRAMES:
         why.append(f"seen in only {c['n']} frames")
     r0, r1 = c["motion"]["r_rsun"]

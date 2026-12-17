@@ -58,11 +58,36 @@ def rebuild_index(root: Path) -> dict:
     return index
 
 
+def thin_reports(root: Path, full_days: float = 3.0, every_h: float = 3.5) -> int:
+    """The hunt runs hourly over an 8 h window, so neighbouring reports mostly
+    repeat each other. After ``full_days`` keep one per ``every_h`` hours and
+    camera, plus every run that saw a reported, known or stacked object."""
+    now = datetime.now(timezone.utc)
+    removed = 0
+    for inst_dir in (Path(root) / "reports").glob("*"):
+        last = None
+        for p in sorted(inst_dir.glob("*.json")):
+            try:
+                rep = json.loads(p.read_text())
+                end = parse_iso(rep["window"]["end"])
+                special = any(c.get("class") != "candidate" or c.get("stacked") for c in rep.get("candidates", []))
+            except (ValueError, KeyError):
+                continue                                    # prune() deals with unreadable files
+            if now - end <= timedelta(days=full_days):
+                break                                       # names sort by time: everything after this is recent
+            if last is None or (end - last).total_seconds() >= every_h * 3600.0:
+                last = end
+            elif not special:
+                p.unlink()
+                removed += 1
+    return removed
+
+
 def prune(root: Path, keep_days: float = 30.0, keep_frames: int = 48, keep_sweeps: int = 12) -> dict:
     """Bound the size of the published tree (GitHub Pages: 1 GB hard cap)."""
     root = Path(root)
     now = datetime.now(timezone.utc)
-    removed = {"reports": 0, "strips": 0, "frames": 0, "sweeps": 0}
+    removed = {"reports": thin_reports(root), "strips": 0, "frames": 0, "sweeps": 0}
     keep_ids: set[str] = set()
     for p in list((root / "reports").glob("*/*.json")):
         try:

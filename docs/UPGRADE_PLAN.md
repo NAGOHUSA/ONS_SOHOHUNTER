@@ -378,6 +378,8 @@ last position, and the newest 100 (was 60) reports are read.
 
 **2026-12-17, stacked search, all-detections page, Deep-Sky cut-out fix.** Faint Kreutz comets are now searched for by adding CCOR frames along comet paths (`docs/CCOR.md` has the measurements). `detections.html` lists every camera's detections of the last 30 days on one page from `data/detections.json` (`hunter/triage.py`): "worth a look", "already reported or known", "probably not comets" with the reason. Each run re-checks that list against the current Sungrazer log, so reports filed later are picked up. Deep-Sky blink cut-outs grow to hold the whole path (a 161 px cap left the first dot of ds-ztf-654d025a3c outside its picture); older records are redrawn when their tile is scanned again.
 
+**2026-12-17, hourly hunts.** `timer.yml` now ticks every 60 minutes (was 180); deep-sky scans keep their 3-hour pace. The `19 */4` schedule stays as a backup. The timer still stops itself after `STOP_AFTER` (2026-12-27); after that only the backup runs. Reports older than 3 days are thinned to one per 3.5 h and camera, except runs with a reported, known or stacked object. Triage also rejects tracks whose dot comes from a single bright frame (cosmic rays).
+
 ## 9. Not yet run, and assumptions
 
 * **On GitHub so far:** `ci.yml`, `hunt.yml`, `sweep.yml` and `accuracy.yml` have all run

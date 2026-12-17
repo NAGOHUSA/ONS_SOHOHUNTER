@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  WAIT_MINUTES: "180"
+  WAIT_MINUTES: "60"          # hunt every hour (Greg, 2026-12-17); deep-sky keeps its 3 h pace below
   STOP_AFTER: "2026-12-27"     # stops itself after this date (UTC) unless extended
   GH_TOKEN: ${{ github.token }}
   REPO: ${{ github.repository }}
@@ -33,7 +33,7 @@ env:
 jobs:
   tick:
     runs-on: ubuntu-latest
-    timeout-minutes: 200
+    timeout-minutes: 80
     steps:
       - name: Expired?
         id: guard
@@ -49,11 +49,17 @@ jobs:
         if: steps.guard.outputs.go == 'true'
         run: gh workflow run timer.yml -R "$REPO" --ref main
 
-      - name: Start the hunt and the deep-sky scan
+      - name: Start the hunt
+        if: steps.guard.outputs.go == 'true'
+        run: gh workflow run hunt.yml -R "$REPO" --ref main
+
+      - name: Deep-sky scan when due (every 3 hours)
         if: steps.guard.outputs.go == 'true'
         run: |
-          gh workflow run hunt.yml -R "$REPO" --ref main
-          gh workflow run deep_sky_tile_scan.yml -R "$REPO" --ref main || echo "::warning::deep-sky dispatch failed"
+          last=$(gh api "repos/$REPO/actions/workflows/deep_sky_tile_scan.yml/runs?per_page=1" --jq '.workflow_runs[0].created_at // "1970-01-01T00:00:00Z"' || echo "1970-01-01T00:00:00Z")
+          age_min=$(( ( $(date -u +%s) - $(date -u -d "$last" +%s) ) / 60 ))
+          echo "last deep-sky scan $last ($age_min min ago)"
+          if [ "$age_min" -ge 170 ]; then gh workflow run deep_sky_tile_scan.yml -R "$REPO" --ref main || echo "::warning::deep-sky dispatch failed"; fi
 
       - name: Weekly accuracy check when due
         if: steps.guard.outputs.go == 'true'

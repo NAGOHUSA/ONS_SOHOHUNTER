@@ -6,7 +6,7 @@ export const CONFIG = {
   // and the data are on different hosts, e.g. "https://nagohusa.github.io/ONS_SOHOHUNTER/data/".
   dataBase: "data/",
 
-  // Refresh cadence for status/index. The pipeline runs every 4 hours; polling
+  // Refresh cadence for status/index. The pipeline runs every hour; polling
   // faster than a few minutes only burns bandwidth. Polling stops while the tab is hidden.
   refreshMinutes: 10,
 
