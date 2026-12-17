@@ -374,6 +374,8 @@ last position, and the newest 100 (was 60) reports are read.
 
 **2026-12-14, live stream card.** The workbench shows the Our Night Sky 24/7 YouTube live stream in a card under the frame inspector (`#liveCard`, embed by channel ID so it follows each new broadcast). Player kept at least 356x200 so embedded plays count on YouTube.
 
+**2026-12-17, "Comets you can see right now" card.** Under the live stream card (`#visCard`, `web/js/visible-comets.js`): known comets in reach of a telescope tonight, with a finder chart. The list (`data/comets-now.json`, rebuilt daily) and the chart code come from live.ournightsky.us (repo ONSLIVE, see its CLAUDE.md); nothing is added to this pipeline. The card stays hidden when that list cannot be reached or is over 4 days old. These are known comets, not leads from this workbench.
+
 ## 9. Not yet run, and assumptions
 
 * **On GitHub so far:** `ci.yml`, `hunt.yml`, `sweep.yml` and `accuracy.yml` have all run
