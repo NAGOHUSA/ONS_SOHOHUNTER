@@ -67,13 +67,41 @@ There is no Sun marker on these images. Everything comes from the header of each
 | Injection-recovery, found at SNR 4 / 5 / 6 / 8 / 12 (6 per bin) | CCOR-1: 0 / 17 / 50 / 100 / 100 %. CCOR-2: 0 / 50 / 83 / 100 / 100 % |
 | Runtime, all four cameras, CCOR frames cached | 2 min 37 s |
 
+## Stacked search for faint Kreutz comets (2026-12-17)
+
+`hunter/stacksearch.py`, on for CCOR-1 and CCOR-2 (`[CCOR2.stacked]` in `config/hunter.toml`).
+It adds all frames of the window along the paths Kreutz comets take (catalogued orbits, shifted up
+to 24 px and +-1.5 px/h) instead of needing the comet in single frames. A lead must beat the best
+result of the same search with the motion reversed, add up to a dot rather than a streak, and show
+signal in every part of the frames used. About 10 s per camera.
+
+Every 8-hour window, every 4 hours, against the reports filed with Sungrazer:
+
+| Frames | Windows | Leads that match a reported comet | False leads | Reported Kreutz comets found |
+|---|---|---|---|---|
+| CCOR-2, 2026-12-10..17 (settings were chosen on this week) | 44 | 10 | 0 | 4 of 7 |
+| CCOR-2, 2026-12-02..09 (not used for the settings) | 46 | 1 | 0 | 1 of about 7 |
+| CCOR-1, 2026-12-14..17 | 20 | 3 | 0 | the 1 reported |
+
+* Among the four is the comet of 2026-12-17 (`report_zy_20261217091925`), which the normal detector
+  does not see: 6.8 sigma, path picked up from 06:15 UT. The first run on the December 2..9 week found
+  nothing, which exposed orbits 24-38 px away from any searched path; the orbit choice was
+  widened and both weeks run again. That week is therefore not a fully blind test any more.
+* Reversed-motion paths passed 6 sigma in 2 of the 46 December 2..9 windows, so expect an occasional
+  false lead.
+* CCOR-1 has noisy detector columns on the winter Kreutz path (x = 845-863) that reach 8.6 sigma,
+  hence its threshold of 9.
+* Kreutz paths only. Comets more than ~25 px from every catalogued orbit are missed (2026-12-04 was
+  ~40 px away), as are those below ~5 sigma in the sum. Full-resolution frames would help: these
+  comets are sharper than one binned pixel.
+* Positions of a lead are read off the fitted path. Measure the frames by eye before reporting.
+
 ## Limits
 
 * Most comets reported from CCOR-2 are fainter than this detector's per-frame threshold, as the
   Kreutz test above shows. Hunters find them by eye on full-resolution frames. The pipeline
   catches the brighter ones, labels the ones already reported, and gives you the frames,
-  overlays and report form for the rest. A shift-and-stack search along the Kreutz corridor
-  would reach the faint ones; it is not built.
+  overlays and report form for the rest. The stacked search (below) reaches some of the faint ones.
 * The viewer shows CCOR frames as local contrast (each pixel relative to its neighbourhood),
   not brightness, so the corona looks flat and CMEs look like edges. Positions are unaffected.
 * NOAA keeps ~3.5 weeks of FITS, so archive sweeps for these cameras cannot go further back.

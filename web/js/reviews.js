@@ -24,6 +24,7 @@ export class ReviewStore {
     this.local = read(KEY);
     this.listeners = new Set();
   }
+  reload() { this.local = read(KEY); this.emit(); }
   setPublished(map) { this.published = map || {}; this.emit(); }
   setRemote(map) { this.remote = { ...this.remote, ...map }; this.emit(); }
   get(id) { return this.local[id] || this.remote[id] || this.published[id] || null; }

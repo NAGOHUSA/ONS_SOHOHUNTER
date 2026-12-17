@@ -26,6 +26,7 @@ from .report import write_json
 from .sources import FrameRef, get_source
 from .store import prune, rebuild_index, tree_size_mb
 from .timeutil import iso, parse_iso, split_windows
+from .triage import build_detections
 
 log = logging.getLogger("hunter")
 
@@ -41,6 +42,18 @@ def _providers(http: HttpClient, args, manual: Path):
             from .catalog.sungrazer import SungrazerReportsProvider
             provs.append(SungrazerReportsProvider(http))
     return provs
+
+
+def _filed_reports(http: HttpClient, args) -> list:
+    """The newest Sungrazer reports (same cached page the known-object check reads), or nothing."""
+    if args.offline or not getattr(args, "reports", True):
+        return []
+    try:
+        from .catalog.sungrazer import LISTING, parse_listing
+        return parse_listing(http.get_text(LISTING, max_age=900.0))
+    except Exception as e:
+        log.warning("report listing unavailable for the detections list: %s", e)
+        return []
 
 
 def _extra_bodies(manual: Path) -> dict[str, str]:
@@ -165,6 +178,12 @@ def cmd_hunt(args) -> int:
     if not (out / "reviews.json").exists():          # the site expects the file; `sync` fills it when Firebase is on
         write_json(out / "reviews.json", {"generated_at": status["generated_at"], "reviews": {}})
     rebuild_index(out)
+    try:
+        listed = build_detections(out, args.keep_days, _filed_reports(http, args))["detections"]
+        status["detections"] = {"total": len(listed), "look": sum(d["look"] and d["class"] == "candidate" for d in listed)}
+    except Exception as e:                           # the list is a convenience; never block the publish over it
+        log.error("detections list failed:\n%s", traceback.format_exc())
+        status["detections"] = {"error": f"{type(e).__name__}: {e}"}
     status["data_mb"] = round(tree_size_mb(out), 1)
     write_json(out / "status.json", status)
     print(json.dumps(status, indent=1))

@@ -191,3 +191,27 @@ ol.check { margin: 8px 0 0; padding-left: 18px; color: var(--mute); font-size: 1
   .ds-verdict { grid-template-columns: repeat(2, 1fr); }
   .sitenav a { padding: 6px 9px; }
 }
+
+/* ---- all-cameras page (detections.html) ---- */
+.all { flex: 1; width: 100%; max-width: 1500px; margin: 0 auto; padding: 20px 16px 32px; display: flex; flex-direction: column; gap: 18px; }
+.all h1 { margin: 0; font-size: clamp(20px, 3vw, 28px); line-height: 1.2; letter-spacing: -.01em; text-wrap: balance; }
+.all h2 { display: inline; margin: 0; font-size: 16px; } .all h2 b { color: var(--mute); font: 500 14px var(--mono); margin-left: 4px; }
+.all section > .grid { margin-top: 10px; } .all summary { cursor: pointer; } .all details > .grid { margin: 12px 0; }
+.cams { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.cam { appearance: none; text-align: left; display: flex; flex-direction: column; gap: 3px; padding: 11px 13px; background: var(--panel); border: 1px solid var(--line2); border-radius: var(--r); color: var(--ink); font: inherit; cursor: pointer; }
+.cam:hover { border-color: var(--mute); } .cam[aria-pressed="false"] { opacity: .45; border-style: dashed; }
+.cam .n { display: flex; align-items: center; gap: 8px; } .cam .n small { margin-left: auto; }
+.cam i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; } .cam[data-level="warn"] i { background: var(--amber); }
+.cam .c { font-size: 13.5px; } .cam .c strong { color: var(--amber); } .cam .s { color: var(--mute); font-size: 12.5px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.grid .empty { grid-column: 1 / -1; }
+.det { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); }
+.det:hover { text-decoration: none; border-color: var(--line2); background: var(--panel2); } .det.look { border-color: rgba(255,179,71,.45); }
+.det .dot { width: 96px; height: 96px; border-radius: 7px; background: #05070b right center / auto 100% no-repeat; image-rendering: pixelated; border: 1px solid var(--line2); }
+.det .txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .det .l1 { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.det .sc { margin-left: auto; font: 600 13px var(--mono); color: var(--mute); } .det.look .sc { color: var(--amber); }
+.det .l2 { color: var(--mute); font-size: 12.5px; } .det .l3 { font-size: 12.5px; margin-top: 3px; } .det.reported .l3 { color: var(--green); } .det.unlikely .l3 { color: var(--mute); }
+.det.unlikely { grid-template-columns: 64px minmax(0, 1fr); } .det.unlikely .dot { width: 64px; height: 64px; }
+.tag.stacked { color: var(--violet); border-color: rgba(199,146,234,.45); }
+@media (max-width: 800px) { .cams { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .cam .n small { display: none; } .grid { grid-template-columns: 1fr; } }

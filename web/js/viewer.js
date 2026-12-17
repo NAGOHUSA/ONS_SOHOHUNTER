@@ -203,7 +203,7 @@ export class Viewer {
           o.beginPath();                                  // open reticle: never covers the object itself
           for (const a of [0, 1, 2, 3]) { o.moveTo(sx + Math.cos(a * Math.PI / 2) * r, sy + Math.sin(a * Math.PI / 2) * r); o.lineTo(sx + Math.cos(a * Math.PI / 2) * r * 1.9, sy + Math.sin(a * Math.PI / 2) * r * 1.9); }
           o.stroke(); o.lineWidth = 1.2 * dpr;
-          if (sel) label(p[0], p[1], `${c.score.toFixed(0)} · ${p[2] ? "detected" : "predicted"}`, color);
+          if (sel) label(p[0], p[1], `${c.score.toFixed(0)} · ${c.method === "stacked" ? "stacked path" : p[2] ? "detected" : "predicted"}`, color);
         }
       }
     }

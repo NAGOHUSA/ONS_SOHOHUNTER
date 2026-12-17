@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image
 
 from . import geometry as G
+from . import stacksearch as SS
 from .catalog import FieldContext, KnownObject, KnownObjectProvider, match_known
 from .clutter import apply_mask, busy_mask
 from .config import INSTRUMENTS, HunterConfig, for_instrument
@@ -19,7 +20,7 @@ from .detect import detect_all
 from .drift import estimate_drift, tag_sidereal
 from .imaging import load_rgb, pad_square, to_intensity
 from .preprocess import build_stack, header_geometry, mask_discs
-from .report import SCHEMA, build_candidate, inherit_ids, make_strip
+from .report import SCHEMA, build_candidate, build_stacked_candidate, inherit_ids, make_strip
 from .scoring import compute_features, score_features, tier
 from .sources.base import FrameRef
 from .timeutil import cadence_report, iso, parse_iso
@@ -67,12 +68,14 @@ HEADER_ECLIPTIC_FRAME = "j2000"
 def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path], cfg: HunterConfig, *,
                strips_dir: Path | None = None, providers: Sequence[KnownObjectProvider] = (),
                sun: G.SunState | None = None, previous: Sequence[dict] = (), source_name: str = "",
-               frame_url_prefix: str | None = None, stack=None) -> WindowResult:
+               frame_url_prefix: str | None = None, stack=None, stacked: bool = True) -> WindowResult:
     """Detect, track, score and cross-check one window of frames.
 
     ``refs``/``paths`` must be time-sorted and the same length. ``sun`` may
     be supplied (e.g. from Horizons); otherwise the built-in ephemeris is used.
-    ``stack`` lets callers supply an already-built FrameStack.
+    ``stack`` lets callers supply an already-built FrameStack. ``stacked``
+    = False leaves out the stacked search (the injection harness measures the
+    single-frame detector, and it would add ~10 s to every trial).
     """
     cfg = for_instrument(cfg, instrument)
     inst = INSTRUMENTS[instrument]
@@ -183,6 +186,31 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
         cands.append(c)
 
     flag_detector_columns(cands, cfg)
+
+    stacked_info = None
+    if stacked and cfg.stacked.enabled and stack.n >= cfg.stacked.min_frames:
+        try:
+            result = SS.stacked_search(stack, corridors, cam, sun, cfg.stacked, dets, clutter)
+            found = SS.leads(result, cfg.stacked)
+            stacked_info = {"threshold": result["threshold"], "control": result["control"], "orbits": result["orbits"],
+                            "best": round(result["hits"][0].s, 2) if result["hits"] else None, "leads": len(found)}
+            for h in found:
+                twin = next((c for c in cands if SS.same_path(h, stack, c["positions"])), None)
+                if twin is not None:            # the normal detector has it too: say so, do not list it twice
+                    twin["stacked"] = {"sigma": round(h.s_sum, 1), "control": (result["control"] or [0.0])[0]}
+                    continue
+                c, forced = build_stacked_candidate(h, stack, cam, sun, km_px, cfg, (result["control"] or [0.0])[0])
+                hit = match_known([stack.times[int(f)] for f in h.frames], h.x[h.frames], h.y[h.frames], known, tol_known)
+                if hit:
+                    obj, sep = hit
+                    c["class"] = "reported" if obj.kind == "report" else "known"
+                    c["match"] = {"name": obj.name, "kind": obj.kind, "source": obj.source, "ref": obj.ref,
+                                  "note": obj.note, "sep_px": round(sep, 1)}
+                forced_by_id[id(c)] = forced
+                cands.append(c)
+        except Exception as e:                  # an extra search must not cost the run its normal results
+            stacked_info = {"error": f"{type(e).__name__}: {str(e)[:120]}"}
+            log.exception("stacked search failed")
     cands.sort(key=lambda c: -c["score"])
     cands = cands[: cfg.score.max_candidates]
     inherit_ids(cands, previous)
@@ -192,7 +220,8 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
             # in the report but no image: that is ~85 % of the strip bytes saved.
             if c["tier"] == "weak" and c["class"] == "candidate":
                 continue
-            meta = make_strip(stack, forced_by_id[id(c)], Path(strips_dir) / f"{c['id']}.png")
+            meta = make_strip(stack, forced_by_id[id(c)], Path(strips_dir) / f"{c['id']}.png",
+                              filtered=c.get("method") == "stacked")
             c["strip"] = {"file": f"{c['id']}.png", **meta}
 
     run_id = f"{instrument}-{times[-1]:%Y%m%dT%H%MZ}"
@@ -221,6 +250,7 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
                   "pool_per_frame": int(np.median([len(d) for d in pool])),
                   "clutter_masked_fraction": round(float(clutter.sum()) / max(float(stack.fov.sum()), 1.0), 4),
                   "seed_pairs": link_stats["n_seed_pairs"], "tracks_linked": len(tracks)},
+        "stacked_search": stacked_info,
         "known_checks": checks,
         "known": [k.to_json(iso) for k in known],
         "corridors": _corridor_json(corridors, inst.size),

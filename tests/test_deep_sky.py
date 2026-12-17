@@ -130,6 +130,19 @@ def test_strip_renders(run_scene):
     assert meta["n"] >= 3 and any(cell["det"] for cell in meta["cells"])
 
 
+def test_strip_holds_the_whole_path_of_a_fast_mover(run_scene):
+    """ds-ztf-654d025a3c moved ~230 px: its first dot fell outside a cut-out capped at 161 px."""
+    *_, frames, res, cands, grid = run_scene
+    c = dict(next(c for c in cands if c["kind"] == "intra"))
+    dets = c["_render"]["dets"]
+    n = grid.n
+    far = [(dets[0][0], 0.06 * n, 0.2 * n), *dets[1:-1], (dets[-1][0], 0.94 * n, 0.8 * n)]
+    c["_render"] = {**c["_render"], "dets": far}
+    _, meta = render_strip(c, res, frames, grid)
+    dots = [cell["det"] for cell in meta["cells"] if cell["det"]]
+    assert len(dots) >= 2 and all(0 <= v <= meta["cell"] for d in dots for v in d)
+
+
 def test_merge_run_and_registry(tmp_path, run_scene):
     *_, frames, res, cands, grid = run_scene
     run_dir, out = tmp_path / "run", tmp_path / "out"

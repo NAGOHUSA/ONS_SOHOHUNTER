@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>All detections · Comet Hunter · Our Night Sky</title>
+<meta name="description" content="Every comet candidate from SOHO LASCO C2 and C3 and NOAA CCOR-1 and CCOR-2 on one page, sorted into worth a look, already reported, and probably not a comet.">
+<meta name="theme-color" content="#070b12">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23070b12'/%3E%3Ccircle cx='40' cy='24' r='7' fill='%23ffb347'/%3E%3Cpath d='M36 29 12 54' stroke='%23ffb347' stroke-width='5' stroke-linecap='round' opacity='.55'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./" aria-label="Comet Hunter home">
+    <svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true"><circle cx="40" cy="24" r="8" fill="#ffb347"/><path d="M35 30 10 56" stroke="#ffb347" stroke-width="6" stroke-linecap="round" opacity=".5"/></svg>
+    <span><b>Comet Hunter</b><small>All detections</small></span>
+  </a>
+  <nav class="seg sitenav" aria-label="Section">
+    <a href="detections.html" aria-current="page">All detections</a>
+    <a href="./">Coronagraphs</a>
+    <a href="deepsky.html">Deep-Sky Blink</a>
+  </nav>
+  <span class="health" id="updated" data-level="load"><i></i><span>Loading…</span></span>
+</header>
+
+<main class="all">
+  <h1 id="headline">Loading detections…</h1>
+  <section class="cams" id="cams" aria-label="Cameras"></section>
+  <div class="bar wrap" id="filters">
+    <div class="seg sm" id="rangeSeg" role="group" aria-label="Time range">
+      <button data-days="1">24 hours</button><button data-days="3">3 days</button><button data-days="7">7 days</button><button data-days="30">30 days</button>
+    </div>
+    <span class="grow"></span>
+    <span class="muted" style="margin:0">Click a camera above to hide or show it</span>
+  </div>
+
+  <section id="sec-look"><h2>Worth a look <b></b></h2><div class="grid"></div></section>
+  <section id="sec-reported"><h2>Already reported or known <b></b></h2><div class="grid"></div></section>
+  <section id="sec-marked" hidden><h2>You have ruled these out <b></b></h2><div class="grid"></div></section>
+  <details id="sec-unlikely"><summary><h2>Probably not comets <b></b></h2></summary>
+    <p class="muted" id="whySummary"></p>
+    <div class="grid"></div><button class="chip" id="more" hidden></button></details>
+
+  <details class="card how"><summary>How detections are sorted</summary>
+    <p class="muted">“Worth a look” means the object adds up to a clean dot when its frames are stacked, is seen in at least 6 frames, is closing in on the Sun and has none of the pipeline's warning flags. Anything tagged <b>stacked</b> is too faint for single frames and was found by adding many frames along a Kreutz comet path. It is a sorting aid: a person still has to blink the frames before reporting.</p></details>
+</main>
+
+<footer class="foot">
+  <span>Frames: SOHO/LASCO (ESA &amp; NASA), CCOR (NOAA). Reports: Sungrazer Project (NASA/NRL).</span>
+  <span><a href="./">Workbench</a> · <a href="https://sungrazer.nrl.navy.mil/reports" target="_blank" rel="noopener">Sungrazer reports</a> · <a href="https://ournightsky.us" target="_blank" rel="noopener">Our Night Sky</a></span>
+</footer>
+<script type="module" src="js/detections.js"></script>
+</body>
+</html>

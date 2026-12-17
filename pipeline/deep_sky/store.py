@@ -76,7 +76,10 @@ def render_strip(c: dict, res: dict, frames: list[Frame], grid: Grid, max_cells:
     xs = [x for _, x, _ in rd["dets"]]
     ys = [y for _, _, y in rd["dets"]]
     cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
-    half = int(min(80, max(16, 4 * fwhm, 0.5 * max(max(xs) - min(xs), max(ys) - min(ys)) + 3 * fwhm)))
+    # The cut-out must hold the whole path: a fixed cap used to leave the first position of a fast
+    # mover outside its own picture (ds-ztf-654d025a3c). Only the grid itself limits it now.
+    reach = 0.5 * max(max(xs) - min(xs), max(ys) - min(ys)) + 3 * fwhm
+    half = int(math.ceil(min(grid.n // 2, max(16, 4 * fwhm, reach))))
     x0, y0 = int(round(cx)) - half, int(round(cy)) - half
     size = 2 * half + 1
     k = int(max(1, min(6, math.ceil(112 / size))))

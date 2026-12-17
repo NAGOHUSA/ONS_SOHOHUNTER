@@ -147,7 +147,7 @@ def run_injection(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Pat
     def hours_of(s: str) -> float:
         return (parse_iso(s) - times[0]).total_seconds() / 3600.0
 
-    baseline = run_window(instrument, refs, paths, cfg, sun=sun, stack=base).report
+    baseline = run_window(instrument, refs, paths, cfg, sun=sun, stack=base, stacked=False).report
     base_ids = {c["id"]: c for c in baseline["candidates"]}
 
     rng = np.random.default_rng(seed)
@@ -158,7 +158,7 @@ def run_injection(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Pat
         data = inject(base, comets, icfg)
         st = stack_from_arrays(data, times, base.names, inst, sun.rsun_arcsec, icfg.detect, center,
                                center_source=base.sun_center_source if center else None)
-        rep = run_window(instrument, refs, paths, cfg, sun=sun, stack=st).report
+        rep = run_window(instrument, refs, paths, cfg, sun=sun, stack=st, stacked=False).report
         found, used = match_truth(rep["candidates"], comets, hours_of)
         for c, hit in zip(comets, found):
             rows.append({"snr": c.snr, "speed_px_h": round(math.hypot(c.vx, c.vy), 1), "frames": int(((base.hours >= c.t0) & (base.hours <= c.t1)).sum()),
