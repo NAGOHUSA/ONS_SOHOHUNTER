@@ -26,7 +26,7 @@ concurrency:
 
 env:
   WAIT_MINUTES: "60"          # hunt every hour (Greg, 2026-12-17); deep-sky keeps its 3 h pace below
-  STOP_AFTER: "2026-12-27"     # stops itself after this date (UTC) unless extended
+  STOP_AFTER: "2027-03-31"     # stops itself after this date (UTC) unless extended
   GH_TOKEN: ${{ github.token }}
   REPO: ${{ github.repository }}
 
