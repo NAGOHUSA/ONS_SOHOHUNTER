@@ -57,3 +57,22 @@ def test_list_covers_all_cameras_once_and_picks_up_late_reports(tmp_path):
     assert d["CCOR2-1"]["class"] == "reported" and d["CCOR2-1"]["match"]["note"] == "report_nu_1"
     assert d["C3-1"]["class"] == "candidate" and d["C3-1"]["look"]
     assert json.loads((tmp_path / "detections.json").read_text())["detections"]
+
+
+def test_a_reported_comet_is_followed_for_hours_and_across_cameras():
+    """2026-12-17: the comet of report_zy_20261217091925 (last position 12:45) came back as new at 17:15."""
+    from hunter.triage import late_reports, link_cameras
+    rep = Report("report_zy_1", "/report/y", datetime(2026, 12, 17, tzinfo=timezone.utc), "CCOR2", "Potential Comet", "Kreutz",
+                 [(9, 30, 813.0, 1520.0), (12, 15, 812.0, 1468.0), (12, 45, 812.0, 1458.0)])
+    lines = ["1715 811 1369", "1730 813 1364", "1800 812 1354", "1815 812 1348", "1845 812 1338", "1930 814 1324", "1945 814 1317"]
+    p2 = [{"t": f"2026-12-17T{a[:2]}:{a[2:4]}:14Z", "x": int(a.split()[1]) / 2, "y": int(a.split()[2]) / 2 + 32} for a in lines]
+    other = [{**p, "x": p["x"] + 60} for p in p2]
+    cal = {"sun_center": [502.6, 524.7], "rsun_px": 20.0, "roll_used_deg": 0.0}
+    es = [{"id": i, "instrument": cam, "class": "candidate", "look": True, "match": None}
+          for i, cam in (("a", "CCOR2"), ("b", "CCOR2"), ("c", "CCOR1"), ("d", "CCOR1"))]
+    pos = {"a": p2, "b": other, "c": [{**p, "x": p["x"] + 2} for p in p2], "d": other}
+    assert late_reports(es, pos, [rep]) == 1
+    assert es[0]["class"] == "reported" and es[1]["class"] == "candidate"
+    link_cameras(es, pos, dict.fromkeys("abcd", cal))
+    assert es[2]["class"] == "reported" and es[2]["same_as"]["instrument"] == "CCOR2"
+    assert es[3]["class"] == "candidate" and es[3]["same_as"]["id"] == "b"        # unreported pair: linked, still worth a look

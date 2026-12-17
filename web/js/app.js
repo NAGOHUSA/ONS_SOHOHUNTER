@@ -1,5 +1,5 @@
 import { CONFIG } from "../config.js";
-import { dataUrl, fmtAge, fmtTime, health, hhmm, loadIndex, loadReport, loadReviews, loadStatus, loadSweep } from "./data.js";
+import { dataUrl, fmtAge, fmtTime, health, hhmm, loadDetections, loadIndex, loadReport, loadReviews, loadStatus, loadSweep } from "./data.js";
 import { ReviewStore, STATUSES, bookmarks, download, toCsv } from "./reviews.js";
 import { Viewer, fitMeasures, trackAt } from "./viewer.js";
 import * as fbx from "./firebase.js";
@@ -127,6 +127,12 @@ async function loadRun(path, stripBase, selectId) {
   try {
     const rep = await loadReport(path);
     S.report = rep; S.runPath = path; S.stripBase = stripBase; S.selected = null;
+    // Reports filed after this run, and the same comet in another camera, are only in the all-cameras list.
+    const listed = await loadDetections().then((d) => new Map(d.detections.map((x) => [x.id, x]))).catch(() => new Map());
+    for (const c of rep.candidates) {
+      const d = listed.get(c.id);
+      if (c.class === "candidate" && d && d.class !== "candidate") { c.class = d.class; c.match = { ...d.match, same_as: d.same_as }; }
+    }
     const isLatest = S.index?.instruments?.[rep.instrument]?.latest === path;
     viewer.state.mode = "normal";
     viewer.setFrames(rep.frames, rep, (f) => frameSources(f, isLatest));
@@ -239,7 +245,7 @@ function renderDetail() {
   if (c.match) {
     const ref = /^https:\/\//.test(c.match.ref || "") ? `<a href="${esc(c.match.ref)}" target="_blank" rel="noopener">open ${c.match.kind === "report" ? "report" : "source"}</a>` : "";
     call = `<div class="callout">${c.match.kind === "report" ? "Already reported to the Sungrazer Project" : `Matches a known object`}: <b>${esc(c.match.name)}</b>
-      (${c.match.sep_px} px from its position) ${ref}</div>`;
+      ${c.match.sep_px != null ? `(${c.match.sep_px} px from its position) ` : ""}${ref}${c.match.same_as ? `<br>Reported from ${esc(c.match.same_as.instrument)}; this is the same comet in ${esc(c.instrument)}.` : ""}</div>`;
   } else if (c.group) {
     call = `<div class="callout warn">Position and motion are consistent with the <b>${esc(c.group.name)}</b> group corridor for this date
       (match ${c.group.match}, like ${esc(c.group.like)}). A consistency check, not an identification.</div>`;
