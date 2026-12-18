@@ -26,7 +26,7 @@ from .report import write_json
 from .sources import FrameRef, get_source
 from .store import prune, rebuild_index, tree_size_mb
 from .timeutil import iso, parse_iso, split_windows
-from .triage import build_detections
+from .triage import build_detections, write_back
 
 log = logging.getLogger("hunter")
 
@@ -177,13 +177,16 @@ def cmd_hunt(args) -> int:
     status["pruned"] = prune(out, args.keep_days, args.keep_frames)
     if not (out / "reviews.json").exists():          # the site expects the file; `sync` fills it when Firebase is on
         write_json(out / "reviews.json", {"generated_at": status["generated_at"], "reviews": {}})
-    rebuild_index(out)
     try:
         listed = build_detections(out, args.keep_days, _filed_reports(http, args))["detections"]
+        fixed = write_back(out, listed)
+        for v in status["instruments"].values():     # the alert and the status page read these counts
+            v.update(fixed.get(v.get("run_id"), {}))
         status["detections"] = {"total": len(listed), "look": sum(d["look"] and d["class"] == "candidate" for d in listed)}
     except Exception as e:                           # the list is a convenience; never block the publish over it
         log.error("detections list failed:\n%s", traceback.format_exc())
         status["detections"] = {"error": f"{type(e).__name__}: {e}"}
+    rebuild_index(out)                               # after the late matches, so the run menu shows corrected counts
     status["data_mb"] = round(tree_size_mb(out), 1)
     write_json(out / "status.json", status)
     print(json.dumps(status, indent=1))

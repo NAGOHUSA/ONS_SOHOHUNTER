@@ -397,3 +397,5 @@ last position, and the newest 100 (was 60) reports are read.
   roll from the star drift each run instead of trusting that.
 
 - 2026-12-12: C2 star drift went unmeasured all day (a bright streamer gave many near-stationary pairs, so the drift mode locked on zero). The mode is now searched only at plausible sidereal speeds; 4 windows re-run (Dec 10–12) all measure within 3%. Regression test added. Timer chain healthy: hunt + deep-sky every 3 h since Dec 10, all succeeded.
+
+- 2026-12-18: Reports with a single position ("Known Comet Now Entering" usually has one) are now matched. They were skipped, so C2-20261218-0136-0156-0924 stayed "strong" although report_wb_20261217212551 had named it the evening before. Matches found after a run are also written back into that run's report, so the run menu, status counts and alert agree with the list, and a match survives the report scrolling off the newest-100 log.
