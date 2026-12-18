@@ -20,7 +20,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 
-from .report import TILE, write_json
+from .report import TILE, class_counts, write_json
 from .timeutil import iso, parse_iso
 
 log = logging.getLogger("hunter")
@@ -112,12 +112,16 @@ def late_reports(entries: list[dict[str, Any]], positions: dict[str, list[dict]]
     comet stays in view long after the last position somebody filed. So the
     detection's own straight path is run back (or on) to the reported times,
     up to ``MAX_GAP_H`` away, with a tolerance that grows with the gap.
+
+    A report with a single position ("Known Comet Now Entering" usually has
+    just one) has no speed to compare. It counts when the track's path passes
+    that spot at that time, unless the two name different comet groups.
     Returns how many were newly matched."""
     from .catalog.sungrazer import SITE, to_pipeline_xy
     from .config import INSTRUMENTS
     by_cam: dict[str, list] = {}
     for rep in reports:
-        if rep.date is None or rep.camera not in INSTRUMENTS or rep.sighting == "Retracting Report" or len(rep.frames) < 2:
+        if rep.date is None or rep.camera not in INSTRUMENTS or rep.sighting == "Retracting Report" or not rep.frames:
             continue
         if rep.camera.startswith("CCOR"):
             rep.size = 2048                      # the listing omits the size; CCOR reports are measured on the full frame
@@ -144,13 +148,16 @@ def late_reports(entries: list[dict[str, Any]], positions: dict[str, list[dict]]
         for rep, rows in by_cam.get(e["instrument"], ()):
             gap = np.maximum(np.maximum(t.min() - rows[:, 0], rows[:, 0] - t.max()), 0.0)
             near = gap <= reach
-            if near.sum() < 2:
+            single = len(rows) == 1
+            if near.sum() < (1 if single else 2):
+                continue
+            if single and rep.group and e.get("group") and rep.group != e["group"]:
                 continue
             r, g = rows[near], gap[near]
             # inside the track use its measured positions, outside run the straight line on
             px = np.where(g > 0, np.polyval(fx, r[:, 0] - t0), np.interp(r[:, 0], t, x))
             py = np.where(g > 0, np.polyval(fy, r[:, 0] - t0), np.interp(r[:, 0], t, y))
-            if g.max() > 0:                      # away from the overlap, going the same way at the same speed counts too
+            if g.max() > 0 and not single:       # away from the overlap, going the same way at the same speed counts too
                 v_rep = np.polyfit(rows[:, 0] - rows[0, 0], rows[:, 1:], 1)[0]
                 if np.hypot(*(v_rep - (fx[0], fy[0]))) > max(1.5, 0.25 * np.hypot(*v_rep)):
                     continue
@@ -164,6 +171,30 @@ def late_reports(entries: list[dict[str, Any]], positions: dict[str, list[dict]]
                           "ref": SITE + rep.path, "note": rep.rid}
             n += 1
     return n
+
+
+def write_back(root: Path, listed: list[dict[str, Any]]) -> dict[str, dict]:
+    """Put matches found for the list into the run reports as well, so the run
+    menu, the status page and the alert stop counting a reported comet as
+    unexplained, and the match outlives the report scrolling off the Sungrazer
+    log. Returns the corrected summary of each changed run, by run id."""
+    hits = {e["id"]: e for e in listed if e["class"] != "candidate" and e.get("match")}
+    root, changed = Path(root), {}
+    for p in [*(root / "reports").glob("*/*.json"), *root.glob("latest_*.json")]:
+        try:
+            rep = json.loads(p.read_text())
+            new = [c for c in rep["candidates"] if c["class"] == "candidate" and c["id"] in hits]
+            if not new:
+                continue
+            for c in new:
+                e = hits[c["id"]]
+                c["class"], c["match"] = e["class"], {**e["match"], **({"same_as": e["same_as"]} if e.get("same_as") else {})}
+            rep["summary"] = {**rep["summary"], **class_counts(rep["candidates"])}
+            write_json(p, rep)
+            changed[rep["run_id"]] = rep["summary"]
+        except (ValueError, KeyError, TypeError) as e:
+            log.warning("matches not written to %s (%s)", p.name, e)
+    return changed
 
 
 def sky_rsun(cal: dict[str, Any], x, y) -> tuple[np.ndarray, np.ndarray]:

@@ -100,3 +100,45 @@ def test_old_hourly_reports_are_thinned_but_finds_are_kept(tmp_path):
     left = sorted(d.glob("*.json"))
     assert (d / f"CCOR2-{now - timedelta(hours=100):%Y%m%dT%H%MZ}.json").exists()
     assert 72 + 12 <= len(left) <= 72 + 14                  # 3 days in full, then every 4th hour, plus the find
+
+
+def _c2_2026_12_18():
+    """Track C2-20261218-0136-0156-0924: the comet Worachate Boonplod had filed the evening before with one position."""
+    rows = [("01:36", 155.81, 923.51), ("02:00", 158.89, 904.43), ("02:24", 162.52, 884.92),
+            ("02:48", 166.49, 864.85), ("03:12", 170.65, 844.89), ("03:24", 173.18, 834.68)]
+    return [{"t": f"2026-12-18T{t}:00Z", "x": x, "y": y} for t, x, y in rows]
+
+
+def test_a_report_with_one_position_is_matched():
+    from hunter.triage import late_reports
+    one = lambda frame, group="Kreutz", day=17: Report("report_wb_1", "/report/z", datetime(2026, 12, day, tzinfo=timezone.utc), "C2",
+                                                       "Known Comet Now Entering", group, [frame])
+
+    def cls(rep, group="Kreutz"):
+        e = {"id": "a", "instrument": "C2", "class": "candidate", "look": True, "match": None, "group": group}
+        late_reports([e], {"a": _c2_2026_12_18()}, [rep])
+        return e["class"]
+    assert cls(one((23, 36, 143.0, 1016.0))) == "reported"                  # 2 h before the first detection
+    assert cls(one((23, 36, 143.0, 1016.0)), None) == "reported"            # candidate without a group
+    assert cls(one((2, 24, 163.0, 885.0), day=18)) == "reported"            # inside the track
+    assert cls(one((23, 36, 183.0, 1016.0))) == "candidate"                 # wrong place
+    assert cls(one((22, 36, 143.0, 1016.0))) == "candidate"                 # right place, wrong time
+    assert cls(one((23, 36, 143.0, 1016.0), "Meyer")) == "candidate"        # another comet group
+    assert cls(one((23, 36, 143.0, 1016.0), day=15)) == "candidate"         # days away
+
+
+def test_late_matches_reach_the_run_reports(tmp_path):
+    from hunter.triage import write_back
+    d = tmp_path / "reports" / "CCOR2"
+    d.mkdir(parents=True)
+    rep = {"run_id": "r1", "summary": {"candidates": 2, "strong": 2, "possible": 0, "known_or_reported": 0, "top_score": 80.0},
+           "candidates": [cand(), cand("CCOR2-2")]}
+    for p in (d / "r1.json", tmp_path / "latest_CCOR2.json"):
+        p.write_text(json.dumps(rep))
+    match = {"name": "Known Comet Now Entering (Kreutz)", "kind": "report", "ref": "https://x", "note": "report_wb_1"}
+    fixed = write_back(tmp_path, [{"id": "CCOR2-1", "class": "reported", "match": match}, {"id": "CCOR2-2", "class": "candidate", "match": None}])
+    assert fixed["r1"] == {"candidates": 2, "strong": 1, "possible": 0, "known_or_reported": 1, "top_score": 80.0}
+    for p in (d / "r1.json", tmp_path / "latest_CCOR2.json"):
+        got = json.loads(p.read_text())
+        assert [c["class"] for c in got["candidates"]] == ["reported", "candidate"] and got["summary"]["strong"] == 1
+    assert write_back(tmp_path, []) == {}

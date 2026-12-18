@@ -20,7 +20,7 @@ from .detect import detect_all
 from .drift import estimate_drift, tag_sidereal
 from .imaging import load_rgb, pad_square, to_intensity
 from .preprocess import build_stack, header_geometry, mask_discs
-from .report import SCHEMA, build_candidate, build_stacked_candidate, inherit_ids, make_strip
+from .report import SCHEMA, build_candidate, build_stacked_candidate, class_counts, inherit_ids, make_strip
 from .scoring import compute_features, score_features, tier
 from .sources.base import FrameRef
 from .timeutil import cadence_report, iso, parse_iso
@@ -260,9 +260,7 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
                     "missing": round(float(stack.missing[k].sum()) / max(float(stack.fov.sum()), 1.0), 3)}
                    for k, r in enumerate(refs)],
         "summary": {"candidates": len(cands),
-                    "strong": sum(c["tier"] == "strong" and c["class"] == "candidate" for c in cands),
-                    "possible": sum(c["tier"] == "possible" and c["class"] == "candidate" for c in cands),
-                    "known_or_reported": sum(c["class"] != "candidate" for c in cands),
+                    **class_counts(cands),
                     "top_score": cands[0]["score"] if cands else 0.0},
         "candidates": cands,
     }

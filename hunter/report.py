@@ -20,6 +20,13 @@ TILE = 48           # native pixels per cut-out
 MAX_TILES = 24
 
 
+def class_counts(cands: list[dict]) -> dict[str, int]:
+    """Run-summary counts: unexplained candidates by tier, and the explained ones."""
+    return {"strong": sum(c["tier"] == "strong" and c["class"] == "candidate" for c in cands),
+            "possible": sum(c["tier"] == "possible" and c["class"] == "candidate" for c in cands),
+            "known_or_reported": sum(c["class"] != "candidate" for c in cands)}
+
+
 def candidate_id(instrument: str, t: datetime, x: float, y: float) -> str:
     return f"{instrument}-{t:%Y%m%d-%H%M}-{int(round(x)):04d}-{int(round(y)):04d}"
 
