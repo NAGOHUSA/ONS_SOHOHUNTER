@@ -221,3 +221,17 @@ ol.check { margin: 8px 0 0; padding-left: 18px; color: var(--mute); font-size: 1
 .badge.rep { background: var(--green); color: #06210f; } .badge.new { background: var(--amber); color: #1a1203; }
 .det .pic { display: flex; flex-direction: column; gap: 6px; } .det .pic .badge { padding: 3px 2px; font-size: 10.5px; letter-spacing: 0; }
 .det.reported { border-color: rgba(126,224,161,.5); }
+
+/* ---- Buy me a coffee: strip above the footer + first-visit popup (js/support.js) ---- */
+.support { display: flex; align-items: center; gap: 18px; width: min(620px, calc(100% - 20px)); margin: 12px auto 22px; padding: 16px;
+  background: var(--panel); border: 1px solid var(--line2); border-radius: var(--r); }
+.support h2, .support-dlg h2 { margin: 0; font-size: 18px; line-height: 1.25; }
+.support p { margin: 4px 0 12px; color: var(--mute); }
+.support .addr { overflow-wrap: anywhere; }
+.support .qr { flex: none; } .support .qr img, .support-dlg .qr img { display: block; border-radius: 8px; }
+.support-dlg { width: min(380px, calc(100vw - 24px)); padding: 24px; text-align: center; }
+.support-dlg p { margin: 8px 0 18px; color: var(--mute); text-wrap: pretty; }
+.support-dlg .qr { display: grid; justify-items: center; gap: 6px; margin-bottom: 18px; color: var(--mute); font-size: 12.5px; }
+.support-dlg .btn { display: flex; justify-content: center; width: 100%; padding: 11px 14px; } .support-dlg .btn + .btn { margin-top: 8px; }
+@media (max-width: 480px) { .support { gap: 14px; padding: 14px; } .support .qr img { width: 96px; height: 96px; } }
+@media (max-width: 600px) { .support-dlg .qr { display: none; } }   /* already on the phone: the button is enough */
