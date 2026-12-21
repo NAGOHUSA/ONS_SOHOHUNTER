@@ -7,6 +7,9 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Withdraw ruled-out deep-sky leads
+      shell: bash
+      run: python scripts/withdraw_deepsky.py data/deepsky
     - name: Assemble site
       shell: bash
       run: |

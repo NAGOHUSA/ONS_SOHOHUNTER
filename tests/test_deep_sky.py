@@ -207,6 +207,19 @@ def test_merge_withdraws_rejected_records_but_not_reviewed_ones(tmp_path):
     assert {c["id"] for c in json.loads((out / "registry.json").read_text())["candidates"]} == {"reviewed", "other"}
 
 
+def test_withdrawn_list_removes_records_and_strips(tmp_path):
+    from scripts.withdraw_deepsky import withdraw
+    (tmp_path / "strips").mkdir()
+    (tmp_path / "strips" / "a.webp").write_bytes(b"x")
+    (tmp_path / "registry.json").write_text(json.dumps({"count": 2, "candidates": [
+        {"id": "a", "class": "UNCATALOGED_CANDIDATE"}, {"id": "b", "class": "KNOWN_SOLAR_SYSTEM_BODY"}]}))
+    (tmp_path / "status.json").write_text(json.dumps({"registry": {"total": 2}}))
+    assert withdraw(tmp_path, {"a"}) == ["a"] and withdraw(tmp_path, {"a"}) == []
+    assert json.loads((tmp_path / "registry.json").read_text())["count"] == 1
+    assert json.loads((tmp_path / "status.json").read_text())["registry"] == {"total": 1, "by_class": {"KNOWN_SOLAR_SYSTEM_BODY": 1}}
+    assert not (tmp_path / "strips" / "a.webp").exists()
+
+
 def test_scan_job_restores_the_cache_the_publish_job_saves():
     """GitHub matches a cache by its exact path list; a mismatch froze the scan on its first 4 tiles."""
     from pathlib import Path
