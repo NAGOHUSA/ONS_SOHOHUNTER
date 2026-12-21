@@ -32,6 +32,9 @@ DEFAULTS: dict = {
     "max_elong": 2.2,
     "max_mag_std": 0.6,
     "residual_ratio": 0.25,           # a change < 25 % of a catalogue star's flux is a subtraction residual
+    "static_snr": 5.0,                # a same-night track point is on a star if the other nights show one this strong
+    "static_max_ratio": 1.0,          # ... and the point is no brighter than that star
+    "static_max_fraction": 0.5,       # reject the track when more than half of its points are on stars
     "transient_jpl_max_beta": 25.0,   # check stationary transients against JPL only near the ecliptic
     "sbident_tol": 20.0,              # arcsec, ground observatory
     "sbident_tol_geo": 60.0,          # arcsec, geocentric approximation for WISE (LEO parallax)

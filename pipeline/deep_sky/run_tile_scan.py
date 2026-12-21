@@ -94,6 +94,7 @@ def scan_tile(tile: dict, http: SurveyHttp, cfg: dict, jpl: LockedBudget, run_di
     summary["catalog_sources"] = {k: len(v) for k, v in cats.items()}
     legacy = LegacyAdapter(http)
     candidates: list[dict] = []
+    rejected: list[str] = []
     epochs_checked = 0
 
     def run_archive(name: str):
@@ -134,6 +135,10 @@ def scan_tile(tile: dict, http: SurveyHttp, cfg: dict, jpl: LockedBudget, run_di
         info["epochs"] = res.get("epochs", [])
         info["log"] += res["log"]
         info["mask_fraction"] = res.get("mask_fraction")
+        for t in res["static_tracks"]:
+            ra, dec = grid.to_world(t.dets[0].x, t.dets[0].y)
+            rejected.append(candidate_id({"archive": name, "kind": "intra", "epochs": [
+                {"ra": round(float(ra[0]), 7), "dec": round(float(dec[0]), 7), "mjd": round(t.dets[0].t, 6)}]}))
         cands = build_candidates(res, frames, grid, cats, acfg, http, jpl, tile)
         out = []
         for c in cands:
@@ -178,13 +183,17 @@ def scan_tile(tile: dict, http: SurveyHttp, cfg: dict, jpl: LockedBudget, run_di
             summary["archives"][name] = info
             candidates += cands
             epochs_checked += ne
+    # Without the star catalogues nothing can be called uncataloged: publish none of it and re-queue the tile.
+    cats_failed = any(e.split(":")[0] in cats for e in summary["errors"])
+    if cats_failed:
+        candidates = [c for c in candidates if c["class"] != "UNCATALOGED_CANDIDATE"]
     summary["candidates"] = len(candidates)
     summary["uncataloged"] = sum(c["class"] == "UNCATALOGED_CANDIDATE" for c in candidates)
     summary["duration_s"] = round(time.time() - t0, 1)
     summary["epochs_checked"] = epochs_checked
     ok_archives = [a for a, i in summary["archives"].items() if i.get("frames", 0) >= 2 or "outside" in " ".join(i.get("log", []))]
-    summary["ok"] = bool(ok_archives) and not any("budget" in e for i in summary["archives"].values() for e in i["errors"])
-    return {"summary": summary, "candidates": candidates}
+    summary["ok"] = not cats_failed and bool(ok_archives) and not any("budget" in e for i in summary["archives"].values() for e in i["errors"])
+    return {"summary": summary, "candidates": candidates, "rejected_ids": sorted(set(rejected))}
 
 
 # ---------------------------------------------------------------------------- commands
@@ -223,7 +232,7 @@ def cmd_scan(a, cfg) -> int:
         log(f"claimed {len(tiles)} tile(s) from the {cursor.backend} cursor: " + ", ".join(t["id"] for t in tiles))
     http = SurveyHttp(cache_dir=Path(a.cache) if a.cache else None, max_requests=a.max_requests)
     jpl = LockedBudget(cfg["jpl_budget"])
-    done, failed, summaries, cands, epochs_checked = [], [], [], [], 0
+    done, failed, summaries, cands, rejected, epochs_checked = [], [], [], [], [], 0
     for t in tiles:
         if time.time() > deadline:
             log(f"time budget reached; re-queueing {t['id']}")
@@ -240,6 +249,7 @@ def cmd_scan(a, cfg) -> int:
         s = r["summary"]
         summaries.append(s)
         cands += r["candidates"]
+        rejected += r.get("rejected_ids", [])
         epochs_checked += s.get("epochs_checked", 0)
         for name, info in s.get("archives", {}).items():
             log(f"  {name}: planned {info['planned']} fetched {info['fetched']} frames {info['frames']} "
@@ -252,7 +262,7 @@ def cmd_scan(a, cfg) -> int:
     cur = cursor.finish(done, failed, owner, epochs_checked) if not a.at else cursor.read()
     run = {"pipeline_version": __version__, "started_at": datetime.fromtimestamp(started, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
            "finished_at": now_iso(), "duration_s": round(time.time() - started, 1), "tiles_scanned": len(done),
-           "tiles_failed": len(failed), "tiles": summaries, "candidates": cands, "cursor": cur,
+           "tiles_failed": len(failed), "tiles": summaries, "candidates": cands, "rejected_ids": rejected, "cursor": cur,
            "cursor_backend": cursor.backend, "http": http.stats(), "archives": cfg["archives"],
            "sky_total_tiles": tg.total, "jpl_calls": cfg["jpl_budget"] - jpl.left}
     (run_dir / "run.json").write_text(json.dumps(run, default=lambda o: float(o) if hasattr(o, "__float__") else str(o)))

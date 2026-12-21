@@ -481,6 +481,38 @@ def drop_residuals(dets: list[Det], tpl: np.ndarray, fwhm_px: float, ratio: floa
     return keep, len(dets) - len(keep)
 
 
+def static_hits(dets: list[Det], tpl: np.ndarray | None, tpl_sigma: float, fwhm_px: float, grid: Grid,
+                cats: dict, cfg: dict) -> int:
+    """How many of a same-night track's detections sit on a star that does not move.
+
+    A star that subtracts badly leaves a difference detection exactly where it stands. Residuals of two
+    different stars, seen hours apart, line up into a perfect "mover" (ds-ztf-654d025a3c and friends).
+    A detection counts as static when a source is there on the *other* nights (``tpl``; None when the
+    template was made from the same night and may hold the mover itself) or in Gaia, and that source is
+    at least ``1 / static_max_ratio`` as bright as the detection. A bright mover crossing a faint star passes.
+    """
+    hits = 0
+    r = 1.0 * fwhm_px
+    noise = tpl_sigma * math.sqrt(math.pi * r * r)
+    gaia = cats.get("gaia")
+    for d in dets:
+        under = 0.0
+        if tpl is not None:
+            f = float(aperture_flux(np.where(np.isfinite(tpl), tpl, 0.0), [d.x], [d.y], r)[0])
+            if np.isfinite(f) and np.isfinite(noise) and f >= cfg["static_snr"] * noise:
+                under = f
+        if gaia is not None and len(gaia):
+            ra, dec = grid.to_world(d.x, d.y)
+            ra_c, dec_c = gaia.at_epoch(d.t)
+            near = sep_arcsec(ra_c, dec_c, float(ra[0]), float(dec[0])) <= max(1.5, 0.5 * fwhm_px * grid.pixscale)
+            g = gaia.mag["G"][near]
+            g = g[np.isfinite(g)]
+            if g.size:
+                under = max(under, float(np.sum(10 ** (0.4 * (ZP0 - g)))))
+        hits += int(under > 0 and d.flux <= cfg["static_max_ratio"] * under)
+    return hits
+
+
 # ---------------------------------------------------------------------------- linking
 @dataclass
 class Tracklet:
@@ -616,7 +648,7 @@ def _measure_bands(frames: list[Frame], fidx: int, x: float, y: float, tpl: dict
 
 def analyze(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> dict:
     """Run the inter-visit, intra-visit and stationary-transient searches on one archive's frames."""
-    res = {"tracklets": [], "transients": [], "epochs": [], "log": []}
+    res = {"tracklets": [], "static_tracks": [], "transients": [], "epochs": [], "log": []}
     if len(frames) < 2:
         res["log"].append(f"only {len(frames)} usable frame(s): nothing to blink")
         return res
@@ -722,11 +754,21 @@ def analyze(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> dict:
                   min_motion_px=max(1.5, 0.75 * fwhm))
         res["log"].append(f"intra-visit {e['visit']} ({mjd_to_iso(e['mjd'])[:10]}): {len(idx)} frames over "
                           f"{span_h:.1f} h, template = {tpl_kind}, {len(dets)} detections ({nres} residuals dropped), {len(tr)} tracklet(s)")
+        own_night = tpl_kind.startswith("this visit")
+        _, tpl_sig = robust_stats(np.where(smask, np.nan, tpl))
+        n_static = 0
         for t in tr:
-            res["tracklets"].append(("intra", t))
+            hits = static_hits(t.dets, None if own_night else tpl, tpl_sig, fwhm, grid, cats, cfg)
+            if hits > cfg["static_max_fraction"] * len(t.dets):
+                n_static += 1
+                res["static_tracks"].append(t)
+            else:
+                res["tracklets"].append(("intra", t))
+        if n_static:
+            res["log"].append(f"intra-visit {e['visit']}: {n_static} tracklet(s) rejected, their points are fixed stars")
 
     # ---- stationary transients -----------------------------------------
-    linked = {id(d) for _, t in res["tracklets"] for d in t.dets}
+    linked = {id(d) for t in [t for _, t in res["tracklets"]] + res["static_tracks"] for d in t.dets}
     for d in inter_dets:
         if id(d) in linked or d.snr < cfg["transient_snr"]:
             continue

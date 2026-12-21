@@ -49,9 +49,15 @@ jobs:
       - run: python -m pip install --disable-pip-version-check -q -r requirements-deepsky.txt
 
       # The published tree (incl. data/deepsky/cursor.json) rides in the Actions cache; read it only.
+      # The path list must be identical to the one in .github/actions/publish: GitHub only finds a cache whose
+      # paths match. With "data" alone it found nothing, so every run started again at the first 4 tiles.
       - uses: actions/cache/restore@v5
         with:
-          path: data
+          path: |
+            data
+            .cache/http
+            .cache/frames/CCOR1
+            .cache/frames/CCOR2
           key: hunter-data-${{ github.run_id }}-deepsky
           restore-keys: hunter-data-
 

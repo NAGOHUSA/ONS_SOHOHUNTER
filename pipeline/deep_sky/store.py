@@ -31,6 +31,7 @@ REVIEW_DEFAULT = "unreviewed"
 
 
 def candidate_id(c: dict) -> str:
+    """Also takes a bare {archive, kind, epochs: [{ra, dec, mjd}]}, which is how rejected tracks are named."""
     e = c["epochs"][0]
     key = f"{c['archive']}|{c['kind']}|{e['ra']:.4f}|{e['dec']:.4f}|{e['mjd']:.3f}"
     return f"ds-{c['archive'].lower()}-{hashlib.sha1(key.encode()).hexdigest()[:10]}"
@@ -180,6 +181,11 @@ def merge_run(out_dir: Path, run_dir: Path, cfg: dict, schedule: dict | None = N
             c["first_registered"] = old.get("first_registered", c.get("first_registered"))
             c["review"] = old.get("review", c.get("review"))
         by_id[c["id"]] = c
+    # Withdraw records this run looked at again and rejected (e.g. tracks made of fixed stars), unless a person
+    # has reviewed them. Only an explicit rejection removes a record: a failed download never does.
+    for cid in set(run.get("rejected_ids", [])) - {c["id"] for c in run.get("candidates", [])}:
+        if cid in by_id and (by_id[cid].get("review") or {}).get("status") in (None, REVIEW_DEFAULT):
+            del by_id[cid]
     cands = list(by_id.values())
     unc = sorted([c for c in cands if c["class"] == "UNCATALOGED_CANDIDATE"], key=lambda c: -c["score"])
     known = sorted([c for c in cands if c["class"].startswith("KNOWN")], key=lambda c: c.get("registered_at", ""), reverse=True)

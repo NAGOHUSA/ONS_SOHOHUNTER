@@ -171,6 +171,62 @@ def test_merge_run_and_registry(tmp_path, run_scene):
     assert {c["id"]: c["review"]["status"] for c in reg2["candidates"]}[reg["candidates"][0]["id"]] == "followup"
 
 
+def test_same_night_track_made_of_fixed_stars_is_rejected(run_scene):
+    """ds-ztf-654d025a3c, -b03f3dc458, -50ca4df2fd: leftovers of two fixed stars were linked as one mover."""
+    _, _, _, frames, res, cands, grid = run_scene
+    cfg = for_archive(load(), "ZTF")
+    k = next(i for i, e in enumerate(res["epochs"]) if e["frames"] == 4)
+    tpl = np.nanmedian(np.stack([e["img"] for j, e in enumerate(res["epochs_raw"]) if j != k]), axis=0)
+    fwhm = res["fwhm_px"]
+    _, sig = V.robust_stats(tpl)
+    mover = next(t for kind, t in res["tracklets"] if kind == "intra")
+    assert V.static_hits(mover.dets, tpl, sig, fwhm, grid, {}, cfg) <= 0.5 * len(mover.dets)
+    # two bright pixels of the template = two fixed stars, each "seen" by a weak difference detection
+    y1, x1 = np.unravel_index(np.nanargmax(np.where(np.isfinite(tpl), tpl, -np.inf)), tpl.shape)
+    far = np.where(np.isfinite(tpl), tpl, -np.inf).copy()
+    yy, xx = np.mgrid[0:grid.n, 0:grid.n]
+    far[np.hypot(xx - x1, yy - y1) < 30] = -np.inf
+    y2, x2 = np.unravel_index(np.argmax(far), far.shape)
+    dets = [V.Det(f, 56660.0 + dt, float(x), float(y), 10.0, 300.0, fwhm, 1.0)
+            for f, dt, x, y in ((0, 0.0, x1, y1), (1, 0.08, x2, y2), (2, 0.081, x2, y2))]
+    assert V.static_hits(dets, tpl, sig, fwhm, grid, {}, cfg) == 3
+    # brighter than the star underneath: not a leftover
+    for d in dets:
+        d.flux = 1e6
+    assert V.static_hits(dets, tpl, sig, fwhm, grid, {}, cfg) == 0
+
+
+def test_merge_withdraws_rejected_records_but_not_reviewed_ones(tmp_path):
+    run, out = tmp_path / "run", tmp_path / "out"
+    run.mkdir(), out.mkdir()
+    rec = lambda i, st: {"id": i, "class": "UNCATALOGED_CANDIDATE", "score": 70, "review": {"status": st}}
+    (out / "registry.json").write_text(json.dumps({"candidates": [
+        rec("gone", "unreviewed"), rec("reviewed", "followup"), rec("other", "unreviewed")]}))
+    (run / "run.json").write_text(json.dumps({"candidates": [], "tiles": [], "rejected_ids": ["gone", "reviewed"]}))
+    merge_run(out, run, load())
+    assert {c["id"] for c in json.loads((out / "registry.json").read_text())["candidates"]} == {"reviewed", "other"}
+
+
+def test_scan_job_restores_the_cache_the_publish_job_saves():
+    """GitHub matches a cache by its exact path list; a mismatch froze the scan on its first 4 tiles."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / ".github"
+
+    def paths(f, step):
+        lines = f.read_text().splitlines()
+        i = next(k for k, l in enumerate(lines) if step in l)
+        i = next(k for k in range(i, len(lines)) if lines[k].strip() == "path: |") + 1
+        out = []
+        while not lines[i].strip().startswith("key:"):
+            out.append(lines[i].strip())
+            i += 1
+        return out
+
+    saved = paths(root / "actions/publish/action.yml", "actions/cache/save")
+    assert saved == paths(root / "workflows/deep_sky_tile_scan.yml", "actions/cache/restore")
+    assert saved == paths(root / "actions/setup/action.yml", "actions/cache/restore")
+
+
 # ------------------------------------------------------------------ tiling & cursor
 def test_tiling_is_deterministic_and_covers_sky():
     tg = TileGrid(0.15)
