@@ -19,7 +19,7 @@ from .config import INSTRUMENTS, HunterConfig, for_instrument
 from .detect import detect_all
 from .drift import estimate_drift, tag_sidereal
 from .imaging import load_rgb, pad_square, to_intensity
-from .preprocess import build_stack, header_geometry, mask_discs
+from .preprocess import build_stack, header_geometry, mask_discs, steady_frames
 from .report import SCHEMA, build_candidate, build_stacked_candidate, class_counts, inherit_ids, make_strip
 from .scoring import compute_features, score_features, tier
 from .sources.base import FrameRef
@@ -79,6 +79,13 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
     """
     cfg = for_instrument(cfg, instrument)
     inst = INSTRUMENTS[instrument]
+    n_moved = 0
+    if stack is None:
+        steady = steady_frames(paths, inst)
+        n_moved = len(paths) - len(steady)
+        if n_moved:
+            log.warning("%s: %d of %d frames left out, the camera pointed elsewhere", instrument, n_moved, len(paths))
+            refs, paths = [refs[i] for i in steady], [paths[i] for i in steady]
     times = [r.time for r in refs]
     t_mid = times[len(times) // 2]
     # Cameras without a limb marker (CCOR) are calibrated from the header NOAA puts in every frame.
@@ -131,7 +138,7 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
 
     dets = detect_all(stack, cfg.detect)
     expected = G.expected_star_drift(sun, cam0)
-    drift = estimate_drift(dets, stack.hours, expected, cfg.drift)
+    drift = estimate_drift(dets, stack.hours, expected, cfg.drift, oriented=geom is not None)
     tag_sidereal(dets, stack.hours, drift, cfg.drift, stack.fov.shape)
     if geom:                                # the header knows the roll better than ~30 stars do
         roll = roll0
@@ -238,6 +245,7 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
             "star_drift_px_h": {"measured": [round(drift.vx, 3), round(drift.vy, 3)] if drift.measured else None,
                                 "expected": [round(expected[0], 3), round(expected[1], 3)],
                                 "pairs": drift.n_pairs},
+            "frames_other_pointing": n_moved,
             "roll_deg": round(drift.roll_deg, 2) if drift.measured else None,
             "roll_header_deg": round(roll0, 2) if geom else None,
             "roll_used_deg": round(roll, 2),

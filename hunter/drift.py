@@ -36,8 +36,12 @@ class DriftResult:
 
 
 def estimate_drift(dets: list[Detections], hours: np.ndarray, expected: tuple[float, float],
-                   p: DriftParams) -> DriftResult:
-    """Mode of the pairwise velocity distribution of bright detections."""
+                   p: DriftParams, oriented: bool = False) -> DriftResult:
+    """Mode of the pairwise velocity distribution of bright detections.
+
+    ``oriented``: the frame header gives the roll, so the direction of ``expected`` can be trusted too and
+    only motion near that vector counts. Otherwise lines of bad pixels can win: on 2026-12-22 a CCOR-1
+    re-pointing gave a "drift" at right angles to the real one, and the stars were listed as comets."""
     v_exp = float(np.hypot(*expected))
     fallback = DriftResult(expected[0], expected[1], 0, 0.0, False, expected)
     if v_exp <= 0 or len(dets) < 3:
@@ -77,6 +81,8 @@ def estimate_drift(dets: list[Detections], hours: np.ndarray, expected: tuple[fl
     gx, gy = np.meshgrid(edges[:-1], edges[:-1], indexing="ij")
     speed = np.hypot(gx, gy)
     band = (speed >= 0.5 * v_exp) & (speed <= 1.6 * v_exp)
+    if oriented:
+        band &= np.hypot(gx - expected[0], gy - expected[1]) <= 0.25 * v_exp + binw
     ix, iy = np.unravel_index(int(np.where(band, H, -1.0).argmax()), H.shape)
     peak = float(H[ix, iy])
     bg = float(np.median(H[H > 0])) if (H > 0).any() else 0.0
@@ -85,6 +91,8 @@ def estimate_drift(dets: list[Detections], hours: np.ndarray, expected: tuple[fl
     if sel.sum() < 12 or peak < 5.0 * max(bg, 1.0):
         return fallback
     vx, vy = np.median(v[sel], axis=0)
+    if oriented and np.hypot(vx - expected[0], vy - expected[1]) > 0.35 * v_exp:
+        return fallback
     # reject a mode that is nowhere near any plausible sidereal rate
     if not (0.5 * v_exp <= np.hypot(vx, vy) <= 1.6 * v_exp):
         return fallback

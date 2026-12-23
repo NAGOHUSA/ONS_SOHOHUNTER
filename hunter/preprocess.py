@@ -139,6 +139,34 @@ def mask_discs(stack: "FrameStack", centres: Sequence[tuple[float, float] | None
     return hit
 
 
+def steady_frames(paths: Sequence[str | Path], inst: Instrument, tol_px: float = 3.0, enough: int = 12) -> list[int]:
+    """Indices of the frames that share one pointing: the newest group with ``enough`` frames, else the largest.
+
+    CCOR is re-pointed now and then (2026-12-22, 21:45 to 02:00 UT: Sun centre 110 px away). One background
+    model over both pointings leaves residue everywhere, so a window must not mix them. All frames are
+    returned when the headers are missing or agree."""
+    everything = list(range(len(paths)))
+    if inst.marker or not everything:
+        return everything
+    from .sources.ccor_swpc import load_sidecar
+    centers = [(g or {}).get("sun_center") for g in (load_sidecar(p) for p in paths)]
+    groups: list[list[int]] = []
+    for i, c in enumerate(centers):
+        if not c:
+            continue
+        for g in groups:
+            ref = np.median([centers[k] for k in g], axis=0)
+            if np.hypot(c[0] - ref[0], c[1] - ref[1]) <= tol_px:
+                g.append(i)
+                break
+        else:
+            groups.append([i])
+    if len(groups) < 2:
+        return everything
+    full = [g for g in groups if len(g) >= enough]
+    return max(full, key=lambda g: g[-1]) if full else max(groups, key=len)
+
+
 def header_geometry(paths: Sequence[str | Path], inst: Instrument) -> dict | None:
     """Pointing for a window from the per-frame header sidecars written by
     the CCOR source (``<frame>.json``): median Sun centre, roll and lens
