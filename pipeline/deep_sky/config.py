@@ -27,6 +27,10 @@ DEFAULTS: dict = {
     "fast_max_arcsec_h": 300.0,       # fast NEAs; anything faster trails within an exposure
     "fast_min_arcsec_h": 1.0,         # below this an intra-visit mover is "slow / outer system"
     # image seams and detector lines
+    # diffuse light: brightness 1.5-2.5 FWHM out / in the middle. Real point sources measured 2026-12-23
+    # on seven ZTF tiles: at most 0.23. Star glow and satellite smears: 0.24 to 0.79, and 1.4+ times too wide.
+    "glow_max_ratio": 0.30,
+    "glow_wide_ratio": 0.22,          # ...enough when the source is also too wide
     "seam_fwhm": 1.5,                 # ignore detections this close (in FWHM) to where the exposure count changes
     "line_min_places": 5,             # this many separate detections on one column/row = detector defect
     "noisy_visit_tracks": 10,         # after this many star-residual tracks in a night, a mover must show in every frame

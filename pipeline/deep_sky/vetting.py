@@ -518,6 +518,29 @@ def drop_residuals(dets: list[Det], tpl: np.ndarray, fwhm_px: float, ratio: floa
     return keep, len(dets) - len(keep)
 
 
+def glow_ratio(img: np.ndarray, x: float, y: float, fwhm_px: float) -> float:
+    """Light in the ring 1.5 to 2.5 FWHM out, relative to the middle, both above the local sky.
+
+    A point source has faded to nearly nothing there. The glow of a bright star, a ghost or a satellite
+    smear is about as bright in the ring as in the middle. NaN when there is too little image to tell."""
+    r = int(math.ceil(5.0 * fwhm_px))
+    x0, y0 = int(round(x)), int(round(y))
+    h, w = img.shape
+    ya, yb, xa, xb = max(0, y0 - r), min(h, y0 + r + 1), max(0, x0 - r), min(w, x0 + r + 1)
+    if ya >= yb or xa >= xb:
+        return float("nan")
+    cut = img[ya:yb, xa:xb]
+    yy, xx = np.mgrid[ya:yb, xa:xb]
+    d = np.hypot(xx - x, yy - y) / fwhm_px
+    ok = np.isfinite(cut)
+    mid, ring, sky = ok & (d <= 0.5), ok & (d >= 1.5) & (d <= 2.5), ok & (d >= 4.0) & (d <= 5.0)
+    if mid.sum() < 3 or ring.sum() < 20 or sky.sum() < 20:
+        return float("nan")
+    base = float(np.percentile(cut[sky], 25))         # low side: the glow may reach out to here too
+    peak = float(np.mean(cut[mid])) - base
+    return (float(np.median(cut[ring])) - base) / peak if peak > 0 else float("inf")
+
+
 def static_hits(dets: list[Det], tpl: np.ndarray | None, tpl_sigma: float, fwhm_px: float, grid: Grid,
                 cats: dict, cfg: dict) -> int:
     """How many of a same-night track's detections sit on a star that does not move.
@@ -837,6 +860,7 @@ def analyze(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> dict:
 
     # ---- stationary transients -----------------------------------------
     linked = {id(d) for t in [t for _, t in res["tracklets"]] + res["static_tracks"] for d in t.dets}
+    n_glow = 0
     for d in inter_dets:
         if id(d) in linked or d.snr < cfg["transient_snr"]:
             continue
@@ -851,9 +875,15 @@ def analyze(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> dict:
             if hits < max(2, math.ceil(0.5 * e["n"])):
                 continue
             d.mags["frames_detected"] = f"{hits}/{e['n']}"
-        elif cfg["transient_require_multi"]:
+        g = glow_ratio(diffs[d.frame][0], d.x, d.y, fwhm)
+        if g > cfg["glow_max_ratio"] or (g > cfg["glow_wide_ratio"] and d.fwhm > 1.4 * fwhm):
+            n_glow += 1
+            continue
+        if e["n"] < 2 and cfg["transient_require_multi"]:
             continue
         res["transients"].append(d)
+    if n_glow:
+        res["log"].append(f"stationary: {n_glow} patch(es) of diffuse light dropped, not point sources")
 
     # ---- per-detection photometry + shape consistency -------------------
     _btpl: dict = {}
@@ -1235,9 +1265,16 @@ def build_candidates(res: dict, frames: list[Frame], grid: Grid, cats: dict, cfg
                     geo = code not in ("I41", "F51")
                     tol = cfg["sbident_tol_geo"] if geo else cfg["sbident_tol"]
                     best = None
+                    # A slow asteroid smears over the visit's stack and can look like a source that stands still:
+                    # allow for how far each body moves during the visit (5466 Makibi, 2019-11-18).
+                    span_h = 0.0
+                    if kind == "transient":
+                        ts = [frames[i].mjd for i in res["epochs_raw"][dets[0].frame]["idx"]]
+                        span_h = (max(ts) - min(ts)) * 24.0
                     for b in bodies:
                         s = float(sep_arcsec(b["ra"], b["dec"], mid["ra"], mid["dec"]))
-                        if s <= tol and (best is None or s < best[1]):
+                        drift = 0.6 * span_h * math.hypot(b["ra_rate"], b["dec_rate"])
+                        if s <= tol + drift and (best is None or s < best[1]):
                             best = (b, s)
                     where = "geocentric" if geo else code
                     if best:
@@ -1246,6 +1283,10 @@ def build_candidates(res: dict, frames: list[Frame], grid: Grid, cats: dict, cfg
                         if kind == "intra":
                             rate_ok = math.hypot(b["ra_rate"] - motion["mu_ra"], b["dec_rate"] - motion["mu_dec"]) <= max(
                                 cfg["sbident_rate_tol"], 0.5 * math.hypot(b["ra_rate"], b["dec_rate"]))
+                            seen = [v for k, v in mid["mags"].items() if not k.endswith("_limit") and isinstance(v, (int, float))]
+                            if not rate_ok and s <= 3.0 and seen and b["v"] is not None and abs(float(b["v"]) - seen[0]) <= 1.5:
+                                rate_ok = True          # a known asteroid joined to the residue of a star (182118, 2019-10-08)
+                                log.append("the track's speed does not fit this body: another point in it is probably a star")
                         if rate_ok:
                             cls = "KNOWN_SOLAR_SYSTEM_BODY"
                             match = {"designation": b["name"], "catalog": "JPL SB-Ident", "sep_arcsec": round(s, 1),

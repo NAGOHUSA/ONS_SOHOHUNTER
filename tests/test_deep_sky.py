@@ -343,3 +343,15 @@ def test_noise_is_judged_per_template_depth():
     seam = V.seam_mask(depth, 4)                                    # the pipeline masks the step itself
     assert len(V.detect(img, seam, 3.0, 5.0, 0, 58000.0)) > 5
     assert len(V.detect(img, seam, 3.0, 5.0, 0, 58000.0, depth=depth)) == 0
+
+
+def test_glow_is_not_a_point_source():
+    yy, xx = np.mgrid[0:121, 0:121]
+    r2 = (xx - 60) ** 2 + (yy - 60) ** 2
+    rng = np.random.default_rng(7)
+    fwhm = 4.0
+    star = 100 * np.exp(-r2 / (2 * (fwhm / 2.3548) ** 2)) + rng.normal(0, 3, r2.shape)
+    glow = 100 * np.exp(-r2 / (2 * (4 * fwhm / 2.3548) ** 2)) + rng.normal(0, 3, r2.shape)
+    assert V.glow_ratio(star, 60, 60, fwhm) < 0.15
+    assert V.glow_ratio(glow, 60, 60, fwhm) > 0.4
+    assert np.isnan(V.glow_ratio(np.full((20, 20), np.nan), 10, 10, fwhm))
