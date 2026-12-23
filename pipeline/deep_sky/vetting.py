@@ -178,6 +178,8 @@ class Frame:
     zp_source: dict             # band -> "catalog:Gaia G (n=..)" | "header" | "none"
     obs_code: str
     archive: str
+    raw: np.ndarray | None = None       # detection image before PSF matching (sharp; for cosmic-ray tests)
+    raw_fwhm: float | None = None       # its own FWHM, px
 
 
 def calibrate(img: np.ndarray, grid: Grid, cat: Catalog | None, mag_key: str | None, mjd: float,
@@ -361,6 +363,7 @@ def psf_homogenize(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> tu
     if len(keep) < len(frames):
         log.append(f"PSF matching: {len(frames) - len(keep)} frame(s) worse than {target * grid.pixscale:.1f}\" dropped")
     for f in keep:
+        f.raw, f.raw_fwhm = f.det, f.fwhm_px
         sg = math.sqrt(max(0.0, target ** 2 - f.fwhm_px ** 2)) / 2.3548
         if sg > 0.05:
             f.det = _gauss_nan(f.det, sg)
@@ -541,6 +544,72 @@ def glow_ratio(img: np.ndarray, x: float, y: float, fwhm_px: float) -> float:
     return (float(np.median(cut[ring])) - base) / peak if peak > 0 else float("inf")
 
 
+def ps1_source(http: SurveyHttp, ra: float, dec: float, radius_arcsec: float, min_det: int) -> dict | None:
+    """Nearest Pan-STARRS DR2 mean-catalogue source within the radius that was detected at least ``min_det``
+    times (MAST). None when there is none."""
+    url = ("https://catalogs.mast.stsci.edu/api/v0.1/panstarrs/dr2/mean.json?"
+           + urllib.parse.urlencode({"ra": f"{ra:.6f}", "dec": f"{dec:.6f}", "radius": f"{radius_arcsec / 3600:.6f}",
+                                     "nDetections.gte": str(min_det), "pagesize": "20"})
+           + "&columns=[objName,raMean,decMean,nDetections,rMeanPSFMag]")
+    data = http.json(url, max_age=180 * 86400, timeout=60).get("data") or []
+    best = None
+    for name, r, d, n, mag in data:
+        if r is None or d is None:
+            continue
+        s = float(sep_arcsec(r, d, ra, dec))
+        if s <= radius_arcsec and (best is None or s < best["sep_arcsec"]):
+            best = {"designation": f"PSO {str(name).replace('PSO ', '')}", "catalog": "Pan-STARRS1 DR2",
+                    "sep_arcsec": round(s, 2), "n_detections": int(n),
+                    "r_mag": None if mag is None or mag < -900 else round(float(mag), 2)}
+    return best
+
+
+def sharp_fraction(raw_diff: np.ndarray, x: float, y: float, raw_fwhm: float) -> float:
+    """Share of the light within 1 FWHM that falls within 1.2 px of the centre, on an image that was not
+    blurred. A star (FWHM >= 2 px) puts at most about half its light there; a cosmic ray nearly all of it.
+    PSF matching blurs a cosmic ray into a star shape, so this has to be measured before it (ds-ztf-3a175e190d)."""
+    tot = float(aperture_flux(raw_diff, [x], [y], max(2.0, raw_fwhm))[0])
+    core = float(aperture_flux(raw_diff, [x], [y], 1.2)[0])
+    if not (np.isfinite(tot) and np.isfinite(core) and tot > 0 and 0 < core <= 1.05 * tot):
+        return float("nan")                            # a hole or a neighbour in the ring: no reading
+    return core / tot
+
+
+def sharp_limit(raw_fwhm: float) -> float:
+    """sharp_fraction above which a spot is narrower than the frame's own stars can be (NaN: can't tell)."""
+    s = raw_fwhm / 2.3548
+    star = (1 - math.exp(-1.44 / (2 * s * s))) / (1 - math.exp(-max(2.0, raw_fwhm) ** 2 / (2 * s * s)))
+    lim = max(0.80, 1.6 * star)                       # real asteroid points measured up to 0.70 (2026-12-23)
+    return lim if lim < 0.97 else float("nan")
+
+
+def streak_ratio(img: np.ndarray, x: float, y: float, fwhm_px: float) -> float:
+    """How bright the brightest straight line leaving this spot stays, relative to the spot, from 1.5 to
+    5 FWHM out. A point source fades to nothing along every direction; the knot or tip of a satellite
+    trail, a bleed or a glare flare keeps most of its light along one (ds-ztf-67b180e99c and two more)."""
+    h, w = img.shape
+    best = 0.0
+    peak = float(aperture_flux(np.where(np.isfinite(img), img, 0.0), [x], [y], 0.5 * fwhm_px)[0])
+    if not np.isfinite(peak) or peak <= 0:
+        return float("nan")
+    npx = sum(1 for dy in range(-int(fwhm_px), int(fwhm_px) + 1) for dx in range(-int(fwhm_px), int(fwhm_px) + 1)
+              if dx * dx + dy * dy <= (0.5 * fwhm_px) ** 2) or 1
+    level = peak / npx
+    rr = np.linspace(1.5 * fwhm_px, 5.0 * fwhm_px, 15)
+    for ang in np.radians(np.arange(0, 360, 7.5)):
+        xs, ys = np.round(x + rr * math.cos(ang)).astype(int), np.round(y + rr * math.sin(ang)).astype(int)
+        ok = (xs >= 0) & (ys >= 0) & (xs < w) & (ys < h)
+        if ok.sum() < 10:
+            continue
+        v = img[ys[ok], xs[ok]]
+        v = v[np.isfinite(v)]
+        if v.size < 10:
+            continue
+        # the line must stay bright along most of its length: a neighbouring star covers only a short piece
+        best = max(best, float(np.percentile(v, 30)) / level)
+    return best
+
+
 def static_hits(dets: list[Det], tpl: np.ndarray | None, tpl_sigma: float, fwhm_px: float, grid: Grid,
                 cats: dict, cfg: dict) -> int:
     """How many of a same-night track's detections sit on a star that does not move.
@@ -551,7 +620,13 @@ def static_hits(dets: list[Det], tpl: np.ndarray | None, tpl_sigma: float, fwhm_
     template was made from the same night and may hold the mover itself) or in Gaia, and that source is
     at least ``1 / static_max_ratio`` as bright as the detection. A bright mover crossing a faint star passes.
     """
-    hits = 0
+    return sum(static_flags(dets, tpl, tpl_sigma, fwhm_px, grid, cats, cfg))
+
+
+def static_flags(dets: list[Det], tpl: np.ndarray | None, tpl_sigma: float, fwhm_px: float, grid: Grid,
+                 cats: dict, cfg: dict) -> list[bool]:
+    """static_hits, one answer per detection."""
+    flags = []
     r = 1.0 * fwhm_px
     noise = tpl_sigma * math.sqrt(math.pi * r * r)
     gaia = cats.get("gaia")
@@ -569,8 +644,50 @@ def static_hits(dets: list[Det], tpl: np.ndarray | None, tpl_sigma: float, fwhm_
             g = g[np.isfinite(g)]
             if g.size:
                 under = max(under, float(np.sum(10 ** (0.4 * (ZP0 - g)))))
-        hits += int(under > 0 and d.flux <= cfg["static_max_ratio"] * under)
-    return hits
+        flags.append(bool(under > 0 and d.flux <= cfg["static_max_ratio"] * under))
+    return flags
+
+
+def same_night_fixed(t: "Tracklet", d: Det, frames: list, idx: list[int], diffs: dict, sig: dict, fwhm_px: float,
+                     cfg: dict) -> bool:
+    """True when a source of about this point's brightness stands at this point's spot in the other frames of
+    the night, at times when the track says the mover is elsewhere: a fixed star, galaxy or variable, however
+    the template from other nights shows it (ds-ztf-3a175e190d: a galaxy almost missing from that template)."""
+    here = present = 0
+    for j in idx:
+        if j == d.frame:
+            continue
+        dt = (frames[j].mjd - t.t_ref) * 24.0
+        if math.hypot(t.x0 + t.vx * dt - d.x, t.y0 + t.vy * dt - d.y) < 2.0 * fwhm_px:
+            continue                                   # the mover itself would be here
+        f = float(aperture_flux(diffs[j], [d.x], [d.y], fwhm_px)[0])
+        if not np.isfinite(f):
+            continue
+        here += 1
+        snr = f / (sig[j] * math.sqrt(math.pi * fwhm_px ** 2)) if sig[j] > 0 else 0.0
+        present += int(snr >= cfg["fixed_snr"] and f >= cfg["fixed_flux_ratio"] * d.flux)
+    return here >= 2 and present >= math.ceil(0.5 * here)
+
+
+def raw_sharpness(d: Det, frames: list, idx: list[int]) -> tuple[float, float]:
+    """(sharp_fraction, its limit) of a detection on its own frame before PSF matching, after removing the
+    median of the night's other unblurred frames around it. NaN when there is nothing to measure on."""
+    fr = frames[d.frame]
+    if fr.raw is None or not fr.raw_fwhm:
+        return float("nan"), float("nan")
+    r = int(math.ceil(3 * max(2.0, fr.raw_fwhm))) + 2
+    x0, y0 = int(round(d.x)), int(round(d.y))
+    h, w = fr.raw.shape
+    if x0 - r < 0 or y0 - r < 0 or x0 + r >= w or y0 + r >= h:
+        return float("nan"), float("nan")
+    sl = (slice(y0 - r, y0 + r + 1), slice(x0 - r, x0 + r + 1))
+    others = [frames[j].raw[sl] for j in idx if j != d.frame and frames[j].raw is not None]
+    if len(others) < 2:
+        return float("nan"), float("nan")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        cut = fr.raw[sl] - np.nanmedian(np.stack(others), axis=0)
+    return sharp_fraction(cut, d.x - (x0 - r), d.y - (y0 - r), fr.raw_fwhm), sharp_limit(fr.raw_fwhm)
 
 
 # ---------------------------------------------------------------------------- linking
@@ -833,14 +950,46 @@ def analyze(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> dict:
                           f"detector lines dropped), {len(tr)} tracklet(s)")
         own_night = tpl_kind.startswith("this visit")
         _, tpl_sig = robust_stats(np.where(smask, np.nan, tpl))
-        n_static, moving = 0, []
+        night_diff, night_sig = {}, {}
+        for i in idx:
+            night_diff[i] = frames[i].det - tpl
+            _, night_sig[i] = robust_stats(np.where(frames[i].mask | smask, np.nan, night_diff[i]))
+        n_static, moving, why = 0, [], {}
         for t in tr:
-            hits = static_hits(t.dets, None if own_night else tpl, tpl_sig, fwhm, grid, cats, cfg)
-            if hits > cfg["static_max_fraction"] * len(t.dets):
+            bad = static_flags(t.dets, None if own_night else tpl, tpl_sig, fwhm, grid, cats, cfg)
+            for k, d in enumerate(t.dets):
+                if bad[k]:
+                    why["fixed star"] = why.get("fixed star", 0) + 1
+                elif same_night_fixed(t, d, frames, idx, night_diff, night_sig, fwhm, cfg):
+                    bad[k] = True
+                    why["there all night"] = why.get("there all night", 0) + 1
+                else:
+                    sf, lim = raw_sharpness(d, frames, idx)
+                    if np.isfinite(sf) and np.isfinite(lim) and sf > lim:
+                        bad[k] = True
+                        why["cosmic ray"] = why.get("cosmic ray", 0) + 1
+                    elif streak_ratio(night_diff[d.frame], d.x, d.y, fwhm) > cfg["streak_max_ratio"]:
+                        bad[k] = True
+                        why["on a streak"] = why.get("on a streak", 0) + 1
+            if sum(bad) > cfg["static_max_fraction"] * len(t.dets):
                 n_static += 1
                 res["static_tracks"].append(t)
             else:
                 moving.append(t)
+        # Two tracks through the same spot: at most one of them can be real, and a spot that two "movers"
+        # pass through is far more often a fixed source both were built on (ds-ztf-3a175e190d / -c4df08ff0e).
+        moving.sort(key=lambda t: (-t.n, t.rms))
+        tol_s = max(1.5, 0.45 * fwhm)
+        kept_tr: list = []
+        for t in moving:
+            if any(math.hypot(a.x - b.x, a.y - b.y) <= tol_s for u in kept_tr for a in t.dets for b in u.dets):
+                res["static_tracks"].append(t)
+                why["shares a spot with another track"] = why.get("shares a spot with another track", 0) + 1
+            else:
+                kept_tr.append(t)
+        moving = kept_tr
+        if why:
+            res["log"].append(f"intra-visit {e['visit']}: points ruled out: " + ", ".join(f"{v} {k}" for k, v in why.items()))
         if n_static > cfg["noisy_visit_tracks"]:
             # a night that made this many false tracks: only believe a mover seen in every frame
             weak = [t for t in moving if t.n < len(idx)]
@@ -879,11 +1028,14 @@ def analyze(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> dict:
         if g > cfg["glow_max_ratio"] or (g > cfg["glow_wide_ratio"] and d.fwhm > 1.4 * fwhm):
             n_glow += 1
             continue
+        if streak_ratio(diffs[d.frame][0], d.x, d.y, fwhm) > cfg["streak_max_ratio"]:
+            n_glow += 1                                # a knot on a satellite trail, bleed or glare flare
+            continue
         if e["n"] < 2 and cfg["transient_require_multi"]:
             continue
         res["transients"].append(d)
     if n_glow:
-        res["log"].append(f"stationary: {n_glow} patch(es) of diffuse light dropped, not point sources")
+        res["log"].append(f"stationary: {n_glow} patch(es) of diffuse light or streak dropped, not point sources")
 
     # ---- per-detection photometry + shape consistency -------------------
     _btpl: dict = {}
@@ -1244,6 +1396,20 @@ def build_candidates(res: dict, frames: list[Frame], grid: Grid, cats: dict, cfg
                         log.append(f"{c.name}: varying source {c.ids[k]} at {s[k]:.1f}\" ({ratio:.0%} of its flux)")
                     break
                 log.append(f"{c.name}: no source within {r_match:.1f}\"")
+            if cls == "UNCATALOGED_CANDIDATE" and archive != "NEOWISE" and http is not None:
+                # Gaia leaves out faint stars and galaxies. A lone spot on a source Pan-STARRS has seen many
+                # times is that source changing (or a bad subtraction of it), not something new (ds-ztf-6c9e02793f).
+                try:
+                    hit = ps1_source(http, mid["ra"], mid["dec"], max(r_match, 2.5), cfg["ps1_min_detections"])
+                except SurveyError as e:
+                    hit = None
+                    log.append(f"Pan-STARRS DR2: not checked ({str(e)[:80]})")
+                if hit:
+                    match, cls = hit, "KNOWN_VARIABLE"
+                    log.append(f"Pan-STARRS DR2: {hit['designation']} at {hit['sep_arcsec']}\" "
+                               f"(seen {hit['n_detections']} times), so a known source that changed")
+                elif hit is None and not any(l.startswith("Pan-STARRS") for l in log):
+                    log.append(f"Pan-STARRS DR2: no source seen >= {cfg['ps1_min_detections']} times within {max(r_match, 2.5):.1f}\"")
         if kind in ("intra", "transient") and cls == "UNCATALOGED_CANDIDATE" and "subtraction residual of a static source" not in flags:
             beta = ecliptic_latitude(mid["ra"], mid["dec"])
             if kind == "intra" or abs(beta) <= cfg["transient_jpl_max_beta"]:

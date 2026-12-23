@@ -33,6 +33,10 @@ DEFAULTS: dict = {
     "glow_wide_ratio": 0.22,          # ...enough when the source is also too wide
     "seam_fwhm": 1.5,                 # ignore detections this close (in FWHM) to where the exposure count changes
     "line_min_places": 5,             # this many separate detections on one column/row = detector defect
+    "fixed_snr": 3.0,                 # a track point is a fixed source if the night's other frames show this much there...
+    "fixed_flux_ratio": 0.5,          # ...at half its brightness or more, while the track puts the mover elsewhere
+    "streak_max_ratio": 0.50,         # a point whose light runs on along a line this bright is on a trail or flare
+    "ps1_min_detections": 10,        # a Pan-STARRS source seen this often under a lone new spot = a known, changing source
     "noisy_visit_tracks": 10,         # after this many star-residual tracks in a night, a mover must show in every frame
     "max_tracks_per_visit": 5,        # more same-night tracks than this in one tile = bad subtraction, all dropped
     # vetting

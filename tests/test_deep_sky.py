@@ -220,6 +220,58 @@ def test_withdrawn_list_removes_records_and_strips(tmp_path):
     assert not (tmp_path / "strips" / "a.webp").exists()
 
 
+def _gauss(n, x, y, fwhm, flux=1000.0):
+    s = fwhm / 2.3548
+    yy, xx = np.mgrid[0:n, 0:n]
+    return flux / (2 * math.pi * s * s) * np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * s * s))
+
+
+def test_sharp_fraction_tells_a_cosmic_ray_from_a_star():
+    """ds-ztf-3a175e190d began on a cosmic ray that PSF matching had blurred into a star shape."""
+    star = _gauss(41, 20.3, 19.8, 3.0)
+    ray = np.zeros((41, 41))
+    ray[20, 20], ray[20, 21] = 600.0, 400.0
+    lim = V.sharp_limit(3.0)
+    assert V.sharp_fraction(star, 20.3, 19.8, 3.0) < lim < V.sharp_fraction(ray, 20.5, 20.0, 3.0)
+    assert math.isnan(V.sharp_limit(1.0))              # too few pixels per star to tell
+
+
+def test_streak_ratio_flags_a_knot_on_a_trail_but_not_stars():
+    """ds-ztf-67b180e99c, -e3eca9c82f, -30323f8945: knots on glare streaks through bright stars."""
+    rng = np.random.default_rng(3)
+    img = rng.normal(0, 1, (120, 120)) + _gauss(120, 60, 60, 4.0, 3000)
+    img += _gauss(120, 74, 62, 4.0, 3000)               # a neighbouring star 3.5 FWHM away
+    cfg = load()
+    assert V.streak_ratio(img, 60, 60, 4.0) < cfg["streak_max_ratio"]
+    trail = img.copy()
+    trail[58:63, 10:61] += 120.0                        # a streak about as bright as the knot, ending at it
+    assert V.streak_ratio(trail, 60, 60, 4.0) > cfg["streak_max_ratio"]
+
+
+def test_point_there_all_night_is_fixed_but_a_mover_is_not():
+    cfg = load()
+    n, fw = 80, 3.0
+    times = [56660.0 + k * 0.02 for k in range(5)]
+    frames = [V.Frame(t, 1, {}, np.zeros((n, n)), 1.0, np.zeros((n, n), bool), fw, {}, {}, "I41", "ZTF") for t in times]
+    mover = V.Tracklet([], 10.0, 0.0, 20.0, 40.0, times[0], 0.2, "h")   # 10 px/h east
+    fixed = {i: _gauss(n, 50, 40, fw, 500) + np.random.default_rng(i).normal(0, 1, (n, n)) for i in range(5)}
+    empty = {i: np.random.default_rng(i).normal(0, 1, (n, n)) for i in range(5)}
+    sig = {i: 1.0 for i in range(5)}
+    d = V.Det(2, times[2], 50.0, 40.0, 20.0, 500.0, fw, 1.0)
+    assert V.same_night_fixed(mover, d, frames, list(range(5)), fixed, sig, fw, cfg)
+    assert not V.same_night_fixed(mover, d, frames, list(range(5)), empty, sig, fw, cfg)
+
+
+def test_lone_spot_on_a_pan_starrs_source():
+    class Http:
+        def json(self, url, **kw):
+            assert "nDetections.gte=10" in url
+            return {"data": [["PSO J193.6656-04.3298", 193.66556, -4.32981, 61, 18.84]]}
+    hit = V.ps1_source(Http(), 193.6650329, -4.3299103, 3.0, 10)
+    assert hit and hit["n_detections"] == 61 and 1.5 < hit["sep_arcsec"] < 2.5 and hit["catalog"] == "Pan-STARRS1 DR2"
+    assert V.ps1_source(Http(), 193.70, -4.33, 3.0, 10) is None
+
+
 def test_scan_job_restores_the_cache_the_publish_job_saves():
     """GitHub matches a cache by its exact path list; a mismatch froze the scan on its first 4 tiles."""
     from pathlib import Path
