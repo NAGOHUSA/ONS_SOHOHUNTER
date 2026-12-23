@@ -85,6 +85,22 @@ def gaia(http: SurveyHttp, ra: float, dec: float, radius_deg: float, limit: int 
                     for r in rows])
 
 
+def ps1_stars(http: SurveyHttp, ra: float, dec: float, radius_arcsec: float, min_detections: int = 10) -> list[dict]:
+    """Objects Pan-STARRS saw again and again at one spot, so they do not move. Reaches about two magnitudes
+    fainter than Gaia and includes galaxies. Nothing south of -30 deg."""
+    url = ("https://catalogs.mast.stsci.edu/api/v0.1/panstarrs/dr2/mean.csv?"
+           f"ra={ra:.6f}&dec={dec:.6f}&radius={radius_arcsec / 3600.0:.6f}&nDetections.gte={min_detections}"
+           "&columns=[objID,raMean,decMean,nDetections,gMeanPSFMag,rMeanPSFMag,iMeanPSFMag,rMeanKronMag]")
+    out = []
+    body = http.text(url, max_age=180 * 86400, timeout=60, min_bytes=0, retries=2)       # empty = nothing there
+    for r in parse_csv(body) if body.strip() else []:
+        mags = [float(r[k]) for k in ("gMeanPSFMag", "rMeanPSFMag", "iMeanPSFMag", "rMeanKronMag") if r.get(k) and float(r[k]) > 0]
+        if mags:
+            s = float(sep_arcsec(float(r["raMean"]), float(r["decMean"]), ra, dec))
+            out.append({"id": r["objID"], "mag": min(mags), "n": int(float(r["nDetections"])), "sep": s})
+    return sorted(out, key=lambda o: o["sep"])
+
+
 def allwise(http: SurveyHttp, ra: float, dec: float, radius_deg: float, limit: int = 6000) -> Catalog:
     rows = _tap(http, f"SELECT TOP {limit} designation,ra,dec,w1mpro,w2mpro FROM allwise_p3as_psd "
                       f"WHERE {_cone(ra, dec, radius_deg)} ORDER BY w1mpro")

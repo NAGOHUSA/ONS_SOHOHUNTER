@@ -36,7 +36,7 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 
 from .adapters.base import Exposure, SurveyError, SurveyHttp
-from .catalogs import Catalog, sep_arcsec
+from .catalogs import Catalog, ps1_stars, sep_arcsec
 
 ZP0 = 25.0
 MJD0 = datetime(1858, 11, 17, tzinfo=timezone.utc)
@@ -541,6 +541,39 @@ def glow_ratio(img: np.ndarray, x: float, y: float, fwhm_px: float) -> float:
     return (float(np.median(cut[ring])) - base) / peak if peak > 0 else float("inf")
 
 
+def streak_ratio(img: np.ndarray, x: float, y: float, fwhm_px: float) -> float:
+    """Light along the brightest straight line out of the source (2.5 to 6 FWHM away, one side is enough),
+    relative to the middle. A star has none; the end or a piece of a trail or bleed keeps going."""
+    h, w = img.shape
+    r = int(math.ceil(8.0 * fwhm_px))
+    x0, y0 = int(round(x)), int(round(y))
+    cut = img[max(0, y0 - r):y0 + r + 1, max(0, x0 - r):x0 + r + 1]
+    if not np.isfinite(cut).any():
+        return float("nan")
+    base = float(np.nanmedian(cut))
+
+    def at(px, py):
+        px, py = np.rint(px).astype(int), np.rint(py).astype(int)
+        ok = (px >= 0) & (px < w) & (py >= 0) & (py < h)
+        v = np.full(px.shape, np.nan)
+        v[ok] = img[py[ok], px[ok]]
+        return v
+    off = np.arange(-1, 2)
+    gx, gy = np.meshgrid(x + off, y + off)
+    peak = float(np.nanmean(at(gx, gy))) - base
+    if not peak > 0:
+        return float("inf")
+    d = np.arange(2.5 * fwhm_px, 6.0 * fwhm_px, 1.0)
+    worst = 0.0
+    for a in np.radians(np.arange(0, 360, 7.5)):
+        v = at(x + d * math.cos(a), y + d * math.sin(a))
+        v = v[np.isfinite(v)]
+        if v.size >= max(5, 0.4 * d.size):
+            # nearly the whole stretch must be lit: a neighbouring star lights only a part of it
+            worst = max(worst, (float(np.percentile(v, 25)) - base) / peak)
+    return worst
+
+
 def static_hits(dets: list[Det], tpl: np.ndarray | None, tpl_sigma: float, fwhm_px: float, grid: Grid,
                 cats: dict, cfg: dict) -> int:
     """How many of a same-night track's detections sit on a star that does not move.
@@ -860,7 +893,7 @@ def analyze(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> dict:
 
     # ---- stationary transients -----------------------------------------
     linked = {id(d) for t in [t for _, t in res["tracklets"]] + res["static_tracks"] for d in t.dets}
-    n_glow = 0
+    n_glow = n_streak = 0
     for d in inter_dets:
         if id(d) in linked or d.snr < cfg["transient_snr"]:
             continue
@@ -879,11 +912,18 @@ def analyze(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> dict:
         if g > cfg["glow_max_ratio"] or (g > cfg["glow_wide_ratio"] and d.fwhm > 1.4 * fwhm):
             n_glow += 1
             continue
+        # must show in the picture itself as well: neighbouring stars leave chance lines in the difference
+        if min(streak_ratio(diffs[d.frame][0], d.x, d.y, fwhm), streak_ratio(e["img"], d.x, d.y, fwhm)) > cfg["streak_max_ratio"]:
+            n_streak += 1
+            continue
         if e["n"] < 2 and cfg["transient_require_multi"]:
             continue
         res["transients"].append(d)
     if n_glow:
         res["log"].append(f"stationary: {n_glow} patch(es) of diffuse light dropped, not point sources")
+
+    if n_streak:
+        res["log"].append(f"stationary: {n_streak} piece(s) of a streak dropped (trail, bleed or spike)")
 
     # ---- per-detection photometry + shape consistency -------------------
     _btpl: dict = {}
@@ -1136,6 +1176,17 @@ def _cat_pm_match(cat: Catalog | None, rows: list[dict], r_match: float, mu: tup
             "catalog_pm": [round(float(cat.pmra[k]), 4), round(float(cat.pmdec[k]), 4)], "pm_diff": round(best[1], 3)}
 
 
+def on_ps1_stars(rows: list[dict], http: SurveyHttp, radius: float) -> list[dict | None]:
+    """For each point, the fixed Pan-STARRS object under it that is at least about as bright as the point
+    (so it explains it), else None. A point much brighter than the star below it is something else."""
+    out = []
+    for r in rows:
+        seen = [m for b, m in r["mags"].items() if not b.endswith("_limit")]
+        near = ps1_stars(http, r["ra"], r["dec"], radius)
+        out.append(next((o for o in near if not seen or min(seen) >= o["mag"] - 1.0), None))
+    return out
+
+
 def build_candidates(res: dict, frames: list[Frame], grid: Grid, cats: dict, cfg: dict, http: SurveyHttp | None,
                      jpl: JplBudget, tile: dict) -> list[dict]:
     """Turn tracklets / transients into scored, vetted registry records (strip rendering is in store)."""
@@ -1313,6 +1364,22 @@ def build_candidates(res: dict, frames: list[Frame], grid: Grid, cats: dict, cfg
                 log.append(f"Planets: nearest {pl[0].title()} {pl[1]:.1f} deg")
             except Exception as e:                       # astropy ephemeris trouble never blocks a tile
                 log.append(f"Planets: not checked ({type(e).__name__})")
+
+        # ---- faint fixed stars Gaia does not have ------------------------
+        if cls == "UNCATALOGED_CANDIDATE" and http is not None and archive != "NEOWISE" and min(r["dec"] for r in rows) > -30.0:
+            try:
+                stars = on_ps1_stars(rows, http, r_match)
+                n_on = sum(o is not None for o in stars)
+                log.append(f"Pan-STARRS: {n_on} of {len(rows)} point(s) on a fixed star")
+                if kind == "transient" and n_on:
+                    o = stars[0]
+                    cls = "KNOWN_VARIABLE"
+                    match = {"designation": f"PS1 {o['id']}", "catalog": "Pan-STARRS DR2", "sep_arcsec": round(o["sep"], 2)}
+                elif kind != "transient" and n_on and len(rows) - n_on < 3:      # two points always make a line
+                    res["log"].append(f"track at {mid['ra']:.4f} {mid['dec']:+.4f} dropped: {n_on} of {len(rows)} points are fixed Pan-STARRS stars")
+                    continue
+            except (SurveyError, ValueError, KeyError) as e:
+                log.append(f"Pan-STARRS stars: not checked ({str(e)[:80]})")
 
         # ---- score -------------------------------------------------------
         n_pts = len({d.frame for d in dets})

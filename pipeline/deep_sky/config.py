@@ -30,6 +30,8 @@ DEFAULTS: dict = {
     # diffuse light: brightness 1.5-2.5 FWHM out / in the middle. Real point sources measured 2026-12-23
     # on seven ZTF tiles: at most 0.23. Star glow and satellite smears: 0.24 to 0.79, and 1.4+ times too wide.
     "glow_max_ratio": 0.30,
+    # light along a line out of the source / the middle. Seven ZTF tiles, 2026-12-23: stars at most 0.10, streaks 0.48+
+    "streak_max_ratio": 0.30,
     "glow_wide_ratio": 0.22,          # ...enough when the source is also too wide
     "seam_fwhm": 1.5,                 # ignore detections this close (in FWHM) to where the exposure count changes
     "line_min_places": 5,             # this many separate detections on one column/row = detector defect

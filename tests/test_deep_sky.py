@@ -355,3 +355,23 @@ def test_glow_is_not_a_point_source():
     assert V.glow_ratio(star, 60, 60, fwhm) < 0.15
     assert V.glow_ratio(glow, 60, 60, fwhm) > 0.4
     assert np.isnan(V.glow_ratio(np.full((20, 20), np.nan), 10, 10, fwhm))
+
+
+def test_a_piece_of_a_streak_is_not_a_point_source():
+    yy, xx = np.mgrid[0:161, 0:161]
+    rng = np.random.default_rng(3)
+    noise = rng.normal(0, 3, xx.shape)
+    s2 = 2 * (4.0 / 2.3548) ** 2
+    star = 100 * np.exp(-((xx - 80) ** 2 + (yy - 80) ** 2) / s2)
+    neighbour = 300 * np.exp(-((xx - 95) ** 2 + (yy - 80) ** 2) / s2)
+    streak = 100 * np.exp(-(yy - 80) ** 2 / s2) * (xx <= 82)
+    assert V.streak_ratio(star + noise, 80, 80, 4.0) < 0.15
+    assert V.streak_ratio(star + neighbour + noise, 80, 80, 4.0) < 0.30
+    assert V.streak_ratio(streak + noise, 80, 80, 4.0) > 0.5
+
+
+def test_points_on_faint_pan_starrs_stars_are_recognised(monkeypatch):
+    monkeypatch.setattr(V, "ps1_stars", lambda http, ra, dec, r: [{"id": "1", "mag": 19.4, "n": 60, "sep": 0.2}] if ra < 10 else [])
+    rows = [{"ra": 5.0, "dec": 0.0, "mags": {"zr": 19.3}}, {"ra": 5.0, "dec": 0.0, "mags": {"zr": 16.0}},
+            {"ra": 5.0, "dec": 0.0, "mags": {"zr_limit": 20.8}}, {"ra": 20.0, "dec": 0.0, "mags": {"zr": 19.3}}]
+    assert [o is not None for o in V.on_ps1_stars(rows, None, 2.0)] == [True, False, True, False]
