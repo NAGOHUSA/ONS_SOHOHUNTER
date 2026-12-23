@@ -95,5 +95,16 @@
   "ds-ps1-5f7a48d5f9": "2026-12-22: dark/bright bar in the comparison image.",
   "ds-ps1-ca357371e6": "2026-12-22: dark/bright bar in the comparison image.",
   "ds-ps1-3d8f81f530": "2026-12-22: dark/bright bar in the comparison image.",
-  "ds-ps1-1725e49fb7": "2026-12-22: probable camera glitch. Only 24% good pixels in both exposures; not found on 2010-02-20 or 2010-02-23 in the Pan-STARRS detection catalog."
+  "ds-ps1-1725e49fb7": "2026-12-22: probable camera glitch. Only 24% good pixels in both exposures; not found on 2010-02-20 or 2010-02-23 in the Pan-STARRS detection catalog.",
+  "ds-ztf-ff36ea6e9c": "2026-12-23: known asteroid 182118 (2000 QF170) at 11:25 UT (JPL Horizons), wrongly joined to the residue of a star at 07:46.",
+  "ds-ztf-d5f4ba7856": "2026-12-23: an ordinary catalogued star (Pan-STARRS, 81 detections), slightly bright in one night.",
+  "ds-ztf-90a1309bc8": "2026-12-23: nothing visible at the first two positions; the third is an ordinary star.",
+  "ds-ztf-503e755cf9": "2026-12-23: nothing visible at the first two positions; the third is an ordinary star.",
+  "ds-ztf-78160d994b": "2026-12-23: soft smear of stray light in one night only, no point of light.",
+  "ds-ztf-612ed78f23": "2026-12-23: soft smear of stray light in one night only, no point of light.",
+  "ds-ztf-d5e553d8cb": "2026-12-23: soft smear of stray light in one night only, no point of light.",
+  "ds-ztf-e0d38b8bd7": "2026-12-23: glow from a very bright star at the image edge, no point of light.",
+  "ds-ztf-151e456db7": "2026-12-23: glow from a very bright star at the image edge, no point of light.",
+  "ds-ztf-aaa996aa47": "2026-12-23: glow from a very bright star at the image edge, no point of light.",
+  "ds-ztf-a9e293b7e3": "2026-12-23: glow from a very bright star at the image edge, no point of light."
 }
