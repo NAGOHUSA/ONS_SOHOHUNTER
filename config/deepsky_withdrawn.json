@@ -94,5 +94,6 @@
   "ds-ztf-576f59c47a": "2026-12-22: noise and bright columns where old exposures end, linked into false tracks.",
   "ds-ps1-5f7a48d5f9": "2026-12-22: dark/bright bar in the comparison image.",
   "ds-ps1-ca357371e6": "2026-12-22: dark/bright bar in the comparison image.",
-  "ds-ps1-3d8f81f530": "2026-12-22: dark/bright bar in the comparison image."
+  "ds-ps1-3d8f81f530": "2026-12-22: dark/bright bar in the comparison image.",
+  "ds-ps1-1725e49fb7": "2026-12-22: probable camera glitch. Only 24% good pixels in both exposures; not found on 2010-02-20 or 2010-02-23 in the Pan-STARRS detection catalog."
 }
