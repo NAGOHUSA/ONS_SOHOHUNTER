@@ -36,6 +36,9 @@ DEFAULTS: dict = {
     "fixed_snr": 3.0,                 # a track point is a fixed source if the night's other frames show this much there...
     "fixed_flux_ratio": 0.5,          # ...at half its brightness or more, while the track puts the mover elsewhere
     "streak_max_ratio": 0.50,         # a point whose light runs on along a line this bright is on a trail or flare
+    # cosmic rays and bad pixels, judged on the untouched exposure (0 of 1199 star and 880 planted-source checks failed)
+    "sharp_width": 0.5,               # narrow axis below this share of the seeing ...
+    "sharp_gain": 40.0,               # ... and a narrow shape fits this much better (chi-square) than a star
     "ps1_min_detections": 10,        # a Pan-STARRS source seen this often under a lone new spot = a known, changing source
     "noisy_visit_tracks": 10,         # after this many star-residual tracks in a night, a mover must show in every frame
     "max_tracks_per_visit": 5,        # more same-night tracks than this in one tile = bad subtraction, all dropped

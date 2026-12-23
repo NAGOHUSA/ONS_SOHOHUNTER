@@ -407,3 +407,44 @@ def test_glow_is_not_a_point_source():
     assert V.glow_ratio(star, 60, 60, fwhm) < 0.15
     assert V.glow_ratio(glow, 60, 60, fwhm) > 0.4
     assert np.isnan(V.glow_ratio(np.full((20, 20), np.nan), 10, 10, fwhm))
+
+
+def _exposure(img, mjd=60753.3, band="zr", visit=0, sat=None):
+    m = ExposureMeta("ZTF", band, mjd, f"synthetic://{band}/{mjd}", "I41", visit=visit, zp=25.0)
+    return Exposure(m, img.astype(np.float32), _wcs(), {}, zp=25.0, saturate=sat, fwhm_arcsec=2.0, exptime=30.0)
+
+
+def test_red_galaxies_do_not_become_movers_when_nights_mix_filters():
+    """ds-ztf-3a175e190d, -c4df08ff0e, -6c9e02793f: the reference was the fainter of a g and an r frame."""
+    rng = np.random.default_rng(11)
+    red = [(RA0 + dx / 3600, DEC0 + dy / 3600) for dx, dy in
+           ((-60, -60), (0, 0), (60, 60), (-50, 40), (45, -30), (10, 70), (-80, 10), (70, 5))]
+    exps = []
+    for v, (t0, bands) in enumerate(((59392.0, "gr"), (60000.0, "gr"), (60753.0, "rrrr"), (61200.0, "gr"))):
+        for f, b in enumerate(bands):
+            img = rng.normal(100.0, 5.0, (N, N))
+            for ra, dec in red:
+                _star(img, _wcs(), ra, dec, 1500 if b == "r" else 300, 2.0)
+            exps.append(_exposure(img, t0 + 0.03 * f, "z" + b, v, sat=50000.0))
+    grid, cfg = V.Grid(RA0, DEC0, PIX, N), for_archive(load(), "ZTF")
+    frames, _ = V.build_frames(exps, grid, {}, cfg)
+    res = V.analyze(frames, grid, {}, cfg)
+    assert not [t for kind, t in res["tracklets"] if kind == "intra"] and not res["transients"], res["log"]
+    # not only no track: the red sources must not be detected as new light in the first place
+    night = next(l for l in res["log"] if l.startswith("intra-visit 2 "))
+    assert " 0 detections" in night, night
+
+
+def test_cosmic_ray_is_told_from_a_star_on_the_untouched_exposure():
+    rng, w, cfg = np.random.default_rng(5), _wcs(), load()
+    img = rng.normal(100.0, 5.0, (N, N))
+    grid = V.Grid(RA0, DEC0, PIX, N)
+    for k, v in enumerate((79, 129, 143, 97, 60)):                    # thin diagonal hit
+        img[60 + k, 60 + k // 2] += 2 * v
+    _star(img, w, *(float(v[0]) for v in w.wcs_pix2world([150], [150], 0)), 700, 2.0)
+    for q in (-1.2, -0.6, 0.0, 0.6, 1.2):                             # a fast mover, trailed by 2.4"
+        _star(img, w, *(float(v[0]) for v in w.wcs_pix2world([60 + q], [170], 0)), 200, 2.0)
+    fr = V.Frame(60753.3, 0, {"zr": img}, img, 1.0, np.zeros(img.shape, bool), 3.0, {}, {}, "I41", "ZTF",
+                 exposures=[_exposure(img)])
+    assert V.too_sharp(fr, grid, 61, 62, cfg)
+    assert not V.too_sharp(fr, grid, 150, 150, cfg) and not V.too_sharp(fr, grid, 60, 170, cfg)

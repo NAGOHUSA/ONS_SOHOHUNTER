@@ -180,6 +180,7 @@ class Frame:
     archive: str
     raw: np.ndarray | None = None       # detection image before PSF matching (sharp; for cosmic-ray tests)
     raw_fwhm: float | None = None       # its own FWHM, px
+    exposures: list = field(default_factory=list)   # the untouched input exposures
 
 
 def calibrate(img: np.ndarray, grid: Grid, cat: Catalog | None, mag_key: str | None, mjd: float,
@@ -249,7 +250,7 @@ def build_frames(exposures: list[Exposure], grid: Grid, cats: dict, cfg: dict) -
         mask |= ~np.isfinite(det)
         _, sig = robust_stats(det)
         frames.append(Frame(float(np.mean([e.meta.mjd for e in exps])), visit, bands, det, sig, mask, fwhm_px,
-                            headers, zsrc, exps[0].meta.obs_code, exps[0].meta.archive))
+                            headers, zsrc, exps[0].meta.obs_code, exps[0].meta.archive, exposures=exps))
     log["frames"] = len(frames)
     return frames, log
 
@@ -690,6 +691,62 @@ def raw_sharpness(d: Det, frames: list, idx: list[int]) -> tuple[float, float]:
     return sharp_fraction(cut, d.x - (x0 - r), d.y - (y0 - r), fr.raw_fwhm), sharp_limit(fr.raw_fwhm)
 
 
+def narrow_width(e: Exposure, ra: float, dec: float) -> tuple[float, float] | None:
+    """(narrow-axis width / seeing, chi-square gained over a star-shaped fit) of the source nearest to
+    ``ra, dec`` in the untouched exposure. None when it cannot be measured."""
+    from scipy import optimize
+    d, r = e.data, 5
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        x, y = (float(v) for v in e.wcs.all_world2pix(ra, dec, 0, quiet=True))
+    if not (np.isfinite(x) and np.isfinite(y)):
+        return None
+    ix, iy = int(round(x)), int(round(y))
+    if ix < r or iy < r or ix + r >= d.shape[1] or iy + r >= d.shape[0]:
+        return None
+    cut = d[iy - r:iy + r + 1, ix - r:ix + r + 1]
+    _, noise = robust_stats(d)
+    if not np.isfinite(cut).all() or not np.isfinite(noise) or noise <= 0:
+        return None
+    cut = cut - np.nanmedian(d[max(0, iy - 15):iy + 16, max(0, ix - 15):ix + 16])
+    yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
+    s0 = max(0.5, e.fwhm_arcsec / input_pixscale(e.wcs) / 2.3548)
+    # the narrow streak pulls the blurred centroid by a pixel or two: start from the brightest smoothed spot
+    near = np.where(np.hypot(xx, yy) <= 3.5, ndimage.gaussian_filter(cut, s0), -np.inf)
+    j = np.unravel_index(int(np.argmax(near)), near.shape)
+    x0, y0, top = float(xx[j]), float(yy[j]), max(float(cut.max()), noise)
+
+    def ellipse(p):
+        amp, dx, dy, sa, sb, th = p
+        u = (xx - dx) * math.cos(th) + (yy - dy) * math.sin(th)
+        v = -(xx - dx) * math.sin(th) + (yy - dy) * math.cos(th)
+        return ((amp * np.exp(-u * u / (2 * sa * sa) - v * v / (2 * sb * sb)) - cut) / noise).ravel()
+
+    # a star, or a mover trailed by up to about 2.5" in the exposure: never narrower than the seeing
+    wide = (0.8 * s0, max(5.0, 2 * s0))
+    fits = []
+    for lo, hi, a, b in ((wide[0], wide[1], 1.2 * s0, s0), (0.2, wide[1], 1.2 * s0, 0.5 * s0)):
+        best = None
+        for th in (0.0, 0.8, 1.57, 2.36):
+            q = optimize.least_squares(ellipse, [top, x0, y0, a, b, th],
+                                       bounds=([0, -r, -r, lo, lo, -4], [np.inf, r, r, hi, hi, 7]))
+            if best is None or q.cost < best.cost:
+                best = q
+        fits.append(best)
+    star, free = fits
+    return min(free.x[3], free.x[4]) / s0, 2.0 * (star.cost - free.cost)
+
+
+def too_sharp(frame: "Frame", grid: Grid, x: float, y: float, cfg: dict) -> bool:
+    """True when the raw image shows a cosmic-ray hit here instead of a star.
+
+    PSF matching blurs a one-pixel-wide hit into a perfect star (first point of ds-ztf-3a175e190d), so the
+    width has to be judged on the untouched exposure."""
+    ra, dec = grid.to_world(x, y)
+    got = [w for w in (narrow_width(e, float(ra[0]), float(dec[0])) for e in frame.exposures) if w is not None]
+    return bool(got) and all(w < cfg["sharp_width"] and gain > cfg["sharp_gain"] for w, gain in got)
+
+
 # ---------------------------------------------------------------------------- linking
 @dataclass
 class Tracklet:
@@ -881,6 +938,22 @@ def analyze(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> dict:
         others = same if len(same) >= 2 else [e for j, e in enumerate(epochs) if j != k]
         return np.sum([np.isfinite(frames[i].det) for e in others for i in e["idx"]], axis=0).astype(np.int16)
 
+    def bandkey(i):
+        return "+".join(sorted(frames[i].bands))
+
+    def band_reference(k, band):
+        """Reference from the other visits' exposures in one filter, when those visits mix filters.
+
+        The coadd of a night with g and r frames is the fainter of the two, so in it every red star or galaxy is
+        too faint, and each r frame of another night then "finds" new light there (ds-ztf-3a175e190d,
+        -c4df08ff0e, -6c9e02793f). None when the visits hold a single filter or too few frames in this one."""
+        rest = [i for j, e in enumerate(epochs) if j != k for i in e["idx"]]
+        same = [i for i in rest if bandkey(i) == band]
+        if len(same) < 2 or len(same) == len(rest):
+            return None
+        imgs = [frames[i].det for i in same]
+        return combine(imgs), np.sum([np.isfinite(im) for im in imgs], axis=0).astype(np.int16)
+
     seam_px = cfg["seam_fwhm"] * fwhm
 
     # ---- inter-visit (proper motion) ------------------------------------
@@ -932,10 +1005,14 @@ def analyze(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> dict:
             depth = np.sum([np.isfinite(frames[i].det) for i in idx], axis=0).astype(np.int16)
         else:
             depth = depth_without(k)
-        seams = seam_mask(depth, seam_px)
+        own_night = tpl_kind.startswith("this visit")
+        refs = {b: None if own_night else band_reference(k, b) for b in {bandkey(i) for i in idx}}
+        refs = {b: r or (tpl, depth) for b, r in refs.items()}
+        seams_of = {b: seam_mask(dp, seam_px) for b, (_, dp) in refs.items()}
         dets, nres = [], 0
         for i in idx:
             fr = frames[i]
+            (tpl, depth), seams = refs[bandkey(i)], seams_of[bandkey(i)]
             diff = fr.det - tpl
             m = fr.mask | smask | ~np.isfinite(diff) | seams | seam_mask(np.isfinite(fr.det).astype(np.int16), seam_px)
             kept, nr = drop_residuals(detect(diff, m, fr.fwhm_px, thr, i, fr.mjd, depth=depth), tpl, fr.fwhm_px, cfg["residual_ratio"])
@@ -948,15 +1025,15 @@ def analyze(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> dict:
         res["log"].append(f"intra-visit {e['visit']} ({mjd_to_iso(e['mjd'])[:10]}): {len(idx)} frames over "
                           f"{span_h:.1f} h, template = {tpl_kind}, {len(dets)} detections ({nres} residuals, {n_line} on "
                           f"detector lines dropped), {len(tr)} tracklet(s)")
-        own_night = tpl_kind.startswith("this visit")
-        _, tpl_sig = robust_stats(np.where(smask, np.nan, tpl))
+        ref_sig = {b: robust_stats(np.where(smask, np.nan, r[0]))[1] for b, r in refs.items()}
         night_diff, night_sig = {}, {}
         for i in idx:
-            night_diff[i] = frames[i].det - tpl
+            night_diff[i] = frames[i].det - refs[bandkey(i)][0]
             _, night_sig[i] = robust_stats(np.where(frames[i].mask | smask, np.nan, night_diff[i]))
         n_static, moving, why = 0, [], {}
         for t in tr:
-            bad = static_flags(t.dets, None if own_night else tpl, tpl_sig, fwhm, grid, cats, cfg)
+            bad = [static_flags([d], None if own_night else refs[bandkey(d.frame)][0], ref_sig[bandkey(d.frame)],
+                                fwhm, grid, cats, cfg)[0] for d in t.dets]
             for k, d in enumerate(t.dets):
                 if bad[k]:
                     why["fixed star"] = why.get("fixed star", 0) + 1
@@ -965,7 +1042,7 @@ def analyze(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> dict:
                     why["there all night"] = why.get("there all night", 0) + 1
                 else:
                     sf, lim = raw_sharpness(d, frames, idx)
-                    if np.isfinite(sf) and np.isfinite(lim) and sf > lim:
+                    if (np.isfinite(sf) and np.isfinite(lim) and sf > lim) or too_sharp(frames[d.frame], grid, d.x, d.y, cfg):
                         bad[k] = True
                         why["cosmic ray"] = why.get("cosmic ray", 0) + 1
                     elif streak_ratio(night_diff[d.frame], d.x, d.y, fwhm) > cfg["streak_max_ratio"]:
@@ -1007,9 +1084,27 @@ def analyze(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> dict:
         if n_static:
             res["log"].append(f"intra-visit {e['visit']}: {n_static} tracklet(s) rejected, their points are fixed stars")
 
+    def unchanged(d):
+        """The same light is there on other nights in the same filter: only the mix of filters differs.
+        Judged in the filter with most frames that night; one poor frame in another must not overrule it."""
+        tonight = [bandkey(i) for i in epochs[d.frame]["idx"]]
+        for b in sorted(set(tonight), key=lambda b: (-tonight.count(b), b)):
+            ref = band_reference(d.frame, b)
+            if ref is None:
+                continue
+            now = [i for i in epochs[d.frame]["idx"] if bandkey(i) == b]
+            f = float(np.median(aperture_flux(combine([frames[i].det for i in now]), [d.x], [d.y], fwhm)))
+            rest = [i for j, e in enumerate(epochs) if j != d.frame for i in e["idx"] if bandkey(i) == b]
+            each = [float(aperture_flux(frames[i].det, [d.x], [d.y], fwhm)[0]) for i in rest]
+            f0 = float(np.median([v for v in each if np.isfinite(v)] or [np.nan]))
+            if np.isfinite(f) and np.isfinite(f0):
+                noise = frames[now[0]].sigma * math.sqrt(math.pi) * fwhm
+                return f - f0 < max(3.0 * noise, cfg["residual_ratio"] * f0)
+        return False
+
     # ---- stationary transients -----------------------------------------
     linked = {id(d) for t in [t for _, t in res["tracklets"]] + res["static_tracks"] for d in t.dets}
-    n_glow = 0
+    n_glow = n_same = 0
     for d in inter_dets:
         if id(d) in linked or d.snr < cfg["transient_snr"]:
             continue
@@ -1024,6 +1119,9 @@ def analyze(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> dict:
             if hits < max(2, math.ceil(0.5 * e["n"])):
                 continue
             d.mags["frames_detected"] = f"{hits}/{e['n']}"
+        if unchanged(d):
+            n_same += 1
+            continue
         g = glow_ratio(diffs[d.frame][0], d.x, d.y, fwhm)
         if g > cfg["glow_max_ratio"] or (g > cfg["glow_wide_ratio"] and d.fwhm > 1.4 * fwhm):
             n_glow += 1
@@ -1034,6 +1132,8 @@ def analyze(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> dict:
         if e["n"] < 2 and cfg["transient_require_multi"]:
             continue
         res["transients"].append(d)
+    if n_same:
+        res["log"].append(f"stationary: {n_same} source(s) dropped, equally bright on other nights in the same filter")
     if n_glow:
         res["log"].append(f"stationary: {n_glow} patch(es) of diffuse light or streak dropped, not point sources")
 
