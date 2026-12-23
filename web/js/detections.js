@@ -29,6 +29,7 @@ function card(d, section) {
   a.href = `./#inst=${encodeURIComponent(d.instrument)}&id=${encodeURIComponent(d.id)}&run=${encodeURIComponent(d.run)}`;
   const v = reviews.get(d.id)?.status;
   const tags = [d.method === "stacked" || d.stacked ? `<span class="tag stacked" title="Found by adding frames along a comet path">stacked ${d.stacked.sigma}σ</span>` : "",
+    d.early ? `<span class="tag early" title="Same faint path in several hourly runs, still too weak to report">early watch</span>` : "",
     d.group ? `<span class="tag">${esc(d.group)}-like</span>` : "", v ? `<span class="tag ${esc(v)}">${esc(v)}</span>` : ""].join("");
   const note = section === "reported"
     ? (d.same_as ? `Same comet as the one reported from ${esc(camName[d.same_as.instrument])}`

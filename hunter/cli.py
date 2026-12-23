@@ -151,10 +151,12 @@ def cmd_hunt(args) -> int:
             entry["last_frame"] = iso(refs[-1].time)
             entry["lag_min"] = round((datetime.now(timezone.utc) - refs[-1].time).total_seconds() / 60.0, 1)
             latest = out / f"latest_{inst}.json"
-            previous = json.loads(latest.read_text()).get("candidates", []) if latest.exists() else []
+            last = json.loads(latest.read_text()) if latest.exists() else {}
+            previous = last.get("candidates", [])
             res = run_window(inst, refs, paths, cfg, strips_dir=out / "strips",
                              providers=_providers(http, args, Path(args.known)),
                              sun=_sun(http, refs[len(refs) // 2].time, args.offline, inst), previous=previous,
+                             watched=(last.get("stacked_search") or {}).get("watch", []),
                              source_name=src_name, frame_url_prefix=f"frames/{inst}/" if args.mirror != "none" else None)
             rep = res.report
             rel = f"reports/{inst}/{rep['run_id']}.json"

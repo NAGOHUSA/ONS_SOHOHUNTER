@@ -66,3 +66,29 @@ def test_a_streak_along_the_path_is_not_a_lead():
 def test_only_ccor_cameras_run_it():
     on = {k for k in INSTRUMENTS if for_instrument(HunterConfig(), k).stacked.enabled}
     assert on == {"CCOR1", "CCOR2"}
+
+
+def _faint(end_h, s, x0=400.0):
+    from datetime import datetime, timedelta, timezone
+    from types import SimpleNamespace as N
+    t0 = datetime(2026, 12, 20, 8, tzinfo=timezone.utc)
+    times = [t0 + timedelta(hours=end_h - 8 + 0.25 * i) for i in range(33)]
+    h = np.array([(t - t0).total_seconds() / 3600 for t in times])
+    return N(times=times), N(s=s, x=x0 + h, y=700.0 - 12 * h, frames=np.arange(33))
+
+
+def test_early_watch_needs_the_same_path_in_a_later_run():
+    from dataclasses import replace
+    p = replace(CFG.stacked if "CFG" in globals() else SS.StackSearchParams(), watch_sigma=5.0)
+    st, h = _faint(8, 5.1)
+    w, early = SS.update_watch([], [h], st, p)
+    assert len(w) == 1 and not early
+    assert not SS.update_watch(w, [_faint(8, 5.9)[1]], st, p)[1]            # same frames again
+    st2, h2 = _faint(9, 5.6)
+    assert [n for _, n in SS.update_watch(w, [h2], st2, p)[1]] == [2]
+    st3, h3 = _faint(9, 5.6, x0=430.0)
+    assert not SS.update_watch(w, [h3], st3, p)[1]                          # another path
+    st4, h4 = _faint(9, 5.3)
+    assert not SS.update_watch(w, [h4], st4, p)[1]                          # never strong enough
+    st5, h5 = _faint(12, 5.6)
+    assert not SS.update_watch(w, [h5], st5, p)[1]                          # too long ago

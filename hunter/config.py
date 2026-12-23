@@ -154,6 +154,13 @@ class StackSearchParams:
     min_sigma: float = 6.0          # a lead needs at least this...
     control_margin: float = 0.3     # ...and this much more than the best reversed-motion path
     max_leads: int = 4
+    # Early watch: a path below ``min_sigma`` that keeps coming back in later (hourly) runs. Off at 0.
+    # On 141 hourly CCOR-2 windows of 2026-12-03..21, 5.0 twice with 5.5 once flagged the comet of
+    # 2026-12-20 6.5 h before it was reported, at about one false alarm a day.
+    watch_sigma: float = 0.0        # every sighting needs this much...
+    watch_best_sigma: float = 5.5   # ...and one of them this much
+    watch_hours: float = 3.2        # forget a path not seen again for this long
+    max_early: int = 2
 
 
 @dataclass(frozen=True)
@@ -174,7 +181,7 @@ INSTRUMENT_DEFAULTS: dict[str, dict[str, dict[str, Any]]] = {
     # 8.6 sigma in the week of 2026-12-13..17: its stacked search only speaks up well above that.
     "CCOR1": {"detect": {"edge_erode": 12, "k_detect": 5.0}, "track": {"min_points": 6},
               "stacked": {"enabled": True, "min_sigma": 9.0}},
-    "CCOR2": {"detect": {"edge_erode": 12, "k_detect": 5.0}, "track": {"min_points": 6}, "stacked": {"enabled": True}},
+    "CCOR2": {"detect": {"edge_erode": 12, "k_detect": 5.0}, "track": {"min_points": 6}, "stacked": {"enabled": True, "watch_sigma": 5.0}},
 }
 
 

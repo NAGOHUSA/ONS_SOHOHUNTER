@@ -280,3 +280,41 @@ def same_path(hit: StackHit, stack: FrameStack, positions: Sequence[dict], tol_p
     """Does a normal candidate follow this lead?"""
     d = [math.hypot(hit.x[p["frame"]] - p["x"], hit.y[p["frame"]] - p["y"]) for p in positions]
     return bool(d) and float(np.median(d)) <= tol_px
+
+
+def update_watch(previous: Sequence[dict], hits: Sequence[StackHit], stack: FrameStack, p: StackSearchParams,
+                 tol_px: float = 6.0) -> tuple[list[dict[str, Any]], list[tuple[StackHit, int]]]:
+    """Follow faint paths from one run to the next. ``previous`` is the list
+    this function returned last time (it travels in the run report).
+
+    Noise makes a different path come out on top every hour; a comet keeps
+    the same one. Returns the new list and the hits seen in at least two runs
+    whose newest frames differ, strongest first, with the number of runs."""
+    if p.watch_sigma <= 0:
+        return [], []
+    end = stack.times[-1].timestamp()
+    old = [w for w in previous if -60.0 <= end - w["end"] <= p.watch_hours * 3600.0]
+    out, early, used = [], [], set()
+    for h in hits:
+        if h.s < p.watch_sigma:
+            continue
+        f = h.frames[::4] if len(h.frames) >= 8 else h.frames
+        t = [stack.times[int(k)].timestamp() for k in f]
+        e = {"t": t, "x": [round(float(h.x[k]), 1) for k in f], "y": [round(float(h.y[k]), 1) for k in f],
+             "best": round(float(h.s), 2), "runs": 1, "end": end}
+        for i, w in enumerate(old):
+            lo, hi = max(t[0], w["t"][0]), min(t[-1], w["t"][-1])
+            if i in used or hi - lo < 3600.0:
+                continue
+            at = np.linspace(lo, hi, 5)
+            d = np.hypot(np.interp(at, t, e["x"]) - np.interp(at, w["t"], w["x"]), np.interp(at, t, e["y"]) - np.interp(at, w["t"], w["y"]))
+            if float(np.median(d)) < tol_px:
+                used.add(i)
+                e["best"] = max(e["best"], w["best"])
+                e["runs"] = w["runs"] + (1 if end - w["end"] >= 1800.0 else 0)      # the same frames again are no new sighting
+                break
+        out.append(e)
+        if e["runs"] >= 2 and e["best"] >= p.watch_best_sigma:
+            early.append((h, e["runs"]))
+    out += [w for i, w in enumerate(old) if i not in used]
+    return out[:30], early

@@ -67,7 +67,7 @@ HEADER_ECLIPTIC_FRAME = "j2000"
 
 def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path], cfg: HunterConfig, *,
                strips_dir: Path | None = None, providers: Sequence[KnownObjectProvider] = (),
-               sun: G.SunState | None = None, previous: Sequence[dict] = (), source_name: str = "",
+               sun: G.SunState | None = None, previous: Sequence[dict] = (), watched: Sequence[dict] = (), source_name: str = "",
                frame_url_prefix: str | None = None, stack=None, stacked: bool = True) -> WindowResult:
     """Detect, track, score and cross-check one window of frames.
 
@@ -201,12 +201,19 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
             found = SS.leads(result, cfg.stacked)
             stacked_info = {"threshold": result["threshold"], "control": result["control"], "orbits": result["orbits"],
                             "best": round(result["hits"][0].s, 2) if result["hits"] else None, "leads": len(found)}
-            for h in found:
+            stacked_info["watch"], early = SS.update_watch(watched, result["hits"], stack, cfg.stacked)
+            strong_enough = {id(h) for h in found}
+            early = {id(h): runs for h, runs in early if id(h) not in strong_enough}
+            for h in found + [h for h in result["hits"] if id(h) in early][: cfg.stacked.max_early]:
                 twin = next((c for c in cands if SS.same_path(h, stack, c["positions"])), None)
                 if twin is not None:            # the normal detector has it too: say so, do not list it twice
                     twin["stacked"] = {"sigma": round(h.s_sum, 1), "control": (result["control"] or [0.0])[0]}
                     continue
                 c, forced = build_stacked_candidate(h, stack, cam, sun, km_px, cfg, (result["control"] or [0.0])[0])
+                if id(h) in early:
+                    c["early"] = early[id(h)]
+                    c["tier"] = "possible"
+                    c["flags"].append("early_watch")
                 hit = match_known([stack.times[int(f)] for f in h.frames], h.x[h.frames], h.y[h.frames], known, tol_known)
                 if hit:
                     obj, sep = hit

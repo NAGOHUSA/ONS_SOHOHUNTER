@@ -75,6 +75,8 @@ def coadd_tile(strip: Path) -> np.ndarray | None:
 def triage(c: dict[str, Any], strip: Path | None) -> dict[str, Any]:
     """``{"look": bool, "why": [reasons against]}``"""
     if c.get("method") == "stacked":            # had to pass its own, stricter tests to be listed at all
+        if c.get("early"):
+            return {"look": False, "why": [f"early watch: same faint path in {c['early']} hourly runs, too weak to report yet"]}
         return {"look": True, "why": []}
     why = [text for f, text in BAD_FLAGS.items() if f in c.get("flags", ())]
     tile = coadd_tile(strip) if strip else None
@@ -235,7 +237,7 @@ def link_cameras(entries: list[dict[str, Any]], positions: dict[str, list[dict]]
     return n
 
 
-KEEP = ("id", "instrument", "class", "tier", "score", "n", "opportunities", "span_min", "first", "last", "method", "stacked")
+KEEP = ("id", "instrument", "class", "tier", "score", "n", "opportunities", "span_min", "first", "last", "method", "stacked", "early")
 
 
 def build_detections(root: Path, days: float = 30.0, reports=()) -> dict[str, Any]:
