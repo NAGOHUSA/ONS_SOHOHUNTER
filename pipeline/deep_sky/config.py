@@ -26,6 +26,11 @@ DEFAULTS: dict = {
     "intra_min_span_h": 0.25,
     "fast_max_arcsec_h": 300.0,       # fast NEAs; anything faster trails within an exposure
     "fast_min_arcsec_h": 1.0,         # below this an intra-visit mover is "slow / outer system"
+    # image seams and detector lines
+    "seam_fwhm": 1.5,                 # ignore detections this close (in FWHM) to where the exposure count changes
+    "line_min_places": 5,             # this many separate detections on one column/row = detector defect
+    "noisy_visit_tracks": 10,         # after this many star-residual tracks in a night, a mover must show in every frame
+    "max_tracks_per_visit": 5,        # more same-night tracks than this in one tile = bad subtraction, all dropped
     # vetting
     "min_width_ratio": 0.6,           # measured width / PSF width; below = cosmic ray / hot pixel
     "max_width_ratio": 1.8,

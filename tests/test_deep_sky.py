@@ -312,3 +312,34 @@ def test_ps1_plan_prefers_quad_night():
     metas = ad.plan(150, 2, 600)
     assert sum(1 for m in metas if 55191 < m.mjd < 55192) == 4
     assert "output_size=600" in metas[0].url and "size=2400" in metas[0].url
+
+
+def test_image_seams_and_detector_columns_are_not_sources():
+    """2026-12-22: 76 false "movers" from three tiles sat on a bad column or on the edge of an old exposure."""
+    depth = np.full((120, 120), 6, np.int16)
+    depth[:, 60:] = 3
+    seam = V.seam_mask(depth, 4)
+    assert seam[:, 57:64].all() and not seam[:, :50].any() and not seam[:, 72:].any()
+
+    def det(x, y, frame=0):
+        return V.Det(frame, 58000.0 + frame * 0.02, float(x), float(y), 12.0, 500.0, 3.0, 1.1, {})
+
+    column = [det(44 + 0.3 * (i % 2), 20 + 25 * i, i % 4) for i in range(8)]
+    star = [det(90, 40, f) for f in range(6)]                       # one place, seen in every frame
+    mover = [det(100 + 6 * f, 60 + 5 * f, f) for f in range(4)]
+    kept, n = V.drop_lines(column + star + mover, 3.0, 5)
+    assert n == len(column) and {id(d) for d in kept} == {id(d) for d in star + mover}
+
+
+def test_noise_is_judged_per_template_depth():
+    """A shallow part of the template is noisier; it must not flood the detection list."""
+    rng = np.random.default_rng(3)
+    img = rng.normal(0, 1.0, (300, 300)).astype(np.float32)
+    depth = np.full(img.shape, 8, np.int16)
+    img[:, 220:] *= 4
+    depth[:, 220:] = 1
+    none = np.zeros(img.shape, bool)
+    assert len(V.detect(img, none, 3.0, 5.0, 0, 58000.0)) > 5
+    seam = V.seam_mask(depth, 4)                                    # the pipeline masks the step itself
+    assert len(V.detect(img, seam, 3.0, 5.0, 0, 58000.0)) > 5
+    assert len(V.detect(img, seam, 3.0, 5.0, 0, 58000.0, depth=depth)) == 0

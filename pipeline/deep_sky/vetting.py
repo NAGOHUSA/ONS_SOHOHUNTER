@@ -409,8 +409,37 @@ def highpass(img: np.ndarray, mask: np.ndarray, fwhm_px: float) -> np.ndarray:
     return (img - full).astype(np.float32)
 
 
+def seam_mask(depth: np.ndarray, radius_px: float) -> np.ndarray:
+    """Pixels within ``radius_px`` of a place where the number of stacked exposures changes.
+
+    The edge of an old exposure leaves a step (often a bright or dead column) in the template. Every frame
+    minus that template then shows the same line of false sources, and points on it link into "movers"."""
+    r = max(1, int(round(radius_px)))
+    size = 2 * r + 1
+    return ndimage.maximum_filter(depth, size=size, mode="nearest") != ndimage.minimum_filter(depth, size=size, mode="nearest")
+
+
+def drop_lines(dets: list[Det], fwhm_px: float, min_places: int) -> tuple[list[Det], int]:
+    """Remove detections that share one image column or row at ``min_places`` or more separate places:
+    a bad detector column, a bleed trail or a frame edge, never a set of sky objects."""
+    bad: set[int] = set()
+    tol, gap = max(1.5, 0.3 * fwhm_px), 2.0 * fwhm_px
+    for a, b in (("x", "y"), ("y", "x")):
+        order = sorted(dets, key=lambda d: getattr(d, a))
+        pos = np.array([getattr(d, a) for d in order])
+        for i in range(len(order)):
+            j = int(np.searchsorted(pos, pos[i] + 2 * tol, side="right"))
+            group = order[i:j]
+            if len(group) < min_places:
+                continue
+            along = np.sort([getattr(d, b) for d in group])
+            if 1 + int((np.diff(along) > gap).sum()) >= min_places:
+                bad.update(id(d) for d in group)
+    return [d for d in dets if id(d) not in bad], len(bad)
+
+
 def detect(diff: np.ndarray, sigma_map_mask: np.ndarray, fwhm_px: float, thresh: float, frame: int, t: float,
-           max_n: int = 80) -> list[Det]:
+           max_n: int = 80, depth: np.ndarray | None = None) -> list[Det]:
     s = max(0.6, fwhm_px / 2.3548)
     diff = highpass(diff, sigma_map_mask, fwhm_px)
     d = np.where(np.isfinite(diff) & ~sigma_map_mask, diff, 0.0)
@@ -418,7 +447,15 @@ def detect(diff: np.ndarray, sigma_map_mask: np.ndarray, fwhm_px: float, thresh:
     _, noise = robust_stats(np.where(sigma_map_mask, np.nan, filt))
     if not np.isfinite(noise) or noise <= 0:
         return []
-    snr = filt / noise
+    # Where fewer exposures went into the template the difference is noisier: judge each depth by its own noise.
+    noise_map = np.full(filt.shape, noise, np.float32)
+    if depth is not None:
+        for level in np.unique(depth):
+            zone = depth == level
+            _, nz = robust_stats(np.where(sigma_map_mask | ~zone, np.nan, filt))
+            if np.isfinite(nz) and nz > 0:
+                noise_map[zone] = max(noise, nz)
+    snr = filt / noise_map
     size = max(3, int(round(fwhm_px)) | 1)
     peaks = (snr == ndimage.maximum_filter(snr, size=size)) & (snr >= thresh) & ~sigma_map_mask
     edge = int(math.ceil(1.5 * fwhm_px)) + 1
@@ -698,6 +735,14 @@ def analyze(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> dict:
             warnings.simplefilter("ignore", RuntimeWarning)
             return np.nanmedian(np.stack(others), axis=0)
 
+    def depth_without(k):
+        """How many exposures' worth of coverage the template for epoch ``k`` has at each pixel."""
+        same = [e for j, e in enumerate(epochs) if j != k and e["bandkey"] == epochs[k]["bandkey"]]
+        others = same if len(same) >= 2 else [e for j, e in enumerate(epochs) if j != k]
+        return np.sum([np.isfinite(frames[i].det) for e in others for i in e["idx"]], axis=0).astype(np.int16)
+
+    seam_px = cfg["seam_fwhm"] * fwhm
+
     # ---- inter-visit (proper motion) ------------------------------------
     inter_dets, diffs = [], []
     n_resid = 0
@@ -707,10 +752,13 @@ def analyze(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> dict:
             diffs.append(None)
             continue
         diff = e["img"] - tpl
-        m = e["mask"] | ~np.isfinite(diff)
+        depth = depth_without(k)
+        own = np.sum([np.isfinite(frames[i].det) for i in e["idx"]], axis=0).astype(np.int16)
+        m = e["mask"] | ~np.isfinite(diff) | seam_mask(depth, seam_px) | seam_mask(own, seam_px)
         diffs.append((diff, m))
-        kept, nres = drop_residuals(detect(diff, m, fwhm, thr, k, e["mjd"]), tpl, fwhm, cfg["residual_ratio"])
+        kept, nres = drop_residuals(detect(diff, m, fwhm, thr, k, e["mjd"], depth=depth), tpl, fwhm, cfg["residual_ratio"])
         n_resid += nres
+        kept, _ = drop_lines(kept, fwhm, cfg["line_min_places"])
         inter_dets += kept
     pos_sig = cfg["pos_floor_arcsec"] / grid.pixscale
     if len(epochs) >= cfg["min_epochs"]:
@@ -741,29 +789,49 @@ def analyze(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> dict:
                 warnings.simplefilter("ignore", RuntimeWarning)
                 tpl = np.nanmedian(np.stack([frames[i].det for i in idx]), axis=0)
             tpl_kind = "this visit (median)"
+            depth = np.sum([np.isfinite(frames[i].det) for i in idx], axis=0).astype(np.int16)
+        else:
+            depth = depth_without(k)
+        seams = seam_mask(depth, seam_px)
         dets, nres = [], 0
         for i in idx:
             fr = frames[i]
             diff = fr.det - tpl
-            m = fr.mask | smask | ~np.isfinite(diff)
-            kept, nr = drop_residuals(detect(diff, m, fr.fwhm_px, thr, i, fr.mjd), tpl, fr.fwhm_px, cfg["residual_ratio"])
+            m = fr.mask | smask | ~np.isfinite(diff) | seams | seam_mask(np.isfinite(fr.det).astype(np.int16), seam_px)
+            kept, nr = drop_residuals(detect(diff, m, fr.fwhm_px, thr, i, fr.mjd, depth=depth), tpl, fr.fwhm_px, cfg["residual_ratio"])
             dets += kept
             nres += nr
+        dets, n_line = drop_lines(dets, fwhm, cfg["line_min_places"])
         tr = link(dets, unit="h", vmin_px=0.0, vmax_px=cfg["fast_max_arcsec_h"] / grid.pixscale,
                   tol_px=max(1.5, 0.45 * fwhm + pos_sig), min_points=cfg["intra_min_points"],
                   min_motion_px=max(1.5, 0.75 * fwhm))
         res["log"].append(f"intra-visit {e['visit']} ({mjd_to_iso(e['mjd'])[:10]}): {len(idx)} frames over "
-                          f"{span_h:.1f} h, template = {tpl_kind}, {len(dets)} detections ({nres} residuals dropped), {len(tr)} tracklet(s)")
+                          f"{span_h:.1f} h, template = {tpl_kind}, {len(dets)} detections ({nres} residuals, {n_line} on "
+                          f"detector lines dropped), {len(tr)} tracklet(s)")
         own_night = tpl_kind.startswith("this visit")
         _, tpl_sig = robust_stats(np.where(smask, np.nan, tpl))
-        n_static = 0
+        n_static, moving = 0, []
         for t in tr:
             hits = static_hits(t.dets, None if own_night else tpl, tpl_sig, fwhm, grid, cats, cfg)
             if hits > cfg["static_max_fraction"] * len(t.dets):
                 n_static += 1
                 res["static_tracks"].append(t)
             else:
-                res["tracklets"].append(("intra", t))
+                moving.append(t)
+        if n_static > cfg["noisy_visit_tracks"]:
+            # a night that made this many false tracks: only believe a mover seen in every frame
+            weak = [t for t in moving if t.n < len(idx)]
+            res["static_tracks"] += weak
+            moving = [t for t in moving if t.n >= len(idx)]
+            if weak:
+                res["log"].append(f"intra-visit {e['visit']}: noisy night, {len(weak)} tracklet(s) not seen in every frame dropped")
+        if len(moving) > cfg["max_tracks_per_visit"]:
+            # one 9' tile does not hold a swarm: this many "movers" in one night is a bad subtraction
+            res["static_tracks"] += moving
+            res["log"].append(f"intra-visit {e['visit']}: {len(moving)} tracklets in one tile, treated as a bad "
+                              "subtraction and dropped")
+            moving = []
+        res["tracklets"] += [("intra", t) for t in moving]
         if n_static:
             res["log"].append(f"intra-visit {e['visit']}: {n_static} tracklet(s) rejected, their points are fixed stars")
 
