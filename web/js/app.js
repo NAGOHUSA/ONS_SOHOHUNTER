@@ -21,6 +21,8 @@ const FLAG_HELP = {
   near_sidereal: "Moves almost exactly with the background stars",
   streak_like: "Detections are elongated, like cosmic-ray streaks",
   detector_column: "Several tracks share this camera column: noise",
+  reused_spots: "Its pixels light up again at other times, when it should be elsewhere: a fixed spot or coronal structure",
+  hugs_mask_edge: "Runs along the edge of the usable image, where noise lines up",
   early_watch: "Early watch: the same faint path keeps coming back from hour to hour, but it is still too weak to report. Check again after the next run",
   stacked_search: "Too faint for single frames. Found by adding the frames along a Kreutz comet path, so the positions come from that path, not from measuring each frame",
   degraded_frames: "Relies on frames with missing blocks or a particle storm",

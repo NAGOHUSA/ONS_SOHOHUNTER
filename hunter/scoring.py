@@ -82,6 +82,46 @@ def local_density(track: Track, pool: list[Detections], radius: float = 48.0) ->
     return cnt / (math.pi * r * r * max(len(pool), 1))
 
 
+def spot_reuse(track: Track, stack: FrameStack, pool: list[Detections], radius_px: float = 1.5,
+               min_frames: int = 2) -> float:
+    """Share of a track's points whose pixel also holds a detection in at least ``min_frames`` other frames,
+    at times when the track puts the object somewhere else. A comet passes over a pixel once. A hot pixel, a
+    pylon-edge band or a patch of coronal structure lights the same pixels again and again, and noise tracks
+    built on them reuse those pixels, often in both directions (CCOR-2 x~640 at 7 Rsun, CCOR-1 inner glare)."""
+    from scipy.spatial import cKDTree
+    trees = stack.extra.get("_pool_trees")
+    if trees is None or len(trees) != len(pool):
+        trees = [cKDTree(d.xy) if len(d) else None for d in pool]
+        stack.extra["_pool_trees"] = trees
+    away = max(4.0, 2.0 * track.mean_gate)
+    px, py = track.predict(stack.hours)
+    reused = 0
+    for f0, x, y in zip(track.frames, track.x, track.y):
+        hits = 0
+        for f, tree in enumerate(trees):
+            if f == int(f0) or tree is None or math.hypot(px[f] - x, py[f] - y) < away:
+                continue
+            if tree.query_ball_point([x, y], radius_px, return_length=True) > 0:
+                hits += 1
+                if hits >= min_frames:
+                    break
+        reused += int(hits >= min_frames)
+    return reused / max(len(track), 1)
+
+
+def edge_fraction(track: Track, stack: FrameStack, within_px: float = 3.0) -> float:
+    """Share of a track's points within ``within_px`` of the edge of usable sky (occulter, pylon, field edge).
+    The bright or dark band along an edge throws up noise that tracks slide along."""
+    dist = stack.extra.get("_fov_dist")
+    if dist is None:
+        dist = ndi.distance_transform_edt(stack.fov)
+        stack.extra["_fov_dist"] = dist
+    h, w = dist.shape
+    xi = np.clip(np.round(track.x).astype(int), 0, w - 1)
+    yi = np.clip(np.round(track.y).astype(int), 0, h - 1)
+    return float(np.mean(dist[yi, xi] <= within_px))
+
+
 def compute_features(track: Track, stack: FrameStack, pool: list[Detections], cam: Camera, sun: SunState,
                      drift: DriftResult, link_stats: dict, cfg: HunterConfig, valid_area_px: float) -> dict[str, Any]:
     fp = forced_photometry(track, stack)
@@ -118,6 +158,8 @@ def compute_features(track: Track, stack: FrameStack, pool: list[Detections], ca
         "expected_chance": expected_chance,
         "quality": float(np.mean(stack.quality[track.frames])),
         "flux_ratio": float(np.median(track.flux[-2:]) / max(np.median(track.flux[:2]), 1e-9)),
+        "reuse_frac": spot_reuse(track, stack, pool),
+        "edge_frac": edge_fraction(track, stack),
         "_forced": fp,
     }
 
@@ -183,6 +225,15 @@ def score_features(f: dict[str, Any], cfg: HunterConfig) -> tuple[float, dict[st
     if f["sidereal_sep_sigma"] < 3.0:
         mult *= 0.6
         flags.append("near_sidereal")
+    # A comet crosses each pixel once. Tracks whose pixels light up again at other times, or that run along
+    # the edge of usable sky, are built on fixed structure (hot pixels, pylon bands, coronal patches, inner
+    # glare). Replay of 24 CCOR windows (2026-12-15..23): 58 of 64 false strong tracks, 0 of the real comets.
+    if f.get("reuse_frac", 0.0) >= s.reuse_max:
+        mult *= s.reuse_mult
+        flags.append("reused_spots")
+    if f.get("edge_frac", 0.0) >= s.edge_max:
+        mult *= s.reuse_mult
+        flags.append("hugs_mask_edge")
     if f["model"] == "quadratic":
         flags.append("accelerating")
     if f["coverage"] < 0.6:

@@ -127,6 +127,9 @@ class ScoreParams:
     strong: float = 70.0
     possible: float = 50.0
     keep_min: float = 35.0          # candidates below this are not written to the report
+    reuse_max: float = 0.30         # share of a track's pixels lit again at other times -> fixed structure
+    edge_max: float = 0.50          # share of a track's points within 3 px of the edge of usable sky
+    reuse_mult: float = 0.60        # score multiplier for either
     max_candidates: int = 60
     group_sigma_rsun: float = 0.9   # corridor half-width used for group matching
     known_match_px: float = 6.0     # ephemeris / report match radius (x Instrument.known_tol: C2 uses 2.5)

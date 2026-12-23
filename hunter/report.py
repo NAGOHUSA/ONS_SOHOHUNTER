@@ -115,7 +115,8 @@ def build_candidate(track: Track, feats: dict[str, Any], score: float, breakdown
         "evidence": {"median_snr": round(feats["median_snr"], 1), "forced_frames": feats["forced_n"],
                      "forced_z": round(feats["forced_z"], 1), "expected_chance": float(f"{feats['expected_chance']:.3g}"),
                      "coverage": round(feats["coverage"], 2), "brightening": round(feats["flux_ratio"], 2),
-                     "compactness": round(feats["conc"], 2), "speed_vs_freefall": round(feats["kepler_ratio"], 2)},
+                     "compactness": round(feats["conc"], 2), "speed_vs_freefall": round(feats["kepler_ratio"], 2),
+                     "reused_spots": round(feats.get("reuse_frac", 0.0), 2), "edge_fraction": round(feats.get("edge_frac", 0.0), 2)},
         "group": None, "match": None,
         "positions": pos,
         # In the pixel frame Sungrazer reports for this camera use (CCOR: the 2048x1920 image).
