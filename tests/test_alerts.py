@@ -1,3 +1,4 @@
+import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,3 +30,51 @@ def test_reported_old_and_unlikely_ones_stay_quiet():
 def test_a_flood_is_one_calm_message():
     msgs = A.compose(A.new_leads([det(i) for i in range(6)], [], NOW), "NAGOHUSA")
     assert len(msgs) == 1 and "camera" in msgs[0][0]
+
+
+def run_main(monkeypatch, tmp_path, delivered):
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    (tmp_path / "detections.json").write_text(json.dumps({"detections": [det(1, last=now)]}))
+    sent, posted = [], []
+    monkeypatch.setattr(A.notify, "send", lambda *a, **k: sent.append((a, k)) or delivered)
+    monkeypatch.setattr(A, "api", lambda m, p, b=None: posted.append(b) if m == "POST" else [])
+    monkeypatch.setattr(sys, "argv", ["alert_leads", "--data", str(tmp_path)])
+    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
+    A.main()
+    return sent, posted
+
+
+def test_direct_alert_makes_the_issue_quiet(monkeypatch, tmp_path):
+    sent, posted = run_main(monkeypatch, tmp_path, {"phone": True, "email": False})
+    (title, text, link), k = sent[0]
+    assert title == "LOOK NOW: CCOR2-1" and k["urgent"] and link.endswith("id=CCOR2-1&run=r.json")
+    assert "@" not in text and "**" not in text and link not in text
+    assert "assignees" not in posted[0] and "@NAGOHUSA" not in posted[0]["body"]
+
+
+def test_github_still_pings_when_nothing_was_delivered(monkeypatch, tmp_path):
+    for nothing in ({}, {"phone": False}):
+        _, posted = run_main(monkeypatch, tmp_path, nothing)
+        assert posted[0]["assignees"] == ["NAGOHUSA"] and "@NAGOHUSA" in posted[0]["body"]
+
+
+def test_channels_are_independent_and_leak_nothing(monkeypatch, capsys):
+    for k, v in {"NTFY_TOPIC": "secret-topic", "ALERT_EMAIL": "me@example.com", "ALERT_EMAIL_APP_PASSWORD": "ab cd"}.items():
+        monkeypatch.setenv(k, v)
+    got = []
+
+    class Mail:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def login(self, u, p): got.append((u, p))
+        def send_message(self, m): got.append(m)
+
+    def down(*a, **k): raise OSError("secret-topic unreachable")
+    monkeypatch.setattr(A.notify.smtplib, "SMTP_SSL", Mail)
+    monkeypatch.setattr(A.notify.urllib.request, "urlopen", down)
+    assert A.notify.send("LOOK NOW: X", "hi", "https://x/", True) == {"phone": False, "email": True}
+    assert got[0] == ("me@example.com", "abcd") and got[1]["Subject"] == "[COMET ALERT] LOOK NOW: X"
+    assert "secret-topic" not in capsys.readouterr().out
+    monkeypatch.delenv("NTFY_TOPIC"); monkeypatch.delenv("ALERT_EMAIL")
+    assert A.notify.send("t", "x", "l") == {}
