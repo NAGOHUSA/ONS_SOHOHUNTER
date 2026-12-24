@@ -1,7 +1,8 @@
 """Tell Greg about a new lead the moment a run publishes it.
 
-Opens a GitHub issue assigned to the repository owner, which GitHub passes on
-by e-mail / phone. Two levels, one issue each per object:
+Sends it to his phone and/or inbox (scripts/notify.py) and opens a GitHub issue,
+which is the memory of what was already announced. The issue only pings him
+(mention + assignment) when no direct channel delivered. Two levels, once each per object:
 
 * LOOK NOW: unreported and past every test. Over 141 hourly CCOR-2 windows of
   2026-12-03..21, 6 of the 7 objects that reached 6 sigma were real comets.
@@ -15,9 +16,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+import notify
 
 SITE = "https://comets.ournightsky.us/"
 FRESH_H = 8.0           # older than this the race is over
@@ -69,6 +73,13 @@ def compose(leads: list[tuple[str, dict]], owner: str) -> list[tuple[str, str]]:
     return out
 
 
+def direct(title: str, text: str, owner: str) -> bool:
+    """Send one composed alert outside GitHub. True if at least one channel delivered it."""
+    link = re.search(re.escape(SITE) + r"\S*", text).group(0)
+    plain = text.replace(f"@{owner} ", "").replace("**", "").replace(link, "").replace("\n\n\n\n", "\n\n").strip()
+    return any(notify.send(title.split(" (")[0], plain, link, urgent=title.startswith("LOOK NOW")).values())
+
+
 def api(method: str, path: str, body: dict | None = None):
     req = urllib.request.Request(f"https://api.github.com/{path}", json.dumps(body).encode() if body else None, method=method, headers={
         "Authorization": f"Bearer {os.environ['GH_TOKEN']}", "Accept": "application/vnd.github+json", "User-Agent": "ons-sohohunter"})
@@ -87,8 +98,12 @@ def main() -> None:
     titles = [] if a.dry_run else [i["title"] for i in api("GET", f"repos/{repo}/issues?state=all&per_page=100")]
     for title, text in compose(new_leads(dets, titles, datetime.now(timezone.utc)), owner):
         print(title)
-        if not a.dry_run:
-            api("POST", f"repos/{repo}/issues", {"title": title[:250], "body": text, "assignees": [owner]})
+        if a.dry_run:
+            continue
+        issue = {"title": title[:250], "body": text, "assignees": [owner]}
+        if direct(title, text, owner):      # he has it already: keep the issue as a quiet record
+            issue = {"title": title[:250], "body": text.replace(f"@{owner} ", "")}
+        api("POST", f"repos/{repo}/issues", issue)
 
 
 if __name__ == "__main__":
