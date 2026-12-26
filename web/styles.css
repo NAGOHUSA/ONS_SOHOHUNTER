@@ -235,3 +235,14 @@ ol.check { margin: 8px 0 0; padding-left: 18px; color: var(--mute); font-size: 1
 .support-dlg .btn { display: flex; justify-content: center; width: 100%; padding: 11px 14px; } .support-dlg .btn + .btn { margin-top: 8px; }
 @media (max-width: 480px) { .support { gap: 14px; padding: 14px; } .support .qr img { width: 96px; height: 96px; } }
 @media (max-width: 600px) { .support-dlg .qr { display: none; } }   /* already on the phone: the button is enough */
+
+/* ---- Submitted and watching (js/submitted.js) ---- */
+.submitted h3 { margin: 0; }
+.sub-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.sub { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px; align-items: start; }
+.sub + .sub { border-top: 1px solid var(--line); padding-top: 10px; }
+.sub-pic img { display: block; width: 112px; height: 112px; border-radius: 7px; border: 1px solid var(--line2); }
+.sub-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sub .l1 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sub .l2, .sub .l3 { font-size: 13px; } .sub .l2 { color: var(--mute); }
+.sub-links { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; }

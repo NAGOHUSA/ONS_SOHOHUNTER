@@ -90,6 +90,13 @@
       <p class="muted" id="measureFit"></p>
     </div>
 
+    <!-- Reports filed with the Sungrazer Project (submitted/reports.json); hidden until the list loads -->
+    <section class="card submitted" id="submitted" hidden aria-labelledby="subH">
+      <div class="card-h"><h3 id="subH">Submitted and watching</h3></div>
+      <p class="muted">Comet reports Greg has filed with the Sungrazer Project. None is a confirmed discovery until the project says so.</p>
+      <div class="sub-list"></div>
+    </section>
+
     <!-- Our Night Sky 24/7 live stream (YouTube); keep the player at least 356x200 so plays count on YouTube -->
     <div class="card" id="liveCard">
       <div class="card-h"><h3>🔴 Our Night Sky, live 24/7</h3><span class="grow"></span><a class="chip" href="https://www.youtube.com/@ournightskyus/live" target="_blank" rel="noopener">Open on YouTube</a></div>
@@ -198,6 +205,7 @@
 </dialog>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script type="module" src="js/app.js"></script>
+<script type="module" src="js/submitted.js"></script>
 <script type="module" src="js/visible-comets.js"></script>
 <script type="module" src="js/support.js"></script>
 </body>

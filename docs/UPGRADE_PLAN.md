@@ -426,3 +426,7 @@ downloads were never removed from `.cache/http`: it passed GitHub's 10 GB cache 
 `data/`. Responses over 2 MB are no longer kept, cached images go after a day and pages after 14. To put a lost
 archive back, run "Hunt (live)" with `restore_artifact` = the id of the last good `github-pages` artifact (kept for
 one day); `scripts/restore_archive.py` adds what is missing and never overwrites newer files.
+
+**2026-12-26, "Submitted and watching".** The home page and All detections list the reports Greg has filed with the
+Sungrazer Project, each linked to the official report. The list is `web/submitted/reports.json`, edited by hand: add
+a report when it is filed, update `status` and `checked`, and remove it if the report is retracted.
