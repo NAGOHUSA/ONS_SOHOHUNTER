@@ -430,3 +430,12 @@ one day); `scripts/restore_archive.py` adds what is missing and never overwrites
 **2026-12-26, "Submitted and watching".** The home page and All detections list the reports Greg has filed with the
 Sungrazer Project, each linked to the official report. The list is `web/submitted/reports.json`, edited by hand: add
 a report when it is filed, update `status` and `checked`, and remove it if the report is retracted.
+
+**2026-12-26, follow-up scans.** Before anything is called "worth a look" (and before it can raise an alert),
+`hunter/followup.py` fetches the original frames again and adds up the light along its path in every frame, not only
+where something was detected. It needs 5 sigma (4 for a stacked find), more than the sky beside the path, and a signal
+without the two best frames. Checked on real frames: 9 of 9 endorsed C2 reports passed, and so did every endorsed
+CCOR-2 comet the detector itself marked (weakest 5.4 sigma); C2-20261225-1326-0213-0969 (glare edge above the date, 3.3
+sigma) failed. Of 8 endorsed C3 reports 3 passed, but the detector does not find any of those 8, so the scan costs
+nothing there. CCOR-1 comets were not checked. Verdicts are kept in `data/followup.json` and repeated until the
+frames are 6 h old. When frames cannot be fetched the label stays and the card says the scan is still to come.

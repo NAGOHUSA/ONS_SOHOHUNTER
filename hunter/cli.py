@@ -20,6 +20,7 @@ from pathlib import Path
 
 from . import geometry as G
 from .config import INSTRUMENTS, load_config
+from .followup import follow_up, make_loader
 from .http import HttpClient, HttpError
 from .pipeline import mirror_frame, run_window
 from .report import write_json
@@ -183,7 +184,9 @@ def cmd_hunt(args) -> int:
     if not (out / "reviews.json").exists():          # the site expects the file; `sync` fills it when Firebase is on
         write_json(out / "reviews.json", {"generated_at": status["generated_at"], "reviews": {}})
     try:
-        listed = build_detections(out, args.keep_days, _filed_reports(http, args))["detections"]
+        load = make_loader(lambda i, a, b: _gather(sources, i, a, b, cache)[:2], lambda i, t: _sun(http, t, args.offline, i), cfg)
+        listed = build_detections(out, args.keep_days, _filed_reports(http, args),
+                                  check=lambda entries, pos: follow_up(out, entries, pos, load, cfg))["detections"]
         fixed = write_back(out, listed)
         for v in status["instruments"].values():     # the alert and the status page read these counts
             v.update(fixed.get(v.get("run_id"), {}))

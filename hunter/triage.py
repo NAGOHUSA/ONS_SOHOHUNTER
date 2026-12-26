@@ -242,10 +242,12 @@ def link_cameras(entries: list[dict[str, Any]], positions: dict[str, list[dict]]
 KEEP = ("id", "instrument", "class", "tier", "score", "n", "opportunities", "span_min", "first", "last", "method", "stacked", "early")
 
 
-def build_detections(root: Path, days: float = 30.0, reports=()) -> dict[str, Any]:
+def build_detections(root: Path, days: float = 30.0, reports=(), check=None) -> dict[str, Any]:
     """One entry per object id over all cameras and runs. An id seen in
     several runs is listed from its best-scoring run; if any run matched it
-    to a filed report or a known body, so does the entry."""
+    to a filed report or a known body, so does the entry. ``check(entries,
+    positions)`` is the follow-up scan (hunter/followup.py): it may take the
+    "worth a look" mark away again."""
     root = Path(root)
     now = datetime.now(timezone.utc)
     best: dict[str, dict[str, Any]] = {}
@@ -286,6 +288,11 @@ def build_detections(root: Path, days: float = 30.0, reports=()) -> dict[str, An
     if reports:
         late_reports(out, pos, reports)
     link_cameras(out, pos, {cid: c["_cal"] for cid, c in best.items() if c.get("_cal")})
+    if check:
+        try:
+            log.info("follow-up scan: %s", check(out, pos))
+        except Exception:                        # never lose the list over it
+            log.exception("follow-up scan failed")
     out.sort(key=lambda d: d["last"], reverse=True)
     res = {"generated_at": iso(now), "days": days, "detections": out}
     write_json(root / "detections.json", res)

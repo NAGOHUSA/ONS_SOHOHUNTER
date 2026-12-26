@@ -48,7 +48,7 @@
     <div class="grid"></div><button class="chip" id="more" hidden></button></details>
 
   <details class="card how"><summary>How detections are sorted</summary>
-    <p class="muted">“Worth a look” means the object adds up to a clean dot when its frames are stacked, is seen in at least 6 frames, is closing in on the Sun and has none of the pipeline's warning flags. Anything tagged <b>stacked</b> is too faint for single frames and was found by adding many frames along a Kreutz comet path. It is a sorting aid: a person still has to blink the frames before reporting.</p></details>
+    <p class="muted">“Worth a look” means the object adds up to a clean dot when its frames are stacked, is seen in at least 6 frames, is closing in on the Sun and has none of the pipeline's warning flags. It then gets an automatic <b>follow-up scan</b>: the original frames are fetched again and the light along its path is added up in every frame. If nothing is there, if the empty sky beside it is just as bright, or if only one or two frames carry it, it moves to “Probably not comets” with the reason. Anything tagged <b>stacked</b> is too faint for single frames and was found by adding many frames along a Kreutz comet path. It is a sorting aid: a person still has to blink the frames before reporting.</p></details>
 </main>
 
 <footer class="foot">
