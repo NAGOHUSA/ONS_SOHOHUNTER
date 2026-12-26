@@ -9,6 +9,7 @@ from hunter import geometry as G
 from hunter import stacksearch as SS
 from hunter.config import INSTRUMENTS, HunterConfig, for_instrument
 from hunter.preprocess import stack_from_arrays
+from hunter.report import build_stacked_candidate
 
 INST = INSTRUMENTS["CCOR2"]
 CFG = for_instrument(HunterConfig(), "CCOR2")
@@ -51,6 +52,8 @@ def test_comet_too_faint_for_single_frames_is_found_on_its_path():
     f = found[0].frames
     assert np.median(np.hypot(found[0].x[f] - x[f], found[0].y[f] - y[f])) < 1.5
     assert found[0].streak < P.max_streak
+    cand, _ = build_stacked_candidate(found[0], stack, cam, sun, 1.0, CFG, 0.0)      # and can be published
+    assert cand["group"]["name"] == "Kreutz" and cand["fit"]["model"] == "kreutz orbit"
 
 
 def test_noise_gives_no_lead():
@@ -63,9 +66,9 @@ def test_a_streak_along_the_path_is_not_a_lead():
     assert SS.leads(SS.stacked_search(stack, cors, cam, sun, P), P) == []
 
 
-def test_only_ccor_cameras_run_it():
+def test_cameras_that_run_it():
     on = {k for k in INSTRUMENTS if for_instrument(HunterConfig(), k).stacked.enabled}
-    assert on == {"CCOR1", "CCOR2"}
+    assert on == {"C2", "CCOR1", "CCOR2"}
 
 
 def _faint(end_h, s, x0=400.0):
@@ -79,7 +82,7 @@ def _faint(end_h, s, x0=400.0):
 
 def test_early_watch_needs_the_same_path_in_a_later_run():
     from dataclasses import replace
-    p = replace(CFG.stacked if "CFG" in globals() else SS.StackSearchParams(), watch_sigma=5.0)
+    p = replace(CFG.stacked if "CFG" in globals() else SS.StackSearchParams(), watch_sigma=5.0, watch_best_sigma=5.5)
     st, h = _faint(8, 5.1)
     w, early = SS.update_watch([], [h], st, p)
     assert len(w) == 1 and not early

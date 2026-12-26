@@ -77,6 +77,8 @@ def triage(c: dict[str, Any], strip: Path | None) -> dict[str, Any]:
     if c.get("method") == "stacked":            # had to pass its own, stricter tests to be listed at all
         if c.get("early"):
             return {"look": False, "why": [f"early watch: same faint path in {c['early']} hourly runs, too weak to report yet"]}
+        if c["tier"] != "strong":
+            return {"look": False, "why": ["adds up to a dot, but only just stronger than luck can make"]}
         return {"look": True, "why": []}
     why = [text for f, text in BAD_FLAGS.items() if f in c.get("flags", ())]
     tile = coadd_tile(strip) if strip else None

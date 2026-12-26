@@ -17,6 +17,14 @@ def load_rgb(path: str | Path) -> np.ndarray:
         return np.asarray(im.convert("RGB"), dtype=np.float32)
 
 
+def load_full(path: str | Path) -> np.ndarray | None:
+    """The full-resolution copy stored in a reduced CCOR frame, if there is one."""
+    if not str(path).endswith(".npz"):
+        return None
+    with np.load(path) as z:
+        return z["full"].astype(np.float32) if "full" in z.files else None
+
+
 def to_intensity(rgb: np.ndarray) -> np.ndarray:
     """The public LASCO JPEGs are colour-mapped (C2 orange, C3 blue). Both
     colour tables are monotonic in R+G+B, so the channel mean recovers a

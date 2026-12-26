@@ -138,7 +138,7 @@ def build_stacked_candidate(hit, stack: FrameStack, cam, sun, km_per_px: float, 
     cy = [float(v) for v in np.polyfit(t - t_ref, y, 2)[::-1]]
     speed = math.hypot(hit.vx, hit.vy)
     r = cam.radius_rsun(x, y, sun.rsun_arcsec)
-    score = float(np.clip(55.0 + 10.0 * (hit.s - 6.0), 50.0, 95.0))
+    score = float(np.clip(cfg.score.strong + 10.0 * (hit.s - cfg.stacked.strong_sigma), 50.0, 95.0))
     snr = [float(stack.snr[int(k)][int(round(b)), int(round(a))]) for k, a, b in zip(f, x, y)]
     pos = [{"t": iso(stack.times[int(k)]), "frame": int(k), "x": round(float(a), 2), "y": round(float(b), 2), "snr": round(s, 1),
             "flux": 0.0} for k, a, b, s in zip(f, x, y, snr)]
@@ -151,14 +151,14 @@ def build_stacked_candidate(hit, stack: FrameStack, cam, sun, km_per_px: float, 
                    "speed_arcsec_h": round(speed * cam.plate_scale, 1), "speed_km_s_sky": round(speed * km_per_px / 3600.0, 1),
                    "direction_deg": round(math.degrees(math.atan2(-hit.vy, hit.vx)) % 360.0, 1),
                    "r_rsun": [round(float(r[0]), 2), round(float(r[-1]), 2)], "sunward": bool(r[-1] < r[0]), "speed_vs_escape": 0.0},
-        "fit": {"model": "kreutz orbit", "rms_px": 0.0, "t_ref": iso(stack.times[0]), "t_ref_h": round(t_ref, 5),
+        "fit": {"model": f"{hit.group.lower()} orbit", "rms_px": 0.0, "t_ref": iso(stack.times[0]), "t_ref_h": round(t_ref, 5),
                 "cx": [round(v, 5) for v in cx], "cy": [round(v, 5) for v in cy]},
         "evidence": {"median_snr": round(float(np.median(snr)), 1), "forced_frames": len(f), "forced_z": round(hit.s_sum, 1),
                      "expected_chance": 0.0, "coverage": 1.0, "brightening": 1.0, "compactness": round(1.0 - hit.streak, 2),
                      "speed_vs_freefall": 0.0},
         "stacked": {"sigma": round(hit.s_sum, 1), "control": round(control, 1), "frames_with_signal": round(hit.frac_positive, 2),
                     "streak": round(hit.streak, 2)},
-        "group": {"name": "Kreutz", "like": hit.des, "match": 0.5, "days_to_perihelion": round(hit.days_to_perihelion, 2)},
+        "group": {"name": hit.group, "like": hit.des, "match": 0.5, "days_to_perihelion": round(hit.days_to_perihelion, 2)},
         "match": None, "positions": pos,
         "sungrazer_lines": [_report_line(stack, int(k), float(a), float(b)) for k, a, b in zip(f, x, y)],
     }

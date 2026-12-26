@@ -4,3 +4,5 @@ scipy>=1.11
 pillow>=10.3
 # Only to read NOAA's tile-compressed CCOR FITS (hunter/sources/ccor_swpc.py); imported lazily.
 astropy>=6.0
+# Compiles the inner loop of the faint-comet search (hunter/fieldsearch.py).
+numba>=0.60

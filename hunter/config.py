@@ -19,7 +19,7 @@ class Instrument:
     inner_rsun: float              # ignore detections inside this radius
     outer_rsun: float              # ...and outside this one
     cadence_min: float             # nominal cadence
-    overlay_boxes: tuple[tuple[int, int, int, int], ...] = ()  # x0, y0, x1, y1 burned-in text
+    overlay_boxes: tuple[tuple[int, int, int, int], ...] = ()  # x0, y0, x1, y1: burned-in text is looked for here (only the glyphs are masked)
     size: int = 1024               # the pipeline always works on a square frame of this size
     label: str = ""                # name shown to people
     source: str = "lasco_nascom"   # default source adapter
@@ -64,7 +64,10 @@ class Instrument:
 
 INSTRUMENTS: dict[str, Instrument] = {
     # plate scales from the LASCO instrument papers / Helioviewer metadata
-    "C2": Instrument("C2", 11.9, (512.5, 518.9), 2.1, 6.6, 12.0, ((0, 975, 440, 1024),), label="LASCO C2",
+    # C2 shows sky to ~8.4 Rsun towards the corners, and incoming winter Kreutz comets enter through the
+    # lower left one, past the timestamp. Cutting the field at 6.6 Rsun and boxing the whole timestamp out
+    # hid part or all of 18 of the 36 reported C2 tracks of 2026-11-25..12-25.
+    "C2": Instrument("C2", 11.9, (512.5, 518.9), 2.1, 8.6, 12.0, ((0, 975, 440, 1024),), label="LASCO C2",
                      known_tol=2.5, report_min=2),
     "C3": Instrument("C3", 56.0, (505.5, 530.2), 3.9, 29.5, 12.0, ((0, 975, 440, 1024),), label="LASCO C3"),
     # NOAA Compact Coronagraphs: the 2048x1920 FITS binned 2x2 to 1024x960, padded to 1024x1024
@@ -93,6 +96,7 @@ class DetectParams:
     missing_ratio: float = 0.30     # frame < ratio * median => telemetry drop-out block
     streak_elong: float = 2.2       # elongation above this = cosmic-ray streak
     min_frames: int = 6             # below this there is no usable background model
+    noise_temporal: bool = True     # also measure the noise pixel by pixel over the window (preprocess.temporal_noise)
     noise_tail: float = 0.0         # > 0: also size the noise by this upper percentile; for products clipped at zero (preprocess.noise_map)
 
 
@@ -164,6 +168,17 @@ class StackSearchParams:
     watch_best_sigma: float = 5.5   # ...and one of them this much
     watch_hours: float = 3.2        # forget a path not seen again for this long
     max_early: int = 2
+    # Search by velocity field (hunter/fieldsearch.py) instead of along single orbits. Used where ``field`` is on.
+    field: bool = False
+    full_res: bool = False          # use the camera's own resolution (CCOR frames that carry a full-size copy)
+    groups: tuple[str, ...] = ("Kreutz",)
+    reach_px: float = 50.0          # how far from the nearest catalogued orbit to look
+    tile_px: int = 48
+    spans_h: tuple[float, ...] = (8.0, 4.0)     # lengths of time added up
+    span_dv: tuple[float, ...] = (1.25, 1.25)   # px/h either way from the orbit's motion, for each span
+    smear_px: float = 0.5           # largest drift off the true path at the ends of a span
+    max_threshold: float = 99.0     # a lucky reversed path can raise the bar no further than this
+    strong_sigma: float = 7.5       # a lead this good scores ``ScoreParams.strong`` (70): worth an alert
 
 
 @dataclass(frozen=True)
@@ -180,11 +195,17 @@ class HunterConfig:
 # Built-in per-camera overrides, applied before the ``[<camera>.*]`` tables of the TOML file.
 # The CCOR values were set on real frames of 2026-12-08..12 (docs/CCOR.md has the measurements).
 INSTRUMENT_DEFAULTS: dict[str, dict[str, dict[str, Any]]] = {
-    # CCOR-1 has noisy detector columns right along the winter Kreutz path (x = 855-863), worth up to
-    # 8.6 sigma in the week of 2026-12-13..17: its stacked search only speaks up well above that.
+    "C2": {"stacked": {"enabled": True, "field": True, "groups": ("Kreutz", "Meyer"), "reach_px": 140.0, "tile_px": 64,
+                       "spans_h": (2.4, 4.0), "span_dv": (4.8, 3.2), "smear_px": 0.95, "psf_sigma": 0.7, "clip": 5.0,
+                       "inner_margin_rsun": 0.4, "min_frames": 6, "min_sigma": 7.6, "max_threshold": 8.0, "strong_sigma": 8.0,
+                       "keep_sigma": 5.0}},
+    # CCOR-1's noisy detector columns used to reach 8.6 sigma. With the noise measured pixel by pixel the
+    # reversed-motion control stays at or below 5.4 (16 windows, 2026-12-14..21), so 9 sigma came down to 7.
     "CCOR1": {"detect": {"edge_erode": 12, "k_detect": 5.0}, "track": {"min_points": 6},
-              "stacked": {"enabled": True, "min_sigma": 9.0}},
-    "CCOR2": {"detect": {"edge_erode": 12, "k_detect": 5.0}, "track": {"min_points": 6}, "stacked": {"enabled": True, "watch_sigma": 5.0}},
+              "stacked": {"enabled": True, "min_sigma": 7.0, "strong_sigma": 7.0}},
+    "CCOR2": {"detect": {"edge_erode": 12, "k_detect": 5.0}, "track": {"min_points": 6},
+              "stacked": {"enabled": True, "watch_sigma": 5.8, "watch_best_sigma": 6.2, "field": True, "full_res": True, "psf_sigma": 0.8, "bg_sigma": 3.5,
+                          "min_frames": 10, "min_sigma": 6.7, "strong_sigma": 6.7, "max_threshold": 7.2, "keep_sigma": 4.7}},
 }
 
 

@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image
 
 from . import geometry as G
+from . import fieldsearch as FS
 from . import stacksearch as SS
 from .catalog import FieldContext, KnownObject, KnownObjectProvider, match_known
 from .clutter import apply_mask, busy_mask
@@ -197,7 +198,9 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
     stacked_info = None
     if stacked and cfg.stacked.enabled and stack.n >= cfg.stacked.min_frames:
         try:
-            result = SS.stacked_search(stack, corridors, cam, sun, cfg.stacked, dets, clutter)
+            result = FS.field_search(stack, corridors, cam, sun, cfg.stacked, dets, clutter, paths) if cfg.stacked.field else None
+            if result is None:
+                result = SS.stacked_search(stack, corridors, cam, sun, cfg.stacked, dets, clutter)
             found = SS.leads(result, cfg.stacked)
             stacked_info = {"threshold": result["threshold"], "control": result["control"], "orbits": result["orbits"],
                             "best": round(result["hits"][0].s, 2) if result["hits"] else None, "leads": len(found)}
