@@ -89,12 +89,42 @@ Every 8-hour window, every 4 hours, against the reports filed with Sungrazer:
   widened and both weeks run again. That week is therefore not a fully blind test any more.
 * Reversed-motion paths passed 6 sigma in 2 of the 46 December 2..9 windows, so expect an occasional
   false lead.
-* CCOR-1 has noisy detector columns on the winter Kreutz path (x = 845-863) that reach 8.6 sigma,
-  hence its threshold of 9.
+* CCOR-1 has noisy detector columns on the winter Kreutz path (x = 845-863) that reached 8.6 sigma,
+  hence a threshold of 9 at first. Per-pixel noise (2026-12-25) quietened them; the threshold is now 7.
 * Kreutz paths only. Comets more than ~25 px from every catalogued orbit are missed (2026-12-04 was
   ~40 px away), as are those below ~5 sigma in the sum. Full-resolution frames would help: these
   comets are sharper than one binned pixel.
 * Positions of a lead are read off the fitted path. Measure the frames by eye before reporting.
+
+## Search by velocity field, at full resolution (2026-12-25)
+
+`hunter/fieldsearch.py` replaces the search above for CCOR-2 and adds it to LASCO C2; CCOR-1 keeps the old
+one. Instead of following single catalogued orbits it takes the motion a group member has at each spot and
+tries it from every pixel. CCOR-2 is searched on the unbinned image, which each cached frame now carries as
+`full` (about 4 MB more per frame).
+
+Replay against every report filed for 2026-11-26..12-25. Thresholds were set on this same month, so it is not
+a blind test:
+
+| | Before | After |
+|---|---|---|
+| CCOR-2, 25 windows around reports: reports matched at alert level | 6 of 29 | 14 of 29 |
+| ...false "strong" / "possible" tracks per window | 0.16 / 0.96 | 0 / 0.08 |
+| C2, 33 windows around reports: reports matched at alert level | 5 of 36 | 11 of 36 (+2 possible) |
+| CCOR-2, whole month, a window every 6 h: leads at 6.7 sigma or more that are no reported comet | | 1 (6.70) |
+| C2, whole month, a window every 8 h: leads at 8 sigma or more that are in no report | | 2 |
+
+Several reports can be of one comet, and some of the 36 C2 reports are not comets (stars, impossible speeds), so
+the "of" numbers understate the share of real comets found. One of the two unreported C2 leads (2026-12-15
+01:26-03:48 UT, 9.3 sigma) is also in CCOR-2 on the predicted path (5.6 sigma, 12-14 15:30-00:15 UT). The other
+(2026-12-01 16:12 UT, 8.2 sigma) is not.
+
+What had been hiding comets in C2: the field was cut at 6.6 solar radii and the whole timestamp was boxed out,
+which is where winter Kreutz comets come in; and noise sized on 32 px tiles was too low in the bright corner
+rings, so they filled with false peaks and the clutter mask removed them, comets included.
+
+Still missed: comets in view for under about 1.5 h, reports far from the Kreutz and Meyer paths, and the faintest
+CCOR-2 ones (12-06, 12-07, 12-08).
 
 ## Limits
 

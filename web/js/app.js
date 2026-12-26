@@ -24,7 +24,7 @@ const FLAG_HELP = {
   reused_spots: "Its pixels light up again at other times, when it should be elsewhere: a fixed spot or coronal structure",
   hugs_mask_edge: "Runs along the edge of the usable image, where noise lines up",
   early_watch: "Early watch: the same faint path keeps coming back from hour to hour, but it is still too weak to report. Check again after the next run",
-  stacked_search: "Too faint for single frames. Found by adding the frames along a Kreutz comet path, so the positions come from that path, not from measuring each frame",
+  stacked_search: "Too faint for single frames. Found by adding the frames along the path a comet of a known group would take, so the positions come from that path, not from measuring each frame",
   degraded_frames: "Relies on frames with missing blocks or a particle storm",
 };
 const PARTS = [["persistence", 22, "Persistence"], ["fit", 18, "Path fit"], ["forced", 15, "Gap signal"], ["compact", 15, "Point-like"],

@@ -4,8 +4,9 @@ Sends it to his phone and/or inbox (scripts/notify.py) and opens a GitHub issue,
 which is the memory of what was already announced. The issue only pings him
 (mention + assignment) when no direct channel delivered. Two levels, once each per object:
 
-* LOOK NOW: unreported and past every test. Over 141 hourly CCOR-2 windows of
-  2026-12-03..21, 6 of the 7 objects that reached 6 sigma were real comets.
+* LOOK NOW: unreported and past every test. In a replay of 2026-11-26..12-25 the
+  faint-comet search raised one doubtful lead per camera (C2, CCOR-2) at this
+  level in the whole month; the others were real comets.
 * Early watch: too faint to report, but worth being ready for.
 
 The repository is public, so an issue never says where in the picture the
@@ -61,8 +62,8 @@ def compose(leads: list[tuple[str, dict]], owner: str) -> list[tuple[str, str]]:
     for lv, d in leads:
         link = f"{SITE}#inst={d['instrument']}&id={d['id']}&run={d['run']}"
         if lv == "LOOK NOW":
-            sure = d.get("method") == "stacked" and d["instrument"] == "CCOR2"
-            odds = ("This is the kind worth submitting: 6 of the last 7 objects this strong in the faint-comet search were real comets."
+            sure = d.get("method") == "stacked" and d["instrument"] in ("C2", "CCOR2")
+            odds = ("This is the kind worth submitting: in a replay of a whole month, all but one of the leads this strong from this camera were real comets."
                     if sure else "This one was found by the ordinary search, which is fooled more often (glare, stars). Only submit it if it is a clean moving dot.")
             text = (f"@{owner} **Unreported comet lead in {d['instrument']}. Please look now, other hunters see the same pictures.** {odds}\n\n"
                     f"{link}\n\n{STEPS}\n\nThis is an unconfirmed lead until Sungrazer confirms it.")

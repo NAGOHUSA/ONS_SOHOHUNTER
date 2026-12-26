@@ -50,7 +50,7 @@ def build_fov_mask(data: np.ndarray, median: np.ndarray, inst: Instrument, sun_c
     """Pixels that actually vary frame to frame are sky. The occulter, the
     corners outside the field stop and other painted areas are constant in
     time (temporal std exactly 0 on real frames; the faintest real sky in C2
-    has std ~0.5). Burned-in timestamps are boxed out."""
+    has std ~0.5). Burned-in timestamps are handled by ``find_text``."""
     step = max(1, data.shape[0] // 24)
     fov = data[::step].std(axis=0) >= p.static_std
     fov = ndi.binary_closing(fov, structure=np.ones((5, 5), bool))      # isolated quiet pixels are still sky
@@ -64,12 +64,30 @@ def build_fov_mask(data: np.ndarray, median: np.ndarray, inst: Instrument, sun_c
         along = (xx - sun_center[0]) * ux + (yy - sun_center[1]) * uy
         across = (xx - sun_center[0]) * -uy + (yy - sun_center[1]) * ux
         fov &= ~((along > 0) & (np.abs(across) <= inst.pylon[1]))
-    for x0, y0, x1, y1 in inst.overlay_boxes:
-        fov[y0:y1, x0:x1] = False
     fov = ndi.binary_opening(fov, structure=np.ones((3, 3), bool))
     if p.edge_erode > 0:
         fov = ndi.binary_erosion(fov, iterations=p.edge_erode)
     return fov
+
+
+def find_text(data: np.ndarray, boxes, white: float = 235.0, grow: int = 2) -> np.ndarray | None:
+    """Pixels under the burned-in timestamp, frame by frame: the strokes and a
+    ``grow`` px rim, not the box around them, because the sky between and
+    beside the digits is where comets enter C2 in winter. A stroke is white in
+    most frames, or part of a white shape as tall as a digit (the minutes
+    change), so a saturated star or comet nucleus is not taken for text."""
+    if not boxes or float(data.max()) > 255.0:
+        return None
+    out = np.zeros(data.shape, dtype=bool)
+    near = np.ones((3, 3), bool)
+    for x0, y0, x1, y1 in boxes:
+        lit = data[:, y0:y1, x0:x1] >= white
+        always = lit.mean(axis=0) > 0.5
+        for k in range(data.shape[0]):
+            lab, n = ndi.label(lit[k], structure=near)
+            tall = [i for i, sl in enumerate(ndi.find_objects(lab), start=1) if sl[0].stop - sl[0].start >= 12]
+            out[k, y0:y1, x0:x1] = ndi.binary_dilation(np.isin(lab, tall) | always if tall else always, structure=near, iterations=grow)
+    return out
 
 
 def find_missing(data: np.ndarray, median: np.ndarray, fov: np.ndarray, p: DetectParams) -> np.ndarray:
@@ -229,6 +247,26 @@ def noise_map(m: np.ndarray, valid: np.ndarray, tile: int, tail: float = 0.0) ->
     return np.maximum(full[:h, :w], 0.5 * glob).astype(np.float32)
 
 
+def temporal_noise(ms: np.ndarray, valid: np.ndarray, smooth: float = 3.0) -> np.ndarray:
+    """Noise of the filtered frames at every pixel, from its scatter over the
+    window (1.4826 * median |m|, smoothed over a few pixels).
+
+    :func:`noise_map` works on 32 px tiles. Where the noise changes faster
+    than that (the bright rings in the C2 corners, the pylon edge, streamer
+    rays) it is too low on one side, the spot fills with false peaks and the
+    clutter mask then removes it, comets included. A comet is on a given pixel
+    in one or two frames, so it does not raise this median."""
+    a = np.where(valid, np.abs(ms), np.nan)
+    with np.errstate(all="ignore"):
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            t = 1.4826 * np.nanmedian(a, axis=0)
+    ok = np.isfinite(t)
+    w = ndi.gaussian_filter(ok.astype(np.float32), smooth)
+    return np.where(w > 0.05, ndi.gaussian_filter(np.where(ok, t, 0.0).astype(np.float32), smooth) / np.maximum(w, 0.05), 0.0).astype(np.float32)
+
+
 def build_stack(paths: Sequence[str | Path], times: Sequence[datetime], inst: Instrument, rsun_arcsec: float,
                 p: DetectParams, geom: dict | None = None) -> FrameStack:
     """Load frames (already sorted by time) and build the calibrated stack.
@@ -271,8 +309,18 @@ def stack_from_arrays(data: np.ndarray, times: Sequence[datetime], names: Sequen
     src = (center_source or "marker") if sun_center is not None else "default"
     sun_center = sun_center or inst.sun_center
 
+    text = find_text(data, inst.overlay_boxes)
+    if text is not None:                    # sky level where only some frames have a digit: from the other frames
+        for x0, y0, x1, y1 in inst.overlay_boxes:
+            sl = (slice(None), slice(y0, y1), slice(x0, x1))
+            some = text[sl].any(axis=0) & ~text[sl].all(axis=0)
+            if some.any():
+                median[y0:y1, x0:x1][some] = np.nanmedian(np.where(text[sl], np.nan, data[sl])[:, some], axis=0)
     fov = build_fov_mask(data, median, inst, sun_center, expected_r, p)
     missing = find_missing(data, median, fov, p)
+    if text is not None:
+        fov &= ~text.all(axis=0)
+        missing |= text & fov
     bodies = None
     if inst.moon:
         bodies = find_bright_bodies(data, median, fov)
@@ -281,6 +329,7 @@ def stack_from_arrays(data: np.ndarray, times: Sequence[datetime], names: Sequen
     n = data.shape[0]
     snr = np.zeros(data.shape, dtype=np.float16)
     hp = np.zeros(data.shape, dtype=np.float32)
+    ms = np.zeros(data.shape, dtype=np.float32)
     noise = np.zeros((n,) + noise_grid_shape(data.shape[1:], p.noise_tile), dtype=np.float32)
     quality = np.ones(n, dtype=np.float32)
     fov_area = max(int(fov.sum()), 1)
@@ -289,11 +338,18 @@ def stack_from_arrays(data: np.ndarray, times: Sequence[datetime], names: Sequen
         res = np.where(valid, data[k] - median, 0.0).astype(np.float32)
         wide = ndi.gaussian_filter(res, p.bg_sigma)
         hp[k] = res - wide
-        m = ndi.gaussian_filter(res, p.psf_sigma) - wide
-        sig = noise_map(m, valid, p.noise_tile, p.noise_tail)
-        noise[k] = sig[:: p.noise_tile, :: p.noise_tile]
-        snr[k] = np.clip(np.where(valid, m / sig, 0.0), -300, 300).astype(np.float16)
+        ms[k] = ndi.gaussian_filter(res, p.psf_sigma) - wide
         quality[k] = 1.0 - min(1.0, 2.0 * float(missing[k].sum()) / fov_area)
+
+    floor = temporal_noise(ms, fov & ~missing) if p.noise_temporal and n >= 12 else None
+    for k in range(n):
+        valid = fov & ~missing[k]
+        sig = noise_map(ms[k], valid, p.noise_tile, p.noise_tail)
+        if floor is not None:
+            sig = np.maximum(sig, floor)
+        noise[k] = sig[:: p.noise_tile, :: p.noise_tile]
+        snr[k] = np.clip(np.where(valid, ms[k] / sig, 0.0), -300, 300).astype(np.float16)
+    del ms
 
     hours = np.array([(t - times[0]).total_seconds() / 3600.0 for t in times])
     extra = {"noise_grid": noise}

@@ -16,7 +16,8 @@ Each FITS is reduced once, on download, to what the pipeline needs and the
 
 * ``<name>.npz``: the image binned 2x2 to 1024x960, flipped to the usual
   row-0-at-the-top order and scaled to "counts" (``SCALE``), float32.
-  A pipeline pixel is therefore exactly half a report pixel.
+  A pipeline pixel is therefore exactly half a report pixel. CCOR-2 frames also carry
+  ``full``, the same image unbinned (int16 counts), for the faint-comet search.
 * ``<name>.json``: the pointing from the FITS header (Sun centre, plate
   scale, roll, lens polynomial, spacecraft position, eclipse flags). There
   is no Sun marker drawn on these images; this is what calibrates them.
@@ -42,6 +43,7 @@ _FILE = re.compile(r"CCOR(\d)_1[AB]_(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)_V\d+_
 # counts (2e-13 MSB -> 2), which is the range every threshold in the pipeline was tuned in.
 SCALE = 1.0e13
 BIN = 2
+FULL_RES = ("CCOR2",)           # cameras whose frames also keep a full-resolution copy (~4 MB each)
 OBLIQUITY_DEG = 23.4392911
 
 
@@ -144,8 +146,8 @@ def load_sidecar(frame: str | Path) -> dict | None:
         return None
 
 
-def reduce_fits(fits_path: Path, dest: Path) -> dict:
-    """FITS -> ``dest`` (.npz, key ``img``) + header sidecar. Returns the geometry."""
+def reduce_fits(fits_path: Path, dest: Path, full_res: bool = False) -> dict:
+    """FITS -> ``dest`` (.npz, key ``img``, plus ``full`` if asked) + header sidecar. Returns the geometry."""
     from astropy.io import fits                      # only this adapter needs astropy
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")              # NOAA writes BLANK on float data; astropy mentions it every time
@@ -164,10 +166,24 @@ def reduce_fits(fits_path: Path, dest: Path) -> dict:
     geom = geometry_from_header(header) or {}
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(".tmp.npz")
-    np.savez_compressed(tmp, img=img)
+    # The faint-comet search works at full resolution (hunter/fieldsearch.py). Whole counts are fine enough:
+    # the pixel noise is about 4.
+    extra = {}
+    if full_res:
+        whole = np.nan_to_num(full[:hh, :ww])[::-1] * SCALE
+        extra["full"] = np.round(np.clip(whole, -32768, 32767)).astype(np.int16)
+    np.savez_compressed(tmp, img=img, **extra)
     tmp.replace(dest)
     sidecar_path(dest).write_text(json.dumps(geom, separators=(",", ":")))
     return geom
+
+
+def has_full(frame: Path) -> bool:
+    try:
+        with np.load(frame) as z:
+            return "full" in z.files
+    except (OSError, ValueError):
+        return False
 
 
 class CcorSwpc:
@@ -201,11 +217,14 @@ class CcorSwpc:
     def fetch(self, ref: FrameRef, dest_dir: Path) -> Path:
         dest = Path(dest_dir) / ref.instrument / ref.name
         geom = load_sidecar(dest) if dest.exists() else None
+        full_res = ref.instrument in FULL_RES
+        if geom is not None and full_res and not has_full(dest):
+            geom = None                                     # cached before full-resolution copies were kept
         if geom is None:
             raw = dest.with_suffix(".fits")
             try:
                 self.http.download(ref.url, raw, min_bytes=500_000)
-                geom = reduce_fits(raw, dest)
+                geom = reduce_fits(raw, dest, full_res)
             except (ValueError, StopIteration, KeyError) as e:       # truncated or unreadable file
                 raise OSError(f"{ref.name}: cannot read FITS ({type(e).__name__}: {e})") from None
             finally:

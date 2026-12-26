@@ -38,7 +38,7 @@ from scipy import ndimage as ndi
 from . import geometry as G
 from .detect import Detections
 from .config import StackSearchParams
-from .preprocess import FrameStack, noise_map
+from .preprocess import FrameStack, noise_map, temporal_noise
 
 # Runs of quarters of the window that are summed: a comet may enter, fade or
 # reach the occulter part-way through.
@@ -59,6 +59,7 @@ class StackHit:
     parts: tuple[float, ...]    # significance of each quarter used
     frac_positive: float
     streak: float               # brightness along the worst line through the dot / the dot itself (0 = point, 1 = line)
+    group: str = "Kreutz"
     offset: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)   # px, px, px/h, px/h from the catalogued orbit
 
 
@@ -81,10 +82,11 @@ def _clean_cube(stack: FrameStack, dets: Sequence[Detections] | None, clutter: n
             ok[k, max(0, yi - star_radius):min(h, yi + star_radius + 1), max(0, xi - star_radius):min(w, xi + star_radius + 1)] = False
     cube = np.empty(stack.data.shape, np.float32)
     for k in range(stack.n):
-        valid = stack.valid(k)
-        res = np.where(valid, stack.data[k] - stack.median, 0.0).astype(np.float32)
-        m = ndi.gaussian_filter(res, p.psf_sigma) - ndi.gaussian_filter(res, p.bg_sigma)
-        cube[k] = np.clip(m / noise_map(m, valid, 32), -p.clip, p.clip)
+        res = np.where(stack.valid(k), stack.data[k] - stack.median, 0.0).astype(np.float32)
+        cube[k] = ndi.gaussian_filter(res, p.psf_sigma) - ndi.gaussian_filter(res, p.bg_sigma)
+    floor = temporal_noise(cube, stack.fov & ~stack.missing) if stack.n >= 12 else 0.0
+    for k in range(stack.n):
+        cube[k] = np.clip(cube[k] / np.maximum(noise_map(cube[k], stack.valid(k), 32), floor), -p.clip, p.clip)
     cube[~ok] = 0.0
     return cube, ok.astype(np.float32)
 
@@ -214,7 +216,7 @@ def _to_hit(raw, cube, wt, hours, p: StackSearchParams, reverse: bool) -> StackH
     vx, vy = (float(np.polyfit(hours[f], a[f], 1)[0]) for a in (x, y))
     return StackHit(_penalised(s, ox, oy, dvx, dvy, p), s, x, y, f, vx, vy, cor.des, -tau / 24.0, parts, float((vals > 0).mean()),
                     _streakiness(cube, wt, x, y, f),
-                    (float(ox), float(oy), dvx, dvy))
+                    offset=(float(ox), float(oy), dvx, dvy))
 
 
 def _distinct(hits: list[StackHit], sep: float = 8.0) -> list[StackHit]:
