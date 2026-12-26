@@ -420,3 +420,9 @@ searches out to 8.6 solar radii and masks only the timestamp's strokes; noise is
 faint-comet search (`hunter/fieldsearch.py`) runs on C2 and, at full resolution, on CCOR-2. Numbers and limits:
 `docs/CCOR.md`. New dependency: numba. The first hunt after deployment downloads all CCOR-2 frames of the window
 again, and a hunt takes one to two minutes longer.
+
+**2026-12-26, archive wipes stopped.** The published archive kept resetting (12-18, 12-20, 12-26) because raw
+downloads were never removed from `.cache/http`: it passed GitHub's 10 GB cache limit and was evicted together with
+`data/`. Responses over 2 MB are no longer kept, cached images go after a day and pages after 14. To put a lost
+archive back, run "Hunt (live)" with `restore_artifact` = the id of the last good `github-pages` artifact (kept for
+one day); `scripts/restore_archive.py` adds what is missing and never overwrites newer files.

@@ -133,6 +133,9 @@ def cmd_hunt(args) -> int:
     cfg = load_config(args.config)
     out, cache = Path(args.out), Path(args.cache)
     http = HttpClient(cfg.user_agent, cache_dir=cache / "http")
+    dropped = http.prune()
+    if dropped:
+        log.info("dropped %d old or oversized cached downloads", dropped)
     sources = _make_sources(args, http)
     end = parse_iso(args.end) if args.end else datetime.now(timezone.utc)
     start = end - timedelta(hours=args.hours or cfg.window_hours)

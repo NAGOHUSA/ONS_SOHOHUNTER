@@ -20,6 +20,9 @@ on:
       end:
         description: "Window end (ISO UTC). Empty = now"
         default: ""
+      restore_artifact:
+        description: "Put a lost archive back: id of an earlier github-pages artifact (kept 1 day). Normally empty"
+        default: ""
 
 permissions:
   contents: read
@@ -43,6 +46,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
+
+      - name: Restore a lost archive
+        if: inputs.restore_artifact != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ inputs.restore_artifact }}
+        run: |
+          set -euo pipefail
+          case "$ARTIFACT" in (*[!0-9]*) echo "::error::artifact id must be a number"; exit 1;; esac
+          mkdir -p "$RUNNER_TEMP/old"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$RUNNER_TEMP/old.zip"
+          unzip -q "$RUNNER_TEMP/old.zip" -d "$RUNNER_TEMP"
+          tar -xf "$RUNNER_TEMP/artifact.tar" -C "$RUNNER_TEMP/old" ./data
+          python scripts/restore_archive.py "$RUNNER_TEMP/old/data" data
 
       - name: Detect
         env:                       # inputs go through the environment, never straight into the shell line

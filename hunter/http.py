@@ -22,6 +22,12 @@ class HttpError(RuntimeError):
         self.url, self.status = url, status
 
 
+# Bodies above this are handed over but not kept. The cache travels in the GitHub Actions cache from run to run:
+# the 9 MB CCOR FITS files piled up there until it passed GitHub's 10 GB limit and was thrown away, and the
+# published archive with it (2026-12-18, 12-20 and 12-26).
+MAX_KEPT_BYTES = 2_000_000
+
+
 @dataclass
 class HttpClient:
     user_agent: str = "ONS_SOHOHUNTER/2.0"
@@ -43,6 +49,20 @@ class HttpClient:
         key = hashlib.sha256(url.encode()).hexdigest()[:32]
         base = Path(self.cache_dir) / key
         return base.with_suffix(".bin"), base.with_suffix(".json")
+
+    def prune(self, image_days: float = 1.0, page_days: float = 14.0) -> int:
+        """Drop cached responses that are too old, or too big to have been kept at all. Returns how many."""
+        if not self.cache_dir:
+            return 0
+        now, n = time.time(), 0
+        for p in Path(self.cache_dir).glob("*.bin"):
+            st = p.stat()
+            limit = image_days if st.st_size > 100_000 else page_days
+            if st.st_size > MAX_KEPT_BYTES or now - st.st_mtime > limit * 86400.0:
+                p.unlink(missing_ok=True)
+                p.with_suffix(".json").unlink(missing_ok=True)
+                n += 1
+        return n
 
     def _wait(self, host: str) -> None:
         dt = time.monotonic() - self._last.get(host, 0.0)
@@ -81,7 +101,7 @@ class HttpClient:
                 req = urllib.request.Request(url, headers=headers)
                 with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:
                     body = resp.read()
-                    if cp:
+                    if cp and len(body) <= MAX_KEPT_BYTES:
                         tmp = cp[0].with_suffix(".tmp")
                         tmp.write_bytes(body)
                         tmp.replace(cp[0])
