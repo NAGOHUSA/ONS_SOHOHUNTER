@@ -439,3 +439,8 @@ CCOR-2 comet the detector itself marked (weakest 5.4 sigma); C2-20261225-1326-02
 sigma) failed. Of 8 endorsed C3 reports 3 passed, but the detector does not find any of those 8, so the scan costs
 nothing there. CCOR-1 comets were not checked. Verdicts are kept in `data/followup.json` and repeated until the
 frames are 6 h old. When frames cannot be fetched the label stays and the card says the scan is still to come.
+
+**2026-12-27, deep-sky proof gate.** All 27 uncataloged leads on the site were unproven: one was asteroid 58957 whose
+JPL check had been skipped, one a real one-night source ZTF had already recorded (ZTF21aalwtie), the rest noise and glare.
+Uncataloged leads now need proof of motion and a finished JPL check (`pipeline/deep_sky/confirm.py`), skipped checks are
+retried, and ZTF exposures are spread over the night. See DEEP_SKY_PIPELINE.md, section 4.

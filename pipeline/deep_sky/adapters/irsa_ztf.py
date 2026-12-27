@@ -18,6 +18,22 @@ IBE = "https://irsa.ipac.caltech.edu/ibe"
 COLS = "field,ccdid,qid,filtercode,filefracday,imgtypecode,obsjd,maglimit,seeing,infobits"
 
 
+MIN_GAP_D = 10 / 1440          # a main-belt asteroid needs about this long to move half a star's width
+MAX_LOSS = 1.0                 # mag: do not take an exposure this much shallower than the night's best for its timing
+
+
+def spread_exposures(night: list[ExposureMeta], k: int) -> tuple[list[ExposureMeta], int]:
+    """(up to ``k`` exposures of a night, how many of them are at separate times): the best ones at least MIN_GAP_D
+    apart first, then the best of the rest. Two exposures a minute apart show the same place, not motion."""
+    by_quality = sorted(night, key=lambda m: -m.quality)
+    apart: list[ExposureMeta] = []
+    for m in by_quality:
+        if len(apart) < k and m.quality >= by_quality[0].quality - MAX_LOSS and all(abs(m.mjd - o.mjd) >= MIN_GAP_D for o in apart):
+            apart.append(m)
+    rest = [m for m in by_quality if not any(m is o for o in apart)]
+    return apart + rest[: k - len(apart)], len(apart)
+
+
 class ZtfAdapter(Adapter):
     name = "ZTF"
     obs_code = "I41"
@@ -59,18 +75,23 @@ class ZtfAdapter(Adapter):
         if not metas:
             return []
         nights = group_visits(metas, gap_days=0.5)
-        # one night with >= 3 exposures (any filter) gives same-night motion; prefer the deepest one
+        # One night with >= 3 exposures (any filter) gives same-night motion. Prefer the one with most separate
+        # times: a lead needs four detections at three places to be shown (confirm.py).
         rich = [n for n in nights if len(n) >= 3]
         chosen: list[list[ExposureMeta]] = []
         if rich:
-            chosen.append(max(rich, key=lambda n: (min(len(n), 5), sum(m.quality for m in n))))
+            deep = self.per_night + 2
+
+            def worth(n):
+                picked, times = spread_exposures(n, deep)
+                return times, len(picked), sum(m.quality for m in picked)
+            chosen.append(max(rich, key=worth))
         rest = [n for n in nights if not chosen or n is not chosen[0]]
         chosen += pick_spread(rest, max(1, self.max_nights - len(chosen)), key=lambda n: n[0].mjd)
         quad = chosen[0] if rich else None
         out = []
         for n in chosen:                               # the same-night set first, so the cap never drops it
-            k = self.per_night + 2 if n is quad else self.per_night
-            best = sorted(n, key=lambda m: -m.quality)[:k]
+            best = spread_exposures(n, deep)[0] if n is quad else sorted(n, key=lambda m: -m.quality)[: self.per_night]
             out += sorted(best, key=lambda m: m.mjd)
         return sorted(out[: self.max_exposures], key=lambda m: m.mjd)
 

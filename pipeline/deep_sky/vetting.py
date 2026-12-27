@@ -1214,6 +1214,9 @@ def analyze(frames: list[Frame], grid: Grid, cats: dict, cfg: dict) -> dict:
 SB_IDENT = "https://ssd-api.jpl.nasa.gov/sb_ident.api"
 HORIZONS = "https://ssd.jpl.nasa.gov/api/horizons.api"
 SBDB = "https://ssd-api.jpl.nasa.gov/sbdb.api"
+JPL_NOT_RUN = "JPL small-body check not run"
+NEAR_MISS = "probably known body"
+ALERT_LOG = "ZTF alerts (ALeRCE):"
 PLANETS = {"mercury": "199", "venus": "299", "mars": "499", "jupiter": "599", "saturn": "699",
            "uranus": "799", "neptune": "899", "moon": "301"}
 
@@ -1326,6 +1329,92 @@ def nearest_planets(mjd: float, ra: float, dec: float) -> list[tuple[str, float]
             b = get_body(name, t)
             out.append((name, float(SkyCoord(b.ra, b.dec).separation(c).deg)))
     return sorted(out, key=lambda p: p[1])
+
+
+def jpl_match(bodies: list[dict], kind: str, motion: dict, mid: dict, hw: float, cfg: dict, http, log: list[str],
+              flags: list[str], span_h: float = 0.0) -> dict | None:
+    """The known body this lead is, or None. Says what it found in ``log``; flags a near miss on the same course."""
+    code = mid["obs_code"]
+    geo = code not in ("I41", "F51")
+    tol = cfg["sbident_tol_geo"] if geo else cfg["sbident_tol"]
+    seen = [v for k, v in mid["mags"].items() if not k.endswith("_limit") and isinstance(v, (int, float))]
+    off = lambda b: math.hypot(b["ra_rate"] - motion["mu_ra"], b["dec_rate"] - motion["mu_dec"])
+    near = sorted(((float(sep_arcsec(b["ra"], b["dec"], mid["ra"], mid["dec"])), i) for i, b in enumerate(bodies)))
+    match = None
+    for s, i in near:
+        b = bodies[i]
+        if s > tol + 0.6 * span_h * math.hypot(b["ra_rate"], b["dec_rate"]):
+            continue
+        if kind == "intra" and off(b) > max(cfg["sbident_rate_tol"], 0.5 * math.hypot(b["ra_rate"], b["dec_rate"])):
+            if not (s <= 3.0 and seen and b["v"] is not None and abs(float(b["v"]) - seen[0]) <= 1.5):
+                continue
+            # a known asteroid joined to the residue of a star (182118, 2019-10-08)
+            log.append("the track's speed does not fit this body: another point in it is probably a star")
+        match = {"designation": b["name"], "catalog": "JPL SB-Ident", "sep_arcsec": round(s, 1),
+                 "V": b["v"], "rate": [b["ra_rate"], b["dec_rate"]]}
+        info = sbdb_info(http, b["name"].strip("()")) if http is not None else {}
+        if info:
+            match["sbdb"] = info
+        break
+    if match is None and kind == "intra":
+        for s, i in near:
+            b = bodies[i]
+            if s <= cfg["near_miss_arcsec"] and off(b) <= cfg["near_miss_rate"] and (
+                    not seen or b["v"] is None or abs(float(b["v"]) - seen[0]) <= 1.5):
+                flags.append(f"{NEAR_MISS} {b['name']}, {s:.0f}\" away on the same course")
+                break
+    log.append(f"JPL SB-Ident ({'geocentric' if geo else code}, {mid['iso'][:16]} UT, +/-{hw * 60:.0f}' field): "
+               f"{len(bodies)} known bodies; " + (f"match {match['designation']} at {match['sep_arcsec']}\"" if match else
+                                                 f"nearest {near[0][0]:.0f}\", no match" if near else "none in field"))
+    return match
+
+
+def ztf_alert(http: SurveyHttp, ra: float, dec: float, mjd: float, radius_arcsec: float = 2.5) -> dict | None:
+    """The alert ZTF's own difference pipeline raised here that night (ALeRCE broker), if any."""
+    q = urllib.parse.urlencode({"ra": f"{ra:.6f}", "dec": f"{dec:.6f}", "radius": radius_arcsec, "page_size": 20})
+    j = http.json(f"https://api.alerce.online/ztf/v1/objects/?{q}", max_age=30 * 86400, timeout=60, retries=1)
+    if not isinstance(j.get("items"), list):
+        raise SurveyError("ALeRCE: unexpected answer")
+    for o in j["items"]:
+        if o["firstmjd"] - 0.6 <= mjd <= o["lastmjd"] + 0.6:
+            return {"designation": o["oid"], "catalog": "ZTF alerts (ALeRCE)", "n_detections": o["ndet"],
+                    "sep_arcsec": round(float(sep_arcsec(o["meanra"], o["meandec"], ra, dec)), 2)}
+    return None
+
+
+def alert_check(http: SurveyHttp, mid: dict, log: list[str]) -> dict | None:
+    """ztf_alert with its line for the exclusion log. Silence proves nothing: many real asteroids raised no alert."""
+    try:
+        m = ztf_alert(http, mid["ra"], mid["dec"], mid["mjd"])
+    except (SurveyError, KeyError, TypeError, ValueError) as e:
+        log.append(f"alerts not checked ({str(e)[:80]})")
+        return None
+    log.append(f"{ALERT_LOG} " + (f"{m['designation']} at {m['sep_arcsec']}\" the same night, so real and already recorded"
+                                  if m else "nothing here that night"))
+    return m
+
+
+def recheck(c: dict, http: SurveyHttp, cfg: dict, bodies: list[dict] | None = None) -> dict:
+    """Run the check a held lead still lacks. Raises SurveyError when the service fails: the lead then keeps waiting."""
+    c = {k: v for k, v in c.items() if k != "held"}
+    c["flags"], c["vetting_log"] = list(c["flags"]), list(c["vetting_log"])
+    mid = c["epochs"][len(c["epochs"]) // 2]
+    if c["kind"] == "transient":
+        m = alert_check(http, mid, c["vetting_log"])
+        cls = "KNOWN_VARIABLE"
+    else:
+        hw = cfg["tile_deg"] / 2 + 0.02
+        if bodies is None:
+            bodies = sb_ident(http, mjd=mid["mjd"], ra=c["tile"]["ra"], dec=c["tile"]["dec"], hwidth_deg=hw, obs_code=mid["obs_code"])
+        n = sum(f.startswith(JPL_NOT_RUN) for f in c["flags"])
+        c["flags"] = [f for f in c["flags"] if not f.startswith(JPL_NOT_RUN)]
+        c["vetting_log"] = [x for x in c["vetting_log"] if not x.startswith("JPL SB-Ident")]
+        m = jpl_match(bodies, c["kind"], c["motion"], mid, hw, cfg, http, c["vetting_log"], c["flags"])
+        c["score"] = round(min(100.0, c["score"] / 0.85 ** n), 1)      # the missing check had cost it 15 %
+        cls = "KNOWN_SOLAR_SYSTEM_BODY"
+    if m:
+        c["match"], c["class"] = m, cls
+    return c
 
 
 # ---------------------------------------------------------------------------- classification
@@ -1525,47 +1614,18 @@ def build_candidates(res: dict, frames: list[Frame], grid: Grid, cats: dict, cfg
                     except SurveyError as e:
                         log.append(f"JPL SB-Ident failed: {str(e)[:120]}")
                 if bodies is None:
-                    flags.append("JPL small-body check not run (budget/service)")
-                    log.append("JPL SB-Ident: not run this time; re-check before reporting")
+                    flags.append(f"{JPL_NOT_RUN} (budget/service)")
+                    log.append("JPL SB-Ident: not run this time; held until it has been")
                 else:
-                    geo = code not in ("I41", "F51")
-                    tol = cfg["sbident_tol_geo"] if geo else cfg["sbident_tol"]
-                    best = None
                     # A slow asteroid smears over the visit's stack and can look like a source that stands still:
                     # allow for how far each body moves during the visit (5466 Makibi, 2019-11-18).
                     span_h = 0.0
                     if kind == "transient":
                         ts = [frames[i].mjd for i in res["epochs_raw"][dets[0].frame]["idx"]]
                         span_h = (max(ts) - min(ts)) * 24.0
-                    for b in bodies:
-                        s = float(sep_arcsec(b["ra"], b["dec"], mid["ra"], mid["dec"]))
-                        drift = 0.6 * span_h * math.hypot(b["ra_rate"], b["dec_rate"])
-                        if s <= tol + drift and (best is None or s < best[1]):
-                            best = (b, s)
-                    where = "geocentric" if geo else code
-                    if best:
-                        b, s = best
-                        rate_ok = True
-                        if kind == "intra":
-                            rate_ok = math.hypot(b["ra_rate"] - motion["mu_ra"], b["dec_rate"] - motion["mu_dec"]) <= max(
-                                cfg["sbident_rate_tol"], 0.5 * math.hypot(b["ra_rate"], b["dec_rate"]))
-                            seen = [v for k, v in mid["mags"].items() if not k.endswith("_limit") and isinstance(v, (int, float))]
-                            if not rate_ok and s <= 3.0 and seen and b["v"] is not None and abs(float(b["v"]) - seen[0]) <= 1.5:
-                                rate_ok = True          # a known asteroid joined to the residue of a star (182118, 2019-10-08)
-                                log.append("the track's speed does not fit this body: another point in it is probably a star")
-                        if rate_ok:
-                            cls = "KNOWN_SOLAR_SYSTEM_BODY"
-                            match = {"designation": b["name"], "catalog": "JPL SB-Ident", "sep_arcsec": round(s, 1),
-                                     "V": b["v"], "rate": [b["ra_rate"], b["dec_rate"]]}
-                            if http is not None:
-                                info = sbdb_info(http, b["name"].strip("()"))
-                                if info:
-                                    match["sbdb"] = info
-                    log.append(f"JPL SB-Ident ({where}, {mid['iso'][:16]} UT, +/-{hw * 60:.0f}' field): {len(bodies)} known "
-                               f"bodies; " + (f"match {match['designation']} at {match['sep_arcsec']}\""
-                                              if cls == "KNOWN_SOLAR_SYSTEM_BODY" else
-                                              (f"nearest {min(float(sep_arcsec(b['ra'], b['dec'], mid['ra'], mid['dec'])) for b in bodies):.0f}\", no match"
-                                               if bodies else "none in field")))
+                    m = jpl_match(bodies, kind, motion, mid, hw, cfg, http, log, flags, span_h)
+                    if m:
+                        match, cls = m, "KNOWN_SOLAR_SYSTEM_BODY"
             try:
                 pl = nearest_planets(mid["mjd"], mid["ra"], mid["dec"])[0]
                 if pl[1] < 1.0 and http is not None:
@@ -1579,6 +1639,12 @@ def build_candidates(res: dict, frames: list[Frame], grid: Grid, cats: dict, cfg
                 log.append(f"Planets: nearest {pl[0].title()} {pl[1]:.1f} deg")
             except Exception as e:                       # astropy ephemeris trouble never blocks a tile
                 log.append(f"Planets: not checked ({type(e).__name__})")
+
+        if (kind == "transient" and archive == "ZTF" and cls == "UNCATALOGED_CANDIDATE" and http is not None
+                and "subtraction residual of a static source" not in flags):
+            m = alert_check(http, mid, log)
+            if m:
+                match, cls = m, "KNOWN_VARIABLE"
 
         # ---- score -------------------------------------------------------
         n_pts = len({d.frame for d in dets})

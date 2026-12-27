@@ -32,10 +32,11 @@ from pathlib import Path
 from . import __version__
 from . import catalogs as catmod
 from .adapters import ADAPTERS, LegacyAdapter, SurveyError, SurveyHttp
+from .confirm import PENDING, needs_recheck, split
 from .config import ADAPTER_OPTS, for_archive, load
 from .store import REVIEW_DEFAULT, CloudMirror, candidate_id, merge_run, now_iso, render_strip
 from .tiles import FirestoreCursor, LocalCursor, TileGrid
-from .vetting import Grid, JplBudget, analyze, build_candidates, build_frames, horizons_spacecraft_km
+from .vetting import Grid, JplBudget, analyze, build_candidates, build_frames, horizons_spacecraft_km, recheck, sb_ident
 
 CRON = os.environ.get("DEEPSKY_CRON", "43 */3 * * *")
 
@@ -187,13 +188,49 @@ def scan_tile(tile: dict, http: SurveyHttp, cfg: dict, jpl: LockedBudget, run_di
     cats_failed = any(e.split(":")[0] in cats for e in summary["errors"])
     if cats_failed:
         candidates = [c for c in candidates if c["class"] != "UNCATALOGED_CANDIDATE"]
-    summary["candidates"] = len(candidates)
-    summary["uncataloged"] = sum(c["class"] == "UNCATALOGED_CANDIDATE" for c in candidates)
+    shown, held = split(candidates)
+    summary["uncataloged"] = sum(c["class"] == "UNCATALOGED_CANDIDATE" for c in shown)
+    summary["held"] = {c["id"]: c["held"] for c in held}
+    summary["candidates"] = len(shown)
     summary["duration_s"] = round(time.time() - t0, 1)
     summary["epochs_checked"] = epochs_checked
     ok_archives = [a for a, i in summary["archives"].items() if i.get("frames", 0) >= 2 or "outside" in " ".join(i.get("log", []))]
     summary["ok"] = not cats_failed and bool(ok_archives) and not any("budget" in e for i in summary["archives"].values() for e in i["errors"])
     return {"summary": summary, "candidates": candidates, "rejected_ids": sorted(set(rejected))}
+
+
+def recheck_held(data: Path, http: SurveyHttp, cfg: dict) -> list[dict]:
+    """Run the checks that held leads still lack (JPL was down or out of budget), movers first, oldest first."""
+    try:
+        held = json.loads((data / "held.json").read_text())["held"]
+    except (OSError, ValueError, KeyError):
+        return []
+    todo = sorted(filter(needs_recheck, held), key=lambda c: (c["held"] != PENDING, c.get("registered_at") or ""))
+    stop = time.time() + cfg["recheck_minutes"] * 60
+    out, fields = [], {}
+    for c in todo[: cfg["recheck_max"]]:
+        if time.time() > stop:
+            log("re-checks: out of time, the rest waits for the next run")
+            break
+        try:
+            bodies = None
+            if c["kind"] != "transient":
+                mid = c["epochs"][len(c["epochs"]) // 2]
+                key = (c["tile"]["id"], round(mid["mjd"], 3))
+                if key not in fields:
+                    fields[key] = sb_ident(http, mjd=mid["mjd"], ra=c["tile"]["ra"], dec=c["tile"]["dec"],
+                                           hwidth_deg=cfg["tile_deg"] / 2 + 0.02, obs_code=mid["obs_code"])
+                bodies = fields[key]
+            r = recheck(c, http, cfg, bodies)
+        except SurveyError as e:
+            log(f"re-check {c['id']}: still no answer ({str(e)[:100]})")
+            continue
+        except Exception as e:                             # one odd old record never stops the scan
+            log(f"re-check {c['id']}: {type(e).__name__}: {e}")
+            continue
+        log(f"re-check {c['id']}: {r['class']} {(r.get('match') or {}).get('designation', '')}")
+        out.append(r)
+    return out
 
 
 # ---------------------------------------------------------------------------- commands
@@ -233,6 +270,7 @@ def cmd_scan(a, cfg) -> int:
     http = SurveyHttp(cache_dir=Path(a.cache) if a.cache else None, max_requests=a.max_requests)
     jpl = LockedBudget(cfg["jpl_budget"])
     done, failed, summaries, cands, rejected, epochs_checked = [], [], [], [], [], 0
+    cands += recheck_held(data, http, cfg)
     for t in tiles:
         if time.time() > deadline:
             log(f"time budget reached; re-queueing {t['id']}")
@@ -254,19 +292,20 @@ def cmd_scan(a, cfg) -> int:
         for name, info in s.get("archives", {}).items():
             log(f"  {name}: planned {info['planned']} fetched {info['fetched']} frames {info['frames']} "
                 f"epochs {len(info['epochs'])} | " + " | ".join(info["log"][-3:]) + (f" | errors {len(info['errors'])}" if info["errors"] else ""))
-        log(f"  -> {s.get('candidates', 0)} candidate(s), {s.get('uncataloged', 0)} uncataloged, {s.get('duration_s', '?')} s")
+        log(f"  -> {s.get('candidates', 0)} candidate(s), {s.get('uncataloged', 0)} uncataloged, {len(s.get('held', {}))} held back, {s.get('duration_s', '?')} s")
         if s.get("ok"):
             done.append(t)
         elif "position" in t:
             failed.append(t["position"])
+    cands, held = split(cands)
     cur = cursor.finish(done, failed, owner, epochs_checked) if not a.at else cursor.read()
     run = {"pipeline_version": __version__, "started_at": datetime.fromtimestamp(started, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
            "finished_at": now_iso(), "duration_s": round(time.time() - started, 1), "tiles_scanned": len(done),
-           "tiles_failed": len(failed), "tiles": summaries, "candidates": cands, "rejected_ids": rejected, "cursor": cur,
+           "tiles_failed": len(failed), "tiles": summaries, "candidates": cands, "held": held, "rejected_ids": rejected, "cursor": cur,
            "cursor_backend": cursor.backend, "http": http.stats(), "archives": cfg["archives"],
            "sky_total_tiles": tg.total, "jpl_calls": cfg["jpl_budget"] - jpl.left}
     (run_dir / "run.json").write_text(json.dumps(run, default=lambda o: float(o) if hasattr(o, "__float__") else str(o)))
-    log(f"run complete: {len(done)} tile(s) done, {len(failed)} re-queued, {len(cands)} candidates, "
+    log(f"run complete: {len(done)} tile(s) done, {len(failed)} re-queued, {len(cands)} candidates, {len(held)} held back, "
         f"{http.requests} requests / {http.bytes / 1e6:.1f} MB")
     return 0
 

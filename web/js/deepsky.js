@@ -144,7 +144,7 @@ function renderList() {
     return;
   }
   if (!items.length) {
-    box.innerHTML = `<div class="empty">Nothing matches these filters.<br><small>${st.registry.length} candidate(s) in the registry, mostly known objects or artifacts.</small><br><button class="chip" id="showAll" style="margin-top:8px">Show all statuses</button></div>`;
+    box.innerHTML = `<div class="empty">Nothing matches these filters.<br><small>${st.registry.length} candidate(s) in the registry, mostly known objects.${st.status?.held ? ` ${st.status.held} unproven lead(s) are held back.` : ""}</small><br><button class="chip" id="showAll" style="margin-top:8px">Show all statuses</button></div>`;
     $("#showAll").onclick = () => { $("#fReview").value = ""; st.prefs["#fReview"] = ""; writeJson(PREF_KEY, st.prefs); renderList(); const f = filtered()[0]; if (f && !st.sel) select(f.id); };
     return;
   }

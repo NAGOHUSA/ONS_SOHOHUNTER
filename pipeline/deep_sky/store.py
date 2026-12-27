@@ -4,6 +4,7 @@ Static tree (served from GitHub Pages next to the SOHO data, never committed to 
 
     data/deepsky/status.json          telemetry for the workbench bar (cursor, area, archives, schedule)
     data/deepsky/registry.json        ranked Discovery Candidate Registry (capped, see config keep_*)
+    data/deepsky/held.json            leads that did not earn a place in the registry, each with the reason (confirm.py)
     data/deepsky/tiles.json           log of recently scanned tiles
     data/deepsky/cursor.json          scan cursor (file backend, or a mirror of the Firestore document)
     data/deepsky/strips/<id>.webp     aligned multi-epoch blink strip: row 1 epochs, row 2 differences
@@ -25,6 +26,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from .confirm import merge_held, needs_recheck, split
 from .vetting import Frame, Grid, robust_stats
 
 REVIEW_DEFAULT = "unreviewed"
@@ -175,8 +177,11 @@ def merge_run(out_dir: Path, run_dir: Path, cfg: dict, schedule: dict | None = N
         (out_dir / "strips" / f.name).write_bytes(f.read_bytes())
     reg = _read(out_dir / "registry.json", {"candidates": []})
     by_id = {c["id"]: c for c in reg.get("candidates", [])}
-    for c in run.get("candidates", []):
+    for c in run.get("candidates", []) + run.get("held", []):
         old = by_id.get(c["id"])
+        if old and "held" in c and old["class"].startswith("KNOWN"):
+            continue                                     # named already; this time only the service was down
+        c = {k: v for k, v in c.items() if k != "held"}
         if old:
             c["first_registered"] = old.get("first_registered", c.get("first_registered"))
             c["review"] = old.get("review", c.get("review"))
@@ -186,7 +191,11 @@ def merge_run(out_dir: Path, run_dir: Path, cfg: dict, schedule: dict | None = N
     for cid in set(run.get("rejected_ids", [])) - {c["id"] for c in run.get("candidates", [])}:
         if cid in by_id and (by_id[cid].get("review") or {}).get("status") in (None, REVIEW_DEFAULT):
             del by_id[cid]
-    cands = list(by_id.values())
+    # Only proven leads stay in the registry; the rest waits in held.json with its reason (confirm.py).
+    cands, unproven = split(list(by_id.values()))
+    held = merge_held(_read(out_dir / "held.json", {"held": []})["held"], unproven,
+                      {c["id"] for c in cands} | set(run.get("rejected_ids", [])), cfg["keep_held"])
+    _write(out_dir / "held.json", {"generated_at": now_iso(), "count": len(held), "held": held})
     unc = sorted([c for c in cands if c["class"] == "UNCATALOGED_CANDIDATE"], key=lambda c: -c["score"])
     known = sorted([c for c in cands if c["class"].startswith("KNOWN")], key=lambda c: c.get("registered_at", ""), reverse=True)
     art = sorted([c for c in cands if c["class"] == "ARTIFACT_SUSPECT"], key=lambda c: c.get("registered_at", ""), reverse=True)
@@ -194,7 +203,7 @@ def merge_run(out_dir: Path, run_dir: Path, cfg: dict, schedule: dict | None = N
     keep = {c["id"]: c for c in unc[: cfg["keep_uncataloged"]] + known[: cfg["keep_known"]] + art[: cfg["keep_artifacts"]] + reviewed}
     final = sorted(keep.values(), key=lambda c: (c["class"] != "UNCATALOGED_CANDIDATE", -c["score"]))
     _write(out_dir / "registry.json", {"generated_at": now_iso(), "count": len(final), "candidates": final})
-    used = {Path(c["strip"]["file"]).name for c in final if c.get("strip")}
+    used = {Path(c["strip"]["file"]).name for c in final + [h for h in held if needs_recheck(h)] if c.get("strip")}
     for f in (out_dir / "strips").glob("*.webp"):
         if f.name not in used:
             f.unlink()
@@ -213,7 +222,7 @@ def merge_run(out_dir: Path, run_dir: Path, cfg: dict, schedule: dict | None = N
                                               "area_sq_deg", "epoch_windows_checked", "last_run_at", "status", "tile_deg")},
         "cursor_backend": run.get("cursor_backend", "file"),
         "last_run": {k: run.get(k) for k in ("started_at", "finished_at", "tiles_scanned", "tiles_failed", "http", "archives", "duration_s")},
-        "registry": {"total": len(final), "by_class": counts},
+        "registry": {"total": len(final), "by_class": counts}, "held": len(held),
         "archives": sorted({a for t in tiles[:50] for a in t.get("archives", {})}) or cfg["archives"],
         "schedule": schedule or {},
         "sky_total_tiles": run.get("sky_total_tiles"),

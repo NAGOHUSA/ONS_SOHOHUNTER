@@ -55,12 +55,18 @@ DEFAULTS: dict = {
     "sbident_tol": 20.0,              # arcsec, ground observatory
     "sbident_tol_geo": 60.0,          # arcsec, geocentric approximation for WISE (LEO parallax)
     "sbident_rate_tol": 5.0,          # arcsec/h
+    # a mover this close to a known body, on its course and about as bright, is that body with a poor orbit
+    "near_miss_arcsec": 60.0,
+    "near_miss_rate": 2.0,            # arcsec/h
+    "recheck_max": 12,                # held leads whose missing check is retried at the start of a run ...
+    "recheck_minutes": 8.0,           # ... for at most this long, so that the tiles still get scanned
     "jpl_budget": 4,                  # SB-Ident calls per run (each takes 1-3 min)
     "artifact_score": 30.0,
     # registry retention (static JSON on Pages)
     "keep_uncataloged": 600,
     "keep_known": 300,
     "keep_artifacts": 100,
+    "keep_held": 200,
     "keep_tiles_log": 400,
 }
 

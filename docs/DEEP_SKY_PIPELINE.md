@@ -173,7 +173,22 @@ which is why 4 points are required once 5 epochs exist. Measured on real data (W
 | `KNOWN_SOLAR_SYSTEM_BODY` | intra-visit tracklet or stationary transient near the ecliptic (|β| ≤ 25°): a JPL SB-Ident body within 20″ (ground) / 60″ (geocentric, WISE) and, for tracklets, a rate within max(5″/h, 50 %); or a planet within 60″ by Horizons. Designation stored; SBDB adds orbit class, H, NEO/PHA. |
 | `KNOWN_VARIABLE` | stationary transient on a Gaia (optical) / AllWISE (W1/W2) source whose flux changed by ≥ 25 % in the same band. Smaller changes are subtraction residuals and are not registered. |
 | `ARTIFACT_SUSPECT` | narrower than the PSF, or score < 30 |
-| `UNCATALOGED_CANDIDATE` | everything else |
+| `UNCATALOGED_CANDIDATE` | everything else, **and** it passes the proof gate below |
+
+A lone spot in a ZTF frame that ZTF's own alert pipeline reported the same night (ALeRCE broker) is real and already
+recorded: it becomes `KNOWN_VARIABLE` with its ZTF name. No alert proves nothing, since many real asteroids raised none.
+
+**Proof gate** (`confirm.py`, added 2026-12-27). An uncataloged lead reaches the registry, the site and the alerts only
+with at least 4 detections, at 3 or more separate places (>= half a star's width apart along the fitted path, so a pair
+of exposures a minute apart counts once), measurable in >= 60 % of the frames, star-shaped, on one line, within 1.5 mag
+in one filter, the JPL check completed, and no known body within 60" on the same course. A lone spot on one night never
+passes. A person can overrule it by marking the lead confirmed or for follow-up.
+Leads that fail go to `held.json` with the reason. A skipped JPL check is retried at the start of the next runs
+(`recheck_max`, `recheck_minutes`). The publish step applies the gate to old leads too.
+
+What it costs, measured by pretending JPL did not know the 42 asteroids found by their motion: 22 would be shown (22 of
+the 28 with four or more detections). To make up for that, the main ZTF night is now chosen, and its 5 exposures picked,
+for separate times (>= 10 min apart) instead of depth alone: 28 of 29 checked tiles can prove motion, 13 before.
 
 Every check that ran is written to the candidate's `vetting_log` (shown as the **exclusion log** in the
 workbench), including checks that could not run (budget or service failure): "unmatched" always means

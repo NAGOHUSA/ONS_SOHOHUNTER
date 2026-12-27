@@ -161,7 +161,10 @@ def test_merge_run_and_registry(tmp_path, run_scene):
                                                   "cursor": {"tiles_done": 1, "area_sq_deg": 0.02}}, default=float))
     st = merge_run(out, run_dir, load())
     reg = json.loads((out / "registry.json").read_text())
-    assert reg["count"] == len(recs) and st["registry"]["total"] == len(recs)
+    # the star has proof of motion; the asteroid was only caught in three frames, so it is held back
+    held = json.loads((out / "held.json").read_text())["held"]
+    assert [c["kind"] for c in reg["candidates"]] == ["inter"] and st["registry"]["total"] == 1 and st["held"] == 1
+    assert [(c["kind"], "3 detections" in c["held"]) for c in held] == [("intra", True)]
     assert all((out / c["strip"]["file"]).exists() for c in reg["candidates"])
     # a second merge keeps a human review
     reg["candidates"][0]["review"] = {"status": "followup"}
@@ -199,7 +202,7 @@ def test_same_night_track_made_of_fixed_stars_is_rejected(run_scene):
 def test_merge_withdraws_rejected_records_but_not_reviewed_ones(tmp_path):
     run, out = tmp_path / "run", tmp_path / "out"
     run.mkdir(), out.mkdir()
-    rec = lambda i, st: {"id": i, "class": "UNCATALOGED_CANDIDATE", "score": 70, "review": {"status": st}}
+    rec = lambda i, st: {"id": i, "class": "KNOWN_VARIABLE", "score": 70, "review": {"status": st}}
     (out / "registry.json").write_text(json.dumps({"candidates": [
         rec("gone", "unreviewed"), rec("reviewed", "followup"), rec("other", "unreviewed")]}))
     (run / "run.json").write_text(json.dumps({"candidates": [], "tiles": [], "rejected_ids": ["gone", "reviewed"]}))
@@ -212,7 +215,7 @@ def test_withdrawn_list_removes_records_and_strips(tmp_path):
     (tmp_path / "strips").mkdir()
     (tmp_path / "strips" / "a.webp").write_bytes(b"x")
     (tmp_path / "registry.json").write_text(json.dumps({"count": 2, "candidates": [
-        {"id": "a", "class": "UNCATALOGED_CANDIDATE"}, {"id": "b", "class": "KNOWN_SOLAR_SYSTEM_BODY"}]}))
+        {"id": "a", "class": "KNOWN_VARIABLE"}, {"id": "b", "class": "KNOWN_SOLAR_SYSTEM_BODY"}]}))
     (tmp_path / "status.json").write_text(json.dumps({"registry": {"total": 2}}))
     assert withdraw(tmp_path, {"a"}) == ["a"] and withdraw(tmp_path, {"a"}) == []
     assert json.loads((tmp_path / "registry.json").read_text())["count"] == 1
