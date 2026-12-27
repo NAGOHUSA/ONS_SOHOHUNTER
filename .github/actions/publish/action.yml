@@ -1,5 +1,12 @@
 name: Publish site
 description: Assemble web/ + data/ and deploy it as a GitHub Pages artifact (no commits), then save the data cache.
+inputs:
+  members-bucket:
+    description: Private bucket for the members area (needs a Google auth step first). Empty = skip.
+    default: ""
+  pages:
+    description: '"false" stops publishing to public GitHub Pages (set at cut-over).'
+    default: "true"
 outputs:
   url:
     description: Deployed Pages URL
@@ -10,7 +17,19 @@ runs:
     - name: Withdraw ruled-out deep-sky leads
       shell: bash
       run: python scripts/withdraw_deepsky.py data/deepsky
+    # Files first, the index files last, so a reader never sees an index that points at a missing file.
+    - name: Copy data to the private bucket
+      if: inputs.members-bucket != ''
+      shell: bash
+      env:
+        BUCKET: ${{ inputs.members-bucket }}
+      run: |
+        set -euo pipefail
+        test -s data/index.json && test -s data/status.json || { echo "::error::data/ looks empty; refusing to sync"; exit 1; }
+        gcloud storage rsync data "gs://$BUCKET/data" --recursive --exclude='^(index|status|detections)\.json$|^deepsky/(registry|status)\.json$'
+        gcloud storage rsync data "gs://$BUCKET/data" --recursive --delete-unmatched-destination-objects
     - name: Assemble site
+      if: inputs.pages != 'false'
       shell: bash
       run: |
         set -euo pipefail
@@ -24,14 +43,17 @@ runs:
           echo "::error::Published tree is ${size_mb} MB. Lower --keep-frames / --keep-days before it reaches the 1 GB Pages limit."
           exit 1
         fi
-    - uses: actions/configure-pages@v5
-    - uses: actions/upload-pages-artifact@v4
+    - if: inputs.pages != 'false'
+      uses: actions/configure-pages@v5
+    - if: inputs.pages != 'false'
+      uses: actions/upload-pages-artifact@v4
       with:
         path: _site
         retention-days: 1
     # deploy-pages sometimes asks for the artifact before GitHub's artifact API lists it
     # ("No artifacts named github-pages were found"). Retry after a pause instead of failing.
     - id: deploy1
+      if: inputs.pages != 'false'
       continue-on-error: true
       uses: actions/deploy-pages@v4
     - if: steps.deploy1.outcome == 'failure'

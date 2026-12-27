@@ -96,8 +96,17 @@ jobs:
           print(f"\nPublished data: {s.get('data_mb','?')} MB")
           PY
 
+      - name: Google auth for the members bucket (keyless)
+        if: vars.MEMBERS_BUCKET != ''
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
       - id: publish
         uses: ./.github/actions/publish
+        with:
+          members-bucket: ${{ vars.MEMBERS_BUCKET }}
+          pages: ${{ vars.PUBLISH_PAGES || 'true' }}
 
       - name: Alert the owner to a new lead
         if: inputs.end == ''          # not when an old window is re-run by hand

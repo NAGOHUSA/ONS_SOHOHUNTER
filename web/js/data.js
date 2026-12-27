@@ -10,6 +10,7 @@ async function getJson(rel, { fresh = false, timeoutMs = 20000 } = {}) {
   try {
     // "no-cache" revalidates with the server (cheap 304s); immutable reports use the default cache.
     const res = await fetch(dataUrl(rel), { cache: fresh ? "no-cache" : "default", signal: ctl.signal });
+    if (res.status === 401) location.reload();      // session ended: the server now answers with the sign-in page
     if (!res.ok) throw new Error(`${rel}: HTTP ${res.status}`);
     return await res.json();
   } catch (e) {

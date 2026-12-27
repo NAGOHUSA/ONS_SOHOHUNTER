@@ -41,6 +41,12 @@ service cloud.firestore {
       }
     }
 
+    // ---- members: written only by the server at sign-in; a member may read their own record ----
+    match /members/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
     // ---- candidates: machine fields (auto) come from the pipeline only ------
     // Reviewers may set/replace the `review` map and nothing else.
     match /candidates/{id} {
@@ -121,12 +127,11 @@ service cloud.firestore {
     }
 
     // ---- Deep-Sky Blink: Discovery Candidate Registry -------------------------
-    // Public read (the workbench normally reads the static registry.json, so this is for
-    // integrations); every list is capped. Machine fields (auto, class, score, ...) are written
+    // Signed-in members only; every list is capped. Machine fields (auto, class, score, ...) are written
     // only by the pipeline's service account. Reviewers may set the `review` map and nothing else.
     match /deep_sky_candidates/{id} {
-      allow get: if true;
-      allow list: if request.query.limit <= 100;
+      allow get: if signedIn();
+      allow list: if signedIn() && request.query.limit <= 100;
       allow create, update: if isReviewer()
                             && request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys().hasOnly(['review'])
                             && validDeepReview(request.resource.data.review);

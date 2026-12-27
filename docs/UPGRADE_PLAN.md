@@ -380,6 +380,12 @@ last position, and the newest 100 (was 60) reports are read.
 
 **2026-12-17, hourly hunts.** `timer.yml` now ticks every 60 minutes (was 180); deep-sky scans keep their 3-hour pace. The `19 */4` schedule stays as a backup. The timer stops itself after `STOP_AFTER` (Greg extended it from 2026-12-27 to 2027-03-31 the same day); after that only the backup runs. Reports older than 3 days are thinned to one per 3.5 h and camera, except runs with a reported, known or stacked object. Triage also rejects tracks whose dot comes from a single bright frame (cosmic rays).
 
+**2026-12-27, members area added (not switched on yet).** Free Google sign-in in front of the
+site, on Firebase project `nagoh-comethunter`: `firebase/functions/members.js`, `lib/app.js`.
+Results are also copied to the private bucket `nagoh-comethunter-data` once the repository
+variable `MEMBERS_BUCKET` is set. `PUBLISH_PAGES=false` stops the public GitHub Pages copy.
+Google Cloud setup: `scripts/setup_gcp.sh`.
+
 ## 9. Not yet run, and assumptions
 
 * **On GitHub so far:** `ci.yml`, `hunt.yml`, `sweep.yml` and `accuracy.yml` have all run
