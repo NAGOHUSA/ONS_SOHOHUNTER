@@ -57,5 +57,5 @@ jobs:
           only="firestore:rules,firestore:indexes"
           [ "$WITH_HOSTING" = "true" ] && only="$only,hosting"
           [ "$WITH_STORAGE" = "true" ] && only="$only,storage"
-          if [ "$WITH_FUNCTIONS" = "true" ]; then printf '%s\n' "$MEMBERS_ENV" > functions/.env; (cd functions && npm install --omit=dev --no-audit --no-fund); only="$only,functions"; fi
+          if [ "$WITH_FUNCTIONS" = "true" ]; then printf '%s\n' "$MEMBERS_ENV" > functions/.env; (cd functions && npm ci --omit=dev --no-audit --no-fund); only="$only,functions"; fi
           npx --yes firebase-tools@latest deploy --only "$only" --project "$PROJECT" --non-interactive --force

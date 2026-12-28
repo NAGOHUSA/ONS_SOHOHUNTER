@@ -5,6 +5,7 @@ P=nagoh-comethunter; N=752664686921; REPO_ID=1083814649        # REPO_ID = NAGOH
 CI=github-comethunter@$P.iam.gserviceaccount.com               # used by GitHub Actions
 WEB=comethunter-web@$P.iam.gserviceaccount.com                 # used by the login function
 BUILD=$N-compute@developer.gserviceaccount.com                 # used by Google to build the function
+APPSPOT=$P@appspot.gserviceaccount.com                          # firebase deploy insists on being able to act as it
 gcloud config set project $P
 A=""; for a in iam iamcredentials sts cloudresourcemanager cloudfunctions run cloudbuild artifactregistry secretmanager eventarc pubsub firebaserules firebasehosting firebaseextensions cloudbilling identitytoolkit compute; do A="$A $a.googleapis.com"; done
 gcloud services enable $A && echo "OK services"
@@ -23,7 +24,7 @@ for r in datastore.user datastore.indexAdmin firebaserules.admin firebasehosting
          artifactregistry.admin secretmanager.viewer firebase.viewer serviceusage.serviceUsageConsumer; do grant $CI $r; done
 for r in datastore.user firebaseauth.admin; do grant $WEB $r; done
 grant $BUILD cloudbuild.builds.builder
-for s in $WEB $BUILD; do gcloud iam service-accounts add-iam-policy-binding $s --member=serviceAccount:$CI --role=roles/iam.serviceAccountUser --format=none && echo "OK act as ${s%%@*}"; done
+for s in $WEB $BUILD $APPSPOT; do gcloud iam service-accounts add-iam-policy-binding $s --member=serviceAccount:$CI --role=roles/iam.serviceAccountUser --format=none && echo "OK act as ${s%%@*}"; done
 gcloud storage buckets add-iam-policy-binding gs://$P-data --member=serviceAccount:$CI --role=roles/storage.objectAdmin --format=none && echo "OK bucket write"
 gcloud storage buckets add-iam-policy-binding gs://$P-data --member=serviceAccount:$WEB --role=roles/storage.objectViewer --format=none && echo "OK bucket read"
 gcloud secrets describe MONITOR_KEY --format=none 2>/dev/null || openssl rand -hex 24 | tr -d '\n' | gcloud secrets create MONITOR_KEY --data-file=-
