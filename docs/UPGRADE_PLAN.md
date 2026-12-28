@@ -454,3 +454,10 @@ retried, and ZTF exposures are spread over the night. See DEEP_SKY_PIPELINE.md, 
 **2026-12-27, JSON copy for scheduled checks.** Every publish also keeps a `site-data` artifact (the JSON of `data/`, no
 pictures, 2 days), because the site's own `/data` needs a sign-in. The scheduled comet check reads the newest one with
 `gh`. The repository is public, so anyone with a GitHub account could download it too.
+
+**2026-12-27, members site switched on.** `comets.ournightsky.us` is now Firebase Hosting (project `nagoh-comethunter`):
+GoDaddy CNAME `comets` changed from `nagohusa.github.io` to `nagoh-comethunter.web.app` at 00:48 UT on 12-28, about 7
+minutes of certificate warnings. Pages, sign-in and locked `/data` checked. `live` was not touched. The site's two
+addresses are listed in `firebase/functions/members.js`; the `SITE_URL` line left in the `MEMBERS_ENV` variable is unused.
+GitHub Pages is still published as the way back: point the CNAME to `nagohusa.github.io` again. Once the new site has run
+well for a day or two, set the repository variable `PUBLISH_PAGES` to `false` and unpublish Pages in Settings.
