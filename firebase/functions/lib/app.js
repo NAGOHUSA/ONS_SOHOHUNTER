@@ -7,9 +7,9 @@ const A = require("./access");
 const SESSION_DAYS = 14;                 // Firebase's maximum for a session cookie
 const TYPES = { json: "application/json", png: "image/png", webp: "image/webp", jpg: "image/jpeg", jpeg: "image/jpeg" };
 
-/** deps: auth (firebase-admin Auth), store, files, pages, site, monitorKey(), now(), log */
+/** deps: auth (firebase-admin Auth), store, files, pages, sites, monitorKey(), now(), log */
 function createApp(deps) {
-  const { auth, store, files, pages, site, monitorKey, log } = deps;
+  const { auth, store, files, pages, sites, monitorKey, log } = deps;
   const now = deps.now || Date.now;
 
   // The only cookie Firebase Hosting forwards to a function is the one named __session.
@@ -28,7 +28,7 @@ function createApp(deps) {
   }
 
   const json = (res, code, body) => res.status(code).set("Content-Type", "application/json").send(JSON.stringify(body));
-  const sameOrigin = (req) => req.headers.origin === site;
+  const sameOrigin = (req) => sites.includes(req.headers.origin);
 
   // ---- pages: "/", "/detections", "/deepsky" show the app to members, the teaser to everyone else
   async function page(req, res, path) {

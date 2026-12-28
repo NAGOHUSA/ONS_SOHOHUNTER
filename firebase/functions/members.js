@@ -15,7 +15,8 @@ if (!getApps().length) initializeApp();
 
 const MONITOR_KEY = defineSecret("MONITOR_KEY");            // long random string for your own scheduled checks
 const DATA_BUCKET = defineString("DATA_BUCKET");            // private bucket the pipeline writes to
-const SITE = defineString("SITE_URL", { default: "https://comets.ournightsky.us" });
+// The site's own addresses. Sign-in and sign-out are refused from anywhere else.
+const SITES = ["https://comets.ournightsky.us", "https://nagoh-comethunter.web.app"];
 
 const db = () => getFirestore();
 
@@ -41,7 +42,7 @@ exports.members = onRequest(
   (req, res) => {
     if (!app) {
       const read = (n) => fs.readFileSync(path.join(__dirname, "pages", `${n}.html`), "utf8");
-      app = createApp({ auth: getAuth(), store, files, site: SITE.value(), monitorKey: () => MONITOR_KEY.value(), log: logger,
+      app = createApp({ auth: getAuth(), store, files, sites: SITES, monitorKey: () => MONITOR_KEY.value(), log: logger,
         pages: { welcome: read("welcome"), index: read("index"), detections: read("detections"), deepsky: read("deepsky") } });
     }
     return app(req, res);

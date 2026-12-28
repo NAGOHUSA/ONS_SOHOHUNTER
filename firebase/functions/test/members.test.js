@@ -10,7 +10,7 @@ function world() {
       verifyIdToken: async (t) => { const [uid, prov, age] = t.split("|"); if (!uid) throw 1; return { uid, email: "g@x", auth_time: NOW / 1000 - Number(age || 0), firebase: { sign_in_provider: prov, identities: { "google.com": ["sub1"] } } }; },
       createSessionCookie: async (t) => t.split("|")[0] },
     store: { touchMember: async (u, p) => { members[u] = { ...members[u], ...p }; } },
-    files: { read: async (p) => (p in FILES ? Buffer.from(JSON.stringify(FILES[p])) : null) }, site: SITE, monitorKey: () => KEY,
+    files: { read: async (p) => (p in FILES ? Buffer.from(JSON.stringify(FILES[p])) : null) }, sites: [SITE], monitorKey: () => KEY,
     pages: { welcome: "TEASER", index: "APP", detections: "DET", deepsky: "DEEP" }, now: () => NOW, log: { info() {}, error() {} } });
   return { app, members };
 }
