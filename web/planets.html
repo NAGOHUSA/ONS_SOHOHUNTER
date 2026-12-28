@@ -23,11 +23,10 @@
 .imp { border-top: 1px solid var(--line2); padding-top: 10px; } .imp h3 { text-transform: none; letter-spacing: 0; font-size: 16px; color: var(--ink); margin: 8px 0 4px; } .imp p { color: var(--mute); font-size: 14px; }
 .work { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 16px; align-items: start; }
 .work > * { min-width: 0; }
-.picks { display: flex; flex-wrap: wrap; gap: 6px; } .picks .chip { min-height: 34px; } .picks b { color: var(--ink); margin-left: 4px; }
+.picks { display: flex; flex-wrap: wrap; gap: 6px; } .picks .chip { min-height: 34px; } .picks b { margin-left: 4px; }
 #list { max-height: calc(100dvh - 90px); overflow-y: auto; position: sticky; top: 70px; }
 #detail .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 16px; }
-.pl { display: block; width: 100%; text-align: left; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); color: inherit; font: inherit; cursor: pointer; }
-.pl:hover { border-color: var(--line2); } .pl[aria-current="true"] { border-color: var(--amber); background: var(--panel2); }
+.pl { display: block; width: 100%; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); color: inherit; font: inherit; cursor: pointer; }
 .pl b { font-size: 15px; } .pl span { display: block; color: var(--mute); font-size: 13px; }
 #detail { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
 #detail h3 { text-transform: none; letter-spacing: 0; font-size: 20px; color: var(--ink); } #detail h4 { margin: 0 0 4px; font-size: 15px; }

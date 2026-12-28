@@ -3,7 +3,7 @@
 import { CONFIG } from "../config.js";
 import { dataUrl, fmtAge, hhmm, loadDetections, loadReviews, loadStatus } from "./data.js";
 import { ReviewStore } from "./reviews.js";
-import { CAMS, OPEN, buildItems, pick, total } from "./items.js";
+import { CAMS, OPEN, buildItems, pick, tone, total } from "./items.js";
 import { badge, scans, skyVerdicts } from "./next.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -46,7 +46,7 @@ function picture(p) {
 
 function card(i) {
   const a = document.createElement(i.href ? "a" : "div");
-  a.className = `det ${i.state}${i.fresh ? " now" : ""}`;                       // red = a fresh lead, look now
+  a.className = `det ${tone(i)}`;
   if (i.href) a.href = i.href;
   if (i.ext) { a.target = "_blank"; a.rel = "noopener"; }
   const tags = i.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("") + (i.verdict ? `<span class="tag ${esc(i.verdict)}">${esc(i.verdict)}</span>` : "");
@@ -81,9 +81,10 @@ function render() {
   S.state ||= n ? "you" : "watch";
   const v = { state: S.state, program: S.program, cam: S.cam, days: S.days }, L = pick(S.items, v);
   $("#headline").textContent = n ? `${n} ${n === 1 ? "detection needs" : "detections need"} you` : "Nothing needs you right now";
-  $("#headline").dataset.state = urgent ? "now" : n ? "todo" : "clear";
+  $("#head").dataset.state = urgent ? "now" : n ? "todo" : "clear";
   $("#sub").textContent = `${w} pending, ${f} reported and waiting for the experts.`;
   badge(n, urgent);
+  $("#states").classList.toggle("urgent", urgent);
   seg($("#states"), STATES, S.state, (k) => total(pick(S.items, { ...v, state: k })));
   seg($("#programs"), PROGRAMS, S.program, (k) => total(pick(S.items, { ...v, program: k })));
   $("#cam").value = S.cam; $("#days").value = S.days;

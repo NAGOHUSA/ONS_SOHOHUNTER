@@ -1,5 +1,6 @@
 // Planet Hunter page. Reads data/planets/{status,registry}.json and one curves/<id>.json per dip that is opened.
 import { dataUrl, fmtAge } from "./data.js";
+import { planet, tone } from "./items.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -15,6 +16,7 @@ const GROUPS = [
   ["impostor", "Ruled out", "Dips that failed a check, with the reason."],
   ["spill", "Neighbor's light", "The dip belongs to a known star close by."],
 ];
+const TONE = { lead: "tone you now", held: "tone watch", planet: "tone known", candidate: "tone known" };       // the same colors as on the dashboard
 const CHECKS = { strong: "Clear signal", repeats: "At least three dips", even: "Every dip matches", odd_even: "Odd and even dips match", no_second: "No second eclipse", size: "Planet-sized", length: "Right length",
   shape: "Flat bottom, not a V", on_star: "Comes from this star", raw: "Also in the raw data", calm: "Not the star's own pulse", not_jolt: "Not a spacecraft jolt", lonely: "No other star does it", again: "Seen again in another month" };
 
@@ -105,10 +107,10 @@ const fails = (i) => Object.values(i.checks).filter((c) => !c[0]).length;
 const inGroup = (g) => st.items.filter((i) => i.class === g).sort((a, b) => fails(a) - fails(b) || b.found.localeCompare(a.found) || b.snr - a.snr);
 
 function renderList() {
-  $("#picks").innerHTML = GROUPS.map(([k, t]) => `<button class="chip" data-g="${k}" aria-pressed="${k === st.group}">${t}<b>${n0(st.items.filter((i) => i.class === k).length)}</b></button>`).join("");
+  $("#picks").innerHTML = GROUPS.map(([k, t]) => `<button class="chip ${(st.items.some((i) => i.class === k) && TONE[k]) || "tone out"}" data-g="${k}" aria-pressed="${k === st.group}">${t}<b>${n0(st.items.filter((i) => i.class === k).length)}</b></button>`).join("");
   const g = GROUPS.find((x) => x[0] === st.group), L = inGroup(st.group);
   $("#pickNote").textContent = g[2];
-  $("#list").innerHTML = L.length ? L.map((i) => `<button class="pl" data-id="${esc(i.id)}" aria-current="${st.sel === i.id}"><b>${esc(nameOf(i))}</b><span>${day(i.period)} apart · ${(i.depth_ppm / 1e4).toFixed(2)}% deep${i.rp && i.rp < 40 ? ` · ${(i.match?.rade || i.rp).toFixed(1)}× Earth` : ""}</span></button>`).join("")
+  $("#list").innerHTML = L.length ? L.map((i) => `<button class="pl ${tone(planet(i))}" data-id="${esc(i.id)}" aria-current="${st.sel === i.id}"><b>${esc(nameOf(i))}</b><span>${day(i.period)} apart · ${(i.depth_ppm / 1e4).toFixed(2)}% deep${i.rp && i.rp < 40 ? ` · ${(i.match?.rade || i.rp).toFixed(1)}× Earth` : ""}</span></button>`).join("")
     : `<div class="empty">${st.group === "lead" ? "No leads yet. Finding none is the normal result, and we would rather show nothing than something wrong." : "Nothing here yet."}</div>`;
 }
 

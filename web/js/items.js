@@ -10,6 +10,8 @@ export const WATCH_H = 24;
 export const CAMS = { C2: "SOHO C2", C3: "SOHO C3", CCOR1: "CCOR-1", CCOR2: "CCOR-2" };
 export const ARCHIVES = { NEOWISE: "NEOWISE", ZTF: "ZTF", PS1: "Pan-STARRS", LEGACY: "Legacy Survey" };
 export const OPEN = ["you", "watch", "filed"];
+/** Color code, the same on every page (.tone in styles.css): red look now, amber to do, blue pending, violet with the experts, green known, grey ruled out. */
+export const tone = (i) => `tone ${i.state}${i.fresh ? " now" : ""}`;
 const RANK = { comets: 0, planets: 1, deepsky: 2 };
 const ms = (iso) => Date.parse(iso) || 0;
 const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");

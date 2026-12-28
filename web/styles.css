@@ -202,7 +202,8 @@ ol.check { margin: 8px 0 0; padding-left: 18px; color: var(--mute); font-size: 1
 .grid .empty { grid-column: 1 / -1; }
 .head { display: flex; flex-wrap: wrap; gap: 6px 24px; align-items: end; justify-content: space-between; }
 .head p { margin: 2px 0 0; color: var(--mute); }
-#headline[data-state="now"] { color: var(--red); } #headline[data-state="todo"] { color: var(--amber); } #headline[data-state="clear"] { color: var(--green); }
+.head { --k: var(--line2); padding: 12px 16px; border-radius: var(--r); background: color-mix(in srgb, var(--k) 13%, var(--panel)); border: 1px solid color-mix(in srgb, var(--k) 55%, transparent); }
+.head[data-state="now"] { --k: var(--red); } .head[data-state="todo"] { --k: var(--amber); } .head[data-state="clear"] { --k: var(--green); } .head[data-state] h1 { color: var(--k); }
 .scans { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--mute); }
 .scan i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-right: 7px; }
 .scan[data-level="warn"] { color: var(--amber); } .scan[data-level="warn"] i { background: var(--amber); } .scan[data-level="down"] { color: var(--red); } .scan[data-level="down"] i { background: var(--red); }
@@ -211,19 +212,19 @@ ol.check { margin: 8px 0 0; padding-left: 18px; color: var(--mute); font-size: 1
 .states { display: flex; gap: 6px; } .refine { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .states button { appearance: none; border: 1px solid var(--line2); background: var(--panel); color: var(--mute); border-radius: 9px; padding: 8px 13px; font: inherit; cursor: pointer; white-space: nowrap; }
 .states button:hover { color: var(--ink); } .states button b { font: 600 12.5px var(--mono); margin-left: 3px; }
-.states button[aria-pressed="true"] { --k: var(--blue); background: color-mix(in srgb, var(--k) 20%, var(--panel)); border-color: var(--k); color: var(--ink); }
-.states button.k-you[aria-pressed="true"] { --k: var(--amber); } .states button.k-filed[aria-pressed="true"] { --k: var(--violet); } .states button.k-known[aria-pressed="true"] { --k: var(--green); } .states button.k-out[aria-pressed="true"] { --k: var(--mute); }
+.states button { --k: #b9c6db; } .states button[aria-pressed="true"] { background: color-mix(in srgb, var(--k) 24%, var(--panel)); border-color: var(--k); color: var(--ink); }
+.states button.k-you { --k: var(--amber); } .states.urgent button.k-you { --k: var(--red); } .states button.k-watch { --k: var(--blue); } .states button.k-filed { --k: var(--violet); } .states button.k-known { --k: var(--green); } .states button.k-out { --k: var(--mute); }
+.states:not(.sm) button:not(.k-all) { border-color: color-mix(in srgb, var(--k) 55%, transparent); } .states:not(.sm) button:not(.k-all) b { color: var(--k); } .states:not(.sm) button[aria-pressed="true"] { border-color: var(--k); box-shadow: inset 0 0 0 1px var(--k); }
 .states.sm { gap: 0; } .states.sm button { border-radius: 0; padding: 6px 11px; font-size: 13px; margin-left: -1px; } .states.sm button:first-child { border-radius: 9px 0 0 9px; } .states.sm button:last-child { border-radius: 0 9px 9px 0; } .states.sm button[aria-pressed="true"] { position: relative; }
-.det { --k: var(--mute); display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); }
-.det.you { --k: var(--amber); border-color: rgba(255,179,71,.55); } .det.now { --k: var(--red); border-color: rgba(255,122,122,.6); } .det.watch { --k: var(--blue); } .det.filed { --k: var(--violet); } .det.known { --k: var(--green); }
-a.det:hover { text-decoration: none; border-color: var(--k); background: var(--panel2); }
+.det { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); }
+a.det:hover { text-decoration: none; border-color: var(--k); }
 .det .dot { width: 84px; height: 84px; border-radius: 7px; position: relative; display: grid; place-items: center; background: #05070b; border: 1px solid var(--line2); overflow: hidden; }
 .det .dot small { font-size: 11px; color: var(--dim); } .det .dot i { position: absolute; inset: 0; background: right center / auto 100% no-repeat; image-rendering: pixelated; } .det .dot svg { display: block; background: #05070b; }
 .det .txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .det .l0 { display: flex; align-items: center; gap: 8px; color: var(--mute); font-size: 12.5px; } .det .sc { margin-left: auto; font: 600 13px var(--mono); }
 .det .l1 { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 15px; } .det .l2 { color: var(--mute); font-size: 12.5px; } .det .l3 { font-size: 13px; }
 .flag { font: 700 11px/1 system-ui, sans-serif; padding: 4px 8px; border-radius: 999px; color: var(--k); border: 1px solid color-mix(in srgb, var(--k) 60%, transparent); }
-.det.you .flag { background: var(--k); color: #160d02; }
+.tone.you .flag { background: var(--k); color: #160d02; }
 @media (max-width: 980px) { .pickbar { position: static; } }
 @media (max-width: 700px) { .states { flex-wrap: wrap; } .states:not(.sm) button { flex: 1 1 30%; padding: 9px 4px; } .states.sm { flex-wrap: nowrap; width: 100%; } .states.sm button { flex: 1; padding: 8px 4px; font-size: 12.5px; } .refine { width: 100%; } .refine select { flex: 1; min-height: 38px; } .grid { grid-template-columns: 1fr; } .all { padding-top: 14px; gap: 14px; } }
 
@@ -252,3 +253,12 @@ a.det:hover { text-decoration: none; border-color: var(--k); background: var(--p
 .more-sky summary { cursor: pointer; } .more-sky .card { margin-top: 10px; }
 .pane .telemetry { flex: none; grid-template-columns: 1fr 1fr; padding: 0 0 12px; } .pane .tm-bar { left: 0; right: 0; bottom: 3px; }
 @media (max-width: 700px) { .live { border: 0; padding: 0; } .brand { margin-left: auto; margin-right: 0; } .top .health { font-size: 12px; padding: 5px 9px; } .live { text-transform: capitalize; } .live span { display: none; } #instSeg button { flex: 1; padding: 8px 4px; } #instSeg small { display: none; } #detail { scroll-margin-top: 100px; } }
+
+/* ---- the color code (js/items.js, tone): who has to act. Same on every page, and always named in words too. ---- */
+.tone { --k: var(--mute); background: color-mix(in srgb, var(--k) 11%, var(--panel)); border-color: color-mix(in srgb, var(--k) 45%, transparent); }
+.tone.out { background: var(--panel); border-color: var(--line); }
+.tone.watch { --k: var(--blue); } .tone.filed { --k: var(--violet); } .tone.known { --k: var(--green); }
+.tone.you { --k: var(--amber); background: color-mix(in srgb, var(--k) 19%, var(--panel)); border-color: var(--k); } .tone.now { --k: var(--red); }
+.pl.tone { border-color: color-mix(in srgb, var(--k) 45%, transparent); } .cand.tone .score { --c: var(--k); } .cand.tone:hover, .pl.tone:hover { border-color: var(--k); }
+.cand.tone.sel, .pl.tone[aria-current="true"] { border-color: var(--k); box-shadow: inset 0 0 0 1px var(--k), inset 4px 0 0 var(--k); background: color-mix(in srgb, var(--k) 24%, var(--panel)); }
+.chip.tone { color: var(--ink); } .chip.tone b { color: var(--k); } .chip.tone[aria-pressed="true"] { background: color-mix(in srgb, var(--k) 26%, var(--panel)); border-color: var(--k); }

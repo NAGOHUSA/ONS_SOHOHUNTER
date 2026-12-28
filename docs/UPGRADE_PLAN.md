@@ -499,3 +499,6 @@ exist twice, in `items.js` and `scripts/next_steps.py` (menu number, live stream
 **2026-12-28, missing deep-sky pictures.** Held leads found before today lost their blink pictures. `pipeline/deep_sky/redraw.py` draws them again from the
 exact exposures named in the record (a new scan of the tile may pick other nights and find other spots). Every tile scan does this for up to 8 minutes at
 the end until none are missing; the workflow input `redraw` does only that. It stops after two failures in a row (IRSA's ZTF search answered 502 that day).
+
+**2026-12-28, one color code on every page.** Red look now, amber to do, blue pending, violet with the experts, green known or all clear, grey ruled out.
+`tone()` in `web/js/items.js` picks it, `.tone` in `styles.css` draws it. New lists should use both; Greg wants the colors kept in any redesign.

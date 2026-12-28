@@ -6,6 +6,7 @@ import { dataUrl, fmtAge } from "./data.js";
 import { buildAdes, buildMpc, pmReport, sexa, bestMag } from "./deepsky-report.js";
 import { download } from "./reviews.js";
 import * as fb from "./firebase.js";
+import { deepSky, tone } from "./items.js";
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -53,6 +54,8 @@ function reviewOf(c) {
   if (c.class === "ARTIFACT_SUSPECT") return "artifact";
   return "unreviewed";
 }
+
+const toneOf = (c) => tone(deepSky(c, (st.local[c.id] || st.remote[c.id])?.status));
 
 async function setReview(c, status) {
   st.local[c.id] = { status, at: new Date().toISOString() };
@@ -150,14 +153,13 @@ function renderList() {
     return;
   }
   box.innerHTML = items.slice(0, 300).map((c) => {
-    const [cl, cls] = CLASS[c.class] || [c.class, ""];
-    const col = c.class === "UNCATALOGED_CANDIDATE" ? (c.score >= 70 ? "var(--amber)" : "var(--blue)") : c.class.startsWith("KNOWN") ? "var(--green)" : "var(--red)";
+    const [cl] = CLASS[c.class] || [c.class];
     const rv = reviewOf(c);
     const mag = bestMag(c.epochs[0]);
-    return `<button class="cand ${st.sel?.id === c.id ? "sel" : ""}" data-id="${esc(c.id)}">
-      <div class="score" style="--v:${c.score};--c:${col}"><span>${Math.round(c.score)}</span></div>
-      <div><div class="l1"><span class="tag">${esc(ARCH[c.archive] || c.archive)}</span><span class="tag ${cls}">${esc(cl)}</span>
-        <span class="tag">${esc(REGIME[c.regime] || c.regime)}</span>${rv !== "unreviewed" ? `<span class="tag ${rv === "artifact" ? "artifact" : rv === "known" ? "known" : "probable"}">${esc(LAB[rv] || (REVIEW.find((r) => r.id === rv) || {}).label)}</span>` : ""}</div>
+    return `<button class="cand ${toneOf(c)} ${st.sel?.id === c.id ? "sel" : ""}" data-id="${esc(c.id)}">
+      <div class="score" style="--v:${c.score}"><span>${Math.round(c.score)}</span></div>
+      <div><div class="l1"><span class="tag">${esc(ARCH[c.archive] || c.archive)}</span><span class="tag">${esc(cl)}</span>
+        <span class="tag">${esc(REGIME[c.regime] || c.regime)}</span>${rv !== "unreviewed" ? `<span class="flag">${esc(LAB[rv] || (REVIEW.find((r) => r.id === rv) || {}).label)}</span>` : ""}</div>
         <div class="l2">${esc(motionText(c))} · ${c.epochs.length} epochs · ${esc(mag.mag != null ? `${mag.band} ${mag.mag}` : c.bands.join("+"))}${c.match ? ` · ${esc(c.match.designation)}` : ""}</div>
         <div class="id">${esc(c.id)} · ${esc(c.tile?.id || "")}</div></div></button>`;
   }).join("");
@@ -314,7 +316,7 @@ function renderDetail() {
   const rv = reviewOf(c);
   const mpcOk = c.regime !== "slow" || (m.unit || "").endsWith("/h");
   const desig = st.prefs.desigPrefix ? `${st.prefs.desigPrefix}${c.id.slice(-4).toUpperCase()}`.slice(0, 7) : `ONS${c.id.slice(-4).toUpperCase()}`;
-  box.innerHTML = `<div class="card detail">
+  box.innerHTML = `<div class="card detail ${toneOf(c)}">
     <div class="card-h"><h2>${esc(c.id)}</h2><span class="grow"></span><span class="tag ${(CLASS[c.class] || [])[1] || ""}">${esc(cl)}</span><span class="tag">${esc(REGIME[c.regime] || c.regime)}</span></div>
     ${c.match ? `<div class="callout">${esc(c.match.catalog)}: <b>${esc(c.match.designation)}</b>${c.match.sep_arcsec != null ? ` at ${c.match.sep_arcsec}″` : ""}${c.match.sbdb?.orbit_class ? ` · ${esc(c.match.sbdb.orbit_class)}${c.match.sbdb.H ? `, H ${esc(c.match.sbdb.H)}` : ""}` : ""}${c.match.catalog_pm ? ` · catalogue μ ${c.match.catalog_pm.join(", ")} ″/yr` : ""}</div>` : ""}
     ${c.held ? `<div class="callout warn"><b>Unproven, do not report.</b> ${esc(c.held)}. It comes back as a lead only if a new scan finds the missing proof.</div>` : ""}

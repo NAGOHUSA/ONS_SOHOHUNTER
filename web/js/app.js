@@ -3,6 +3,7 @@ import { dataUrl, fmtAge, fmtTime, health, hhmm, loadDetections, loadIndex, load
 import { ReviewStore, STATUSES, bookmarks, download, toCsv } from "./reviews.js";
 import { Viewer, fitMeasures, trackAt } from "./viewer.js";
 import * as fbx from "./firebase.js";
+import { comet, tone } from "./items.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -131,7 +132,7 @@ async function loadRun(path, stripBase, selectId) {
     const rep = await loadReport(path);
     S.report = rep; S.runPath = path; S.stripBase = stripBase; S.selected = null;
     // Reports filed after this run, and the same comet in another camera, are only in the all-cameras list.
-    const listed = await loadDetections().then((d) => new Map(d.detections.map((x) => [x.id, x]))).catch(() => new Map());
+    const listed = S.listed = await loadDetections().then((d) => new Map(d.detections.map((x) => [x.id, x]))).catch(() => new Map());
     for (const c of rep.candidates) {
       const d = listed.get(c.id);
       if (c.class === "candidate" && d && d.class !== "candidate") { c.class = d.class; c.match = { ...d.match, same_as: d.same_as }; }
@@ -186,7 +187,9 @@ function candCard(c, onClick, stripBase = S.stripBase) {
   const st = statusOf(c);
   const color = c.class !== "candidate" ? "var(--green)" : c.tier === "strong" ? "var(--amber)" : c.tier === "possible" ? "var(--blue)" : "var(--dim)";
   const b = document.createElement("button");
-  b.className = `cand${S.selected?.id === c.id ? " sel" : ""}`;
+  const d = S.listed?.get(c.id);                               // the dashboard's own entry, so both pages show the same color
+  const now = d ? tone(comet(d, st, Date.now())) : c.class !== "candidate" ? "tone known" : "";
+  b.className = `cand ${now}${S.selected?.id === c.id ? " sel" : ""}`;
   b.innerHTML = `<div class="score" style="--v:${c.score};--c:${color}"><span>${Math.round(c.score)}</span></div>
     <div><div class="l1">${c.class !== "candidate" ? `<span class="badge rep">✓ ${esc(c.class)}</span>` : `<span class="tag ${esc(c.tier)}">${esc(c.tier)}</span>`}
       ${c.group ? `<span class="tag">${esc(c.group.name)}-like</span>` : ""}${st ? `<span class="tag ${esc(st)}">${esc(st)}</span>` : ""}
