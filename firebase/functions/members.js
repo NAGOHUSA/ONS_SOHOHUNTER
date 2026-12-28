@@ -37,7 +37,7 @@ const files = {
 
 let app;
 exports.members = onRequest(
-  { region: "us-central1", serviceAccount: "comethunter-web@", memory: "512MiB", timeoutSeconds: 30, maxInstances: 5, concurrency: 40, secrets: [MONITOR_KEY] },
+  { region: "us-central1", serviceAccount: "comethunter-web@nagoh-comethunter.iam.gserviceaccount.com", memory: "512MiB", timeoutSeconds: 30, maxInstances: 5, concurrency: 40, secrets: [MONITOR_KEY] },
   (req, res) => {
     if (!app) {
       const read = (n) => fs.readFileSync(path.join(__dirname, "pages", `${n}.html`), "utf8");
