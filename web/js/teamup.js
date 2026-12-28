@@ -104,7 +104,7 @@ export async function renderTeam(box, ctx) {
   const kind = stage(i), P = partners(i), m = { look: {}, sent: {}, ...mem.get(i.id) };
   let name = "", partner = P.find((p) => p.id === m.partner) || P[0], proof = null;
   try { name = localStorage.getItem("teamup:name") || ""; } catch { /* fine */ }
-  if (!name) try { name = (await (await fetch("/api/me")).json()).name || ""; } catch { /* the box stays empty */ }
+  if (!name) try { name = (await (await fetch("/api/me")).json()).name || ""; if (/\b(llc|inc|ltd|co|company|studio)\b\.?$/i.test(name)) name = ""; } catch { /* the box stays empty */ }
 
   box.innerHTML = `<div class="picks" role="group" aria-label="Choose a dip">${L.map((x) => `<button class="chip tone ${stage(x) === "lead" ? "you now" : "watch"}" data-pick="${esc(x.id)}" aria-pressed="${x === i}">${esc(ctx.nameOf(x))}</button>`).join("")}</div>
   <div class="callout${kind === "lead" ? "" : " warn"}" style="font-size:15px">${kind === "lead" ? "<b>Ready to share.</b> It passed every check and came back in another month." : "<b>Good, but not proven.</b> It passed every check except one: TESS has shown it in only one month. A partner with a telescope can supply that missing proof, so you may ask for help now. Say plainly that it is one month."}${i.nasa ? " NASA's own search flagged this dip too, so an expert may already have turned it down. The e-mail says so." : ""}</div>
@@ -119,7 +119,7 @@ export async function renderTeam(box, ctx) {
         <label class="stat">Status <select data-state="${p.id}">${STATES.map(([v, t]) => `<option value="${v}" ${(m.sent[p.id]?.s || "") === v ? "selected" : ""}>${t}</option>`).join("")}</select> <small data-when="${p.id}"></small></label></div>`).join("")}</div>
       <p class="muted">Contacts looked up on ${CHECKED}. The status is kept in this browser only.</p></li>
     <li><h3>Send the first e-mail</h3><p>It says enough to judge the find and does not name the star. Change anything you like, it is your letter.</p>
-      <label class="fld">Your name <input id="tuName" value="${esc(name)}" autocomplete="name"></label><div data-mail="first"></div></li>
+      <label class="fld">Your name <input id="tuName" value="${esc(name)}" placeholder="First and last name" autocomplete="name"></label><div data-mail="first"></div></li>
     <li><h3>When they say yes</h3><p>This one names the star. Attach the PDF, the data file and the light curve from step 2. Send it only after a yes.</p><div data-mail="second"></div></li>
   </ol>`;
   const $ = (s) => box.querySelector(s), keep = () => mem.set(i.id, m);

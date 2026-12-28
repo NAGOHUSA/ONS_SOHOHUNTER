@@ -34,7 +34,7 @@ signal, to spot the same dip on two stars), `alerted.json`. `data/public/planets
 (`PUBLIC_FEED` in `firebase/functions/lib/app.js`): counts and already known planets; a lead appears without its star.
 `proof/<id>.<lead|held>.json` + `proof/index.json`: the dated reports, see "Team up".
 Anyone with a GitHub account can download this repository's artifacts, so `site-data` leaves out `data/planets` and
-`next_steps.json`, and `planets-run` (which must name the stars) is deleted at the end of each publish. A failed run keeps it for up to 3 days.
+`next_steps.json`, the old GitHub Pages copy leaves them out too, and `planets-run` (which must name the stars) is deleted at the end of each publish. A failed run keeps it for up to 3 days.
 
 ## Measured on real data, 2026-12-27
 | Test | Result |
