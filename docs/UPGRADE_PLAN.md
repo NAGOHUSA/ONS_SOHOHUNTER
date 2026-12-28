@@ -493,3 +493,5 @@ follow-ups and filed reports are single cards in it. The time range only trims f
 (`#watch/planets`). The menu is the same on every page. Planet results come first, with the explanation and the log in tabs. Pictures of held deep-sky
 spots are now kept (`pipeline/deep_sky/store.py`), and `deepsky.html#<id>` opens a held spot under "Waiting for proof". The rules for "you" and "watch"
 exist twice, in `items.js` and `scripts/next_steps.py` (menu number, live stream): change both.
+
+**2026-12-28, name.** The public name for all three searches is "Sky Hunt"; the sign-in page uses it too.
