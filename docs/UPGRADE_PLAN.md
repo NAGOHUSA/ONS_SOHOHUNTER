@@ -461,3 +461,7 @@ minutes of certificate warnings. Pages, sign-in and locked `/data` checked. `liv
 addresses are listed in `firebase/functions/members.js`; the `SITE_URL` line left in the `MEMBERS_ENV` variable is unused.
 GitHub Pages is still published as the way back: point the CNAME to `nagohusa.github.io` again. Once the new site has run
 well for a day or two, set the repository variable `PUBLISH_PAGES` to `false` and unpublish Pages in Settings.
+
+**2026-12-27, Planet Hunter.** New section `/planets`: a search of NASA TESS light curves for planets around other stars
+(`docs/PLANET_HUNTER.md`), 1,200 stars four times a day through `timer.yml`. One new file, `data/public/planets.json`, is
+readable without a sign-in, for the live stream. `hunter/http.py` now also retries downloads that are cut off half-way.

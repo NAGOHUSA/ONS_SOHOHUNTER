@@ -26,7 +26,7 @@ runs:
       run: |
         set -euo pipefail
         test -s data/index.json && test -s data/status.json || { echo "::error::data/ looks empty; refusing to sync"; exit 1; }
-        gcloud storage rsync data "gs://$BUCKET/data" --recursive --exclude='^(index|status|detections)\.json$|^deepsky/(registry|status)\.json$'
+        gcloud storage rsync data "gs://$BUCKET/data" --recursive --exclude='^(index|status|detections)\.json$|^(deepsky|planets)/(registry|status)\.json$|^public/'
         gcloud storage rsync data "gs://$BUCKET/data" --recursive --delete-unmatched-destination-objects
     # The site's data needs a sign-in. The owner's scheduled comet check has no sign-in, so it reads
     # this copy (text files only, no pictures) with `gh run download`. See docs/UPGRADE_PLAN.md.

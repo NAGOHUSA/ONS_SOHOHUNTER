@@ -43,7 +43,7 @@ exports.members = onRequest(
     if (!app) {
       const read = (n) => fs.readFileSync(path.join(__dirname, "pages", `${n}.html`), "utf8");
       app = createApp({ auth: getAuth(), store, files, sites: SITES, monitorKey: () => MONITOR_KEY.value(), log: logger,
-        pages: { welcome: read("welcome"), index: read("index"), detections: read("detections"), deepsky: read("deepsky") } });
+        pages: { welcome: read("welcome"), index: read("index"), detections: read("detections"), deepsky: read("deepsky"), planets: read("planets") } });
     }
     return app(req, res);
   });

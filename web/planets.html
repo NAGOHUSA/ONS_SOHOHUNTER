@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Planet Hunter · Worlds around other stars · Our Night Sky</title>
+<meta name="description" content="A daily search of NASA TESS starlight for the tiny dips a planet makes when it crosses its star, explained simply.">
+<meta name="theme-color" content="#070b12">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23ffb347'/%3E%3Ccircle cx='42' cy='36' r='8' fill='%23070b12'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+<style>
+.ph main { max-width: 1100px; width: 100%; margin: 0 auto; padding: 18px 16px 30px; display: flex; flex-direction: column; gap: 34px; }
+.ph h1 { font-size: clamp(26px, 5vw, 38px); line-height: 1.12; margin: 0; letter-spacing: -.01em; text-wrap: balance; }
+.ph h2 { font-size: 22px; margin: 0; } .ph p { margin: 0; max-width: 66ch; }
+.ph .lead { font-size: 17px; line-height: 1.5; color: #c6d1e4; margin-top: 10px; }
+.ph section { display: flex; flex-direction: column; gap: 14px; }
+.nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.nums div { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; }
+.nums b { display: block; font-size: 28px; line-height: 1.15; } .nums span { color: var(--mute); font-size: 13.5px; } .nums small { display: block; color: var(--mute); margin-top: 4px; }
+.demo { display: grid; grid-template-columns: 1.15fr 1fr; gap: 22px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.demo svg, .imp svg { width: 100%; height: auto; display: block; }
+.demo ol { margin: 0; padding-left: 20px; font-size: 16px; line-height: 1.5; color: #c6d1e4; } .demo li { margin: 0 0 8px; } .demo li b { color: var(--ink); }
+.demo label { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; color: var(--mute); margin-top: 10px; } .demo input { flex: 1; min-width: 140px; accent-color: var(--amber); height: 28px; }
+.imps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.imp { border-top: 1px solid var(--line2); padding-top: 10px; } .imp h3 { text-transform: none; letter-spacing: 0; font-size: 16px; color: var(--ink); margin: 8px 0 4px; } .imp p { color: var(--mute); font-size: 14px; }
+.work { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 16px; align-items: start; }
+.work > * { min-width: 0; }
+.picks { display: flex; flex-wrap: wrap; gap: 6px; } .picks .chip { min-height: 34px; } .picks b { color: var(--ink); margin-left: 4px; }
+#list { max-height: 640px; overflow-y: auto; }
+.pl { display: block; width: 100%; text-align: left; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); color: inherit; font: inherit; cursor: pointer; }
+.pl:hover { border-color: var(--line2); } .pl[aria-current="true"] { border-color: var(--amber); background: var(--panel2); }
+.pl b { font-size: 15px; } .pl span { display: block; color: var(--mute); font-size: 13px; }
+#detail { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+#detail h3 { text-transform: none; letter-spacing: 0; font-size: 20px; color: var(--ink); } #detail h4 { margin: 0 0 4px; font-size: 15px; }
+#detail .say { font-size: 16px; line-height: 1.5; color: #c6d1e4; }
+.chart { position: relative; } .chart svg { width: 100%; height: auto; display: block; touch-action: pan-y; } .chart text { fill: var(--mute); font: 12px system-ui, sans-serif; }
+.tip { position: absolute; pointer-events: none; background: #1b2942; border: 1px solid #3a5180; border-radius: 7px; padding: 4px 8px; font-size: 12.5px; white-space: nowrap; transform: translate(-50%, -120%); }
+.key { display: flex; gap: 16px; font-size: 13px; color: var(--mute); flex-wrap: wrap; } .key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; } .key i.l { height: 3px; width: 18px; border-radius: 2px; vertical-align: 3px; }
+.checks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; } .checks li { display: grid; grid-template-columns: 20px 1fr; gap: 6px; font-size: 14px; }
+.checks b { font-weight: 600; } .checks small { display: block; } .checks .y { color: var(--green); } .checks .n { color: var(--red); } .checks .w { color: var(--amber); }
+.scale { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; } .scale svg { width: 150px; height: 150px; flex: none; }
+.bars-d { overflow-x: auto; } #logTable td, #logTable th { white-space: nowrap; } #daily svg { max-width: 720px; }
+@media (max-width: 860px) { .demo, .work { grid-template-columns: 1fr; } .nums, .imps { grid-template-columns: 1fr 1fr; } .checks { grid-template-columns: 1fr; } #list { max-height: 330px; } .ph main { gap: 28px; } }
+@media (max-width: 430px) { .imps { grid-template-columns: 1fr; } .imp { display: grid; grid-template-columns: 120px 1fr; gap: 0 12px; } .imp svg { grid-row: 1 / 3; } .imp h3 { margin-top: 0; } }
+</style>
+</head>
+<body class="ph">
+<header class="top">
+  <a class="brand" href="./" aria-label="Comet Hunter home">
+    <svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true"><circle cx="32" cy="32" r="28" fill="#ffb347"/><circle cx="42" cy="36" r="7" fill="#070b12"/></svg>
+    <span><b>Planet Hunter</b><small>Worlds around other stars</small></span>
+  </a>
+  <nav class="seg sitenav" aria-label="Section">
+    <a href="detections.html">All detections</a>
+    <a href="./">Coronagraphs</a>
+    <a href="deepsky.html">Deep-Sky Blink</a>
+    <a href="planets.html" aria-current="page">Planet Hunter</a>
+  </nav>
+  <span class="health" id="health" data-level="load"><i></i><span id="healthText">Loading…</span></span>
+</header>
+
+<main>
+  <section>
+    <div><h1>Looking for planets around other stars</h1>
+      <p class="lead" id="today">Loading the latest scan…</p></div>
+    <div class="nums" id="nums"></div>
+  </section>
+
+  <section aria-labelledby="howT">
+    <h2 id="howT">How do you find a planet you can't see?</h2>
+    <div class="demo">
+      <div>
+        <svg viewBox="0 0 440 330" role="img" aria-label="A planet crosses its star while a graph of the star's brightness dips">
+          <defs><radialGradient id="sg"><stop offset="0" stop-color="#fff3d6"/><stop offset=".6" stop-color="#ffcf7d"/><stop offset="1" stop-color="#ff9f3d"/></radialGradient></defs>
+          <circle cx="220" cy="92" r="74" fill="url(#sg)"/>
+          <circle id="dPlanet" cx="60" cy="104" r="14" fill="#0a0f1a" stroke="#8ab4ff" stroke-width="1.5"/>
+          <line x1="30" y1="312" x2="420" y2="312" stroke="#2a3a54"/>
+          <text x="30" y="206" fill="#8b9bb5" font-size="13">Brightness of the star</text><text x="420" y="326" fill="#8b9bb5" font-size="12" text-anchor="end">time</text>
+          <path id="dGhost" fill="none" stroke="#2a3a54" stroke-width="2"/><path id="dLine" fill="none" stroke="#ffb347" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+          <circle id="dDot" r="5" fill="#ffb347"/>
+        </svg>
+        <label>Planet size <input type="range" id="dSize" min="4" max="26" value="14" aria-label="Planet size"><button class="chip" id="dPlay" aria-pressed="true">Pause</button></label>
+      </div>
+      <ol>
+        <li><b>Stare at a star.</b> NASA's TESS telescope measures its light every two minutes for about a month.</li>
+        <li><b>Wait for a tiny dip.</b> When a planet passes in front, it blocks a little light. Drag the slider: a bigger planet makes a deeper dip.</li>
+        <li><b>Wait for it again.</b> A planet goes round and round, so the dip must come back like clockwork. The time between dips is that planet's year.</li>
+        <li><b>Try to prove it wrong.</b> Most dips are not planets. Ours must pass 14 checks before we call it a lead.</li>
+      </ol>
+    </div>
+    <h2 style="margin-top:12px">What can fool us?</h2>
+    <div class="imps">
+      <div class="imp"><svg viewBox="0 0 200 110" aria-hidden="true"><circle cx="78" cy="34" r="24" fill="#ffcf7d"/><circle cx="118" cy="40" r="17" fill="#ff8f5a"/><path d="M8 80H48L56 104L64 80H112L118 90L124 80H192" fill="none" stroke="#ffb347" stroke-width="2.5"/></svg><h3>Two stars</h3><p>One star passing another makes a big dip, then a smaller one. A planet has no light of its own, so there is no second dip.</p></div>
+      <div class="imp"><svg viewBox="0 0 200 110" aria-hidden="true"><circle cx="100" cy="34" r="26" fill="#ffcf7d"/><circle cx="92" cy="28" r="5" fill="#b5651d"/><circle cx="108" cy="42" r="4" fill="#b5651d"/><path d="M8 84C30 70 44 70 62 84S96 100 114 84S148 70 166 84S186 96 192 92" fill="none" stroke="#ffb347" stroke-width="2.5"/></svg><h3>A spotty star</h3><p>Dark spots turn in and out of view. That makes gentle waves, not sharp dips.</p></div>
+      <div class="imp"><svg viewBox="0 0 200 110" aria-hidden="true"><circle cx="86" cy="34" r="24" fill="#ffcf7d"/><circle cx="124" cy="22" r="6" fill="#ff8f5a"/><circle cx="102" cy="34" r="44" fill="none" stroke="#8ab4ff" stroke-dasharray="4 4"/><path d="M8 88H84L88 96H112L116 88H192" fill="none" stroke="#ffb347" stroke-width="2.5"/></svg><h3>A neighbor</h3><p>TESS sees blurry. A dip may belong to the star next door, so we check that the light doesn't shift sideways.</p></div>
+      <div class="imp"><svg viewBox="0 0 200 110" aria-hidden="true"><rect x="86" y="22" width="28" height="22" rx="3" fill="#8b9bb5"/><rect x="50" y="26" width="32" height="14" fill="#8ab4ff"/><rect x="118" y="26" width="32" height="14" fill="#8ab4ff"/><path d="M92 50l-5 10M108 50l5 10M100 50v11" stroke="#ff7a7a" stroke-width="2"/><path d="M8 86H70L73 102L80 82L86 86H192" fill="none" stroke="#ffb347" stroke-width="2.5"/></svg><h3>The telescope itself</h3><p>TESS fires small thrusters to stay steady. The jolt can look like a dip, so we compare the times.</p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="resT">
+    <h2 id="resT">What we found</h2>
+    <div class="picks" id="picks" role="group" aria-label="Show"></div>
+    <p class="muted" id="pickNote"></p>
+    <div class="work"><div id="list" class="list"></div><div id="detail"><p class="muted">Loading…</p></div></div>
+  </section>
+
+  <section aria-labelledby="logT">
+    <h2 id="logT">Daily log</h2>
+    <div class="chart" id="daily"></div>
+    <div class="bars-d"><table class="t" id="logTable"></table></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span>Light curves: NASA TESS mission, MAST at STScI. Known worlds: NASA Exoplanet Archive, ExoFOP. Double stars: TESS Eclipsing Binary Catalog.</span>
+  <span><a href="./">Comet Hunter</a> · <a href="https://ournightsky.us" target="_blank" rel="noopener">Our Night Sky</a> · <a href="https://github.com/NAGOHUSA/ONS_SOHOHUNTER/blob/main/docs/PLANET_HUNTER.md" target="_blank" rel="noopener">How it is built</a></span>
+</footer>
+<script type="module" src="js/planets.js"></script>
+<script type="module" src="js/support.js"></script>
+</body>
+</html>

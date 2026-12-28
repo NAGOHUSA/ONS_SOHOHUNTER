@@ -1,0 +1,48 @@
+# Planet Hunter
+
+Searches NASA TESS starlight for the small, repeating dips a planet makes when it crosses its star.
+Page: `/planets` (members). Stream: the `planets` screen of Our Night Sky, fed by one public summary.
+
+```
+pipeline/planets/tess.py      which stars were watched, file addresses (MAST's open S3 bucket), reading a light curve
+pipeline/planets/search.py    trend removal (0.9 day biweight), 10 minute bins, box least squares search, 0.6 to 13 days
+pipeline/planets/vet.py       the 14 checks, each with its reason in plain words; repeat_in() = the second month
+pipeline/planets/catalogs.py  confirmed planets, TOI, CTOI, TESS eclipsing binaries, NASA's own signal list (TCE)
+pipeline/planets/run.py       scan | merge
+scripts/alert_planets.py      phone / e-mail for a new lead
+web/planets.html, web/js/planets.js
+.github/workflows/planet_hunt.yml   1,200 stars a run, started by timer.yml every 6 hours (no cron line)
+```
+
+    python -m pipeline.planets.run scan --data /tmp/d --run-dir /tmp/r --stars 40 --sector 107     # test, cursor untouched
+    python -m pipeline.planets.run merge --data /tmp/d --run-dir /tmp/r --public /tmp/d/public.json
+
+## Classes
+| Class | Meaning |
+|---|---|
+| `lead` | Passed all 14 checks, on no list, and the same dip is there in another month. Not a discovery. |
+| `planet`, `candidate` | Already known (period within 0.6 %, or a simple multiple). Proof that the search works. |
+| `held` | Good so far, but unprovable today: only one month of data, unknown star size, or a catalogue that could not be read. Looked at again weekly. |
+| `double`, `impostor`, `spill` | Two stars; failed a check; light of a known neighbour. |
+
+A lead is never made while any catalogue failed to load.
+
+## Data (`data/planets/`, never in git)
+`status.json` (totals, 90 days by New York date), `registry.json`, `curves/<id>.json`, `cursor.json`, `signals.json` (every strong
+signal, to spot the same dip on two stars), `alerted.json`. `data/public/planets.json` is readable without a sign-in
+(`PUBLIC_FEED` in `firebase/functions/lib/app.js`): counts and already known planets; a lead appears without its star.
+The GitHub `site-data` and `planets-run` artifacts do hold it, and anyone with a GitHub account can download those.
+
+## Measured on real data, 2026-12-27
+| Test | Result |
+|---|---|
+| 2,500 stars of sector 108, blind | 14 confirmed planets and 33 candidates re-found, 0 leads, 0 held |
+| First 1,500 of them: known worlds with periods 0.6 to 9 days | 25 of 35 re-found; the misses are mostly small or shallow |
+| Those 25 against the checks | 17 pass every check; the rest mostly lack a star size, have uneven dips or look like two stars |
+| Those 17 treated as unknown, checked in other months | 17 of 17 confirmed |
+
+## What it cannot do
+* Planets about Earth's size around Sun-like stars, and periods over about 9 days (three dips must fit in one month).
+* These stars were chosen by NASA and searched by its own pipeline and by many people. A new find is a long shot;
+  `nasa: true` on a lead means NASA's search flagged the dip as well.
+* The checks cannot rule out every blend: TESS pixels are 21 arcseconds wide. Follow-up with a sharper telescope decides.

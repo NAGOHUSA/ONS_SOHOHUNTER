@@ -6,6 +6,7 @@ beyond Python itself.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import random
 import time
@@ -117,7 +118,7 @@ class HttpClient:
                 if e.code in (400, 401, 403, 404, 410):      # will not get better by retrying
                     raise HttpError(url, e.code, f"HTTP {e.code}") from None
                 last_err = e
-            except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
+            except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError, OSError) as e:   # HTTPException: cut off half-way
                 last_err = e
             if attempt < self.retries:
                 time.sleep(self.backoff * (2 ** attempt) * random.uniform(0.7, 1.3))

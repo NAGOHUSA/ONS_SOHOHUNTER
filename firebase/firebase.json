@@ -90,6 +90,20 @@
         }
       },
       {
+        "source": "/planets",
+        "function": {
+          "functionId": "members",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/planets.html",
+        "function": {
+          "functionId": "members",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/account",
         "function": {
           "functionId": "members",

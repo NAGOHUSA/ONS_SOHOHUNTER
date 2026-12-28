@@ -246,3 +246,6 @@ ol.check { margin: 8px 0 0; padding-left: 18px; color: var(--mute); font-size: 1
 .sub .l1 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .sub .l2, .sub .l3 { font-size: 13px; } .sub .l2 { color: var(--mute); }
 .sub-links { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; }
+
+/* four sections: the menu must fit a phone */
+@media (max-width: 560px) { .sitenav { order: 5; width: 100%; } .sitenav a { flex: 1; text-align: center; padding: 8px 4px; font-size: 12px; } }

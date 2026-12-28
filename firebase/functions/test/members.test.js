@@ -1,7 +1,8 @@
 const test = require("node:test"), assert = require("node:assert"), http = require("node:http");
 const { createApp } = require("../lib/app");
 const NOW = Date.parse("2026-12-27T22:30:00Z"), SITE = "https://comets.ournightsky.us", KEY = "k".repeat(40);
-const FILES = { "status.json": {}, "detections.json": { detections: [1, 2] }, "deepsky/registry.json": {}, "strips/a.png": 1 };
+const FILES = { "status.json": {}, "detections.json": { detections: [1, 2] }, "deepsky/registry.json": {}, "strips/a.png": 1, "planets/registry.json": {} };
+const OPEN = "public/planets.json";
 
 function world() {
   const members = {};
@@ -10,8 +11,8 @@ function world() {
       verifyIdToken: async (t) => { const [uid, prov, age] = t.split("|"); if (!uid) throw 1; return { uid, email: "g@x", auth_time: NOW / 1000 - Number(age || 0), firebase: { sign_in_provider: prov, identities: { "google.com": ["sub1"] } } }; },
       createSessionCookie: async (t) => t.split("|")[0] },
     store: { touchMember: async (u, p) => { members[u] = { ...members[u], ...p }; } },
-    files: { read: async (p) => (p in FILES ? Buffer.from(JSON.stringify(FILES[p])) : null) }, sites: [SITE], monitorKey: () => KEY,
-    pages: { welcome: "TEASER", index: "APP", detections: "DET", deepsky: "DEEP" }, now: () => NOW, log: { info() {}, error() {} } });
+    files: { read: async (p) => (p === OPEN ? Buffer.from("{}") : p in FILES ? Buffer.from(JSON.stringify(FILES[p])) : null) }, sites: [SITE], monitorKey: () => KEY,
+    pages: { welcome: "TEASER", index: "APP", detections: "DET", deepsky: "DEEP", planets: "PLANETS" }, now: () => NOW, log: { info() {}, error() {} } });
   return { app, members };
 }
 async function call(handler, path, { method = "GET", headers = {}, body } = {}) {      // real HTTP, same res helpers as Cloud Functions
@@ -31,7 +32,7 @@ const login = (idToken, origin = SITE) => ({ method: "POST", headers: { origin, 
 
 test("signed out or forged cookie: teaser page, every data file refused", async () => {
   const w = world();
-  for (const p of ["/", "/detections", "/deepsky.html"]) assert.equal((await call(w.app, p)).text, "TEASER");
+  for (const p of ["/", "/detections", "/deepsky.html", "/planets"]) assert.equal((await call(w.app, p)).text, "TEASER");
   for (const p of Object.keys(FILES)) { assert.equal((await call(w.app, `/data/${p}`)).code, 401, p); assert.equal((await call(w.app, `/data/${p}`, as("forged"))).code, 401, p); }
 });
 test("sign in, use everything, sign out", async () => {
@@ -58,4 +59,11 @@ test("path tricks, missing files, monitor key", async () => {
   const mon = (k) => ({ headers: { authorization: `Bearer ${k}` } });
   assert.equal((await call(w.app, "/data/detections.json", mon(KEY))).code, 200);
   assert.equal((await call(w.app, "/data/detections.json", mon("z".repeat(40)))).code, 401);
+});
+test("the stream's summary is open to all, its neighbours are not", async () => {
+  const w = world(), r = await call(w.app, `/data/${OPEN}`);
+  assert.equal(r.code, 200); assert.equal(r.headers.get("access-control-allow-origin"), "*");
+  for (const p of ["public/other.json", "public/planets.json/x", "planets/registry.json", "public%2f..%2fstatus.json"]) assert.notEqual((await call(w.app, `/data/${p}`)).code, 200, p);
+  w.members.p = {}; assert.equal((await call(w.app, "/planets", as("p"))).text, "PLANETS");
+  assert.equal((await call(w.app, "/data/status.json", as("p"))).headers.get("access-control-allow-origin"), null);
 });

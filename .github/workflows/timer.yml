@@ -61,6 +61,14 @@ jobs:
           echo "last deep-sky scan $last ($age_min min ago)"
           if [ "$age_min" -ge 170 ]; then gh workflow run deep_sky_tile_scan.yml -R "$REPO" --ref main || echo "::warning::deep-sky dispatch failed"; fi
 
+      - name: Planet hunt when due (every 6 hours)
+        if: steps.guard.outputs.go == 'true'
+        run: |
+          last=$(gh api "repos/$REPO/actions/workflows/planet_hunt.yml/runs?per_page=1" --jq '.workflow_runs[0].created_at // "1970-01-01T00:00:00Z"' || echo "1970-01-01T00:00:00Z")
+          age_min=$(( ( $(date -u +%s) - $(date -u -d "$last" +%s) ) / 60 ))
+          echo "last planet hunt $last ($age_min min ago)"
+          if [ "$age_min" -ge 350 ]; then gh workflow run planet_hunt.yml -R "$REPO" --ref main || echo "::warning::planet hunt dispatch failed"; fi
+
       - name: Weekly accuracy check when due
         if: steps.guard.outputs.go == 'true'
         run: |
