@@ -450,3 +450,7 @@ frames are 6 h old. When frames cannot be fetched the label stays and the card s
 JPL check had been skipped, one a real one-night source ZTF had already recorded (ZTF21aalwtie), the rest noise and glare.
 Uncataloged leads now need proof of motion and a finished JPL check (`pipeline/deep_sky/confirm.py`), skipped checks are
 retried, and ZTF exposures are spread over the night. See DEEP_SKY_PIPELINE.md, section 4.
+
+**2026-12-27, JSON copy for scheduled checks.** Every publish also keeps a `site-data` artifact (the JSON of `data/`, no
+pictures, 2 days), because the site's own `/data` needs a sign-in. The scheduled comet check reads the newest one with
+`gh`. The repository is public, so anyone with a GitHub account could download it too.
