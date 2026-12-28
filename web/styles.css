@@ -217,7 +217,8 @@ ol.check { margin: 8px 0 0; padding-left: 18px; color: var(--mute); font-size: 1
 .det { --k: var(--mute); display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); }
 .det.you { --k: var(--amber); border-color: rgba(255,179,71,.55); } .det.watch { --k: var(--blue); } .det.filed { --k: var(--violet); } .det.known { --k: var(--green); }
 a.det:hover { text-decoration: none; border-color: var(--k); background: var(--panel2); }
-.det .dot { width: 84px; height: 84px; border-radius: 7px; background: #05070b right center / auto 100% no-repeat; image-rendering: pixelated; border: 1px solid var(--line2); overflow: hidden; }
+.det .dot { width: 84px; height: 84px; border-radius: 7px; position: relative; display: grid; place-items: center; background: #05070b; border: 1px solid var(--line2); overflow: hidden; }
+.det .dot small { font-size: 11px; color: var(--dim); } .det .dot i { position: absolute; inset: 0; background: right center / auto 100% no-repeat; image-rendering: pixelated; } .det .dot svg { display: block; background: #05070b; }
 .det .txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .det .l0 { display: flex; align-items: center; gap: 8px; color: var(--mute); font-size: 12.5px; } .det .sc { margin-left: auto; font: 600 13px var(--mono); }
 .det .l1 { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 15px; } .det .l2 { color: var(--mute); font-size: 12.5px; } .det .l3 { font-size: 13px; }

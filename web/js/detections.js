@@ -50,7 +50,7 @@ function card(i) {
   if (i.href) a.href = i.href;
   if (i.ext) { a.target = "_blank"; a.rel = "noopener"; }
   const tags = i.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("") + (i.verdict ? `<span class="tag ${esc(i.verdict)}">${esc(i.verdict)}</span>` : "");
-  a.innerHTML = `<span class="dot ${i.program}" ${picture(i.pic)}></span>
+  a.innerHTML = `<span class="dot"><small>no picture</small><i ${picture(i.pic)}></i></span>
     <span class="txt"><span class="l0"><i class="flag">${LABEL[i.state]}</i>${PROGRAM[i.program]}${i.score != null ? `<span class="sc" title="Score out of 100">${i.score}</span>` : ""}</span>
     <span class="l1"><b>${esc(i.title)}</b>${tags}</span>
     <span class="l2">${esc([when(i), i.line].filter(Boolean).join(" · "))}</span>
