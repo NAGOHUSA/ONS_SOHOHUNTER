@@ -465,3 +465,7 @@ well for a day or two, set the repository variable `PUBLISH_PAGES` to `false` an
 **2026-12-27, Planet Hunter.** New section `/planets`: a search of NASA TESS light curves for planets around other stars
 (`docs/PLANET_HUNTER.md`), 1,200 stars four times a day through `timer.yml`. One new file, `data/public/planets.json`, is
 readable without a sign-in, for the live stream. `hunter/http.py` now also retries downloads that are cut off half-way.
+
+**2026-12-28, public summary for the stream.** The member login had locked out the stream's comet and Deep Sky Hunter screens. `scripts/public_summary.py`
+now writes `data/public/stream.json` and `data/public/img/` on every publish; with `planets.json` they are the only data readable without
+a sign-in (`OPEN` in `firebase/functions/lib/app.js`). A lead is listed without its time, position, id or star field; ruled-out detections only as counts.

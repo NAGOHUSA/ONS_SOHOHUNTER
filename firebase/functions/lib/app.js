@@ -4,7 +4,8 @@ const zlib = require("node:zlib");
 const crypto = require("node:crypto");
 const A = require("./access");
 
-const PUBLIC_FEED = "public/planets.json";
+// The only data anyone may read: two summaries written for the live stream, and the pictures they name.
+const OPEN = /^public\/(?:(?:planets|stream)\.json|img\/[0-9a-f]{16}\.webp)$/;
 const SESSION_DAYS = 14;                 // Firebase's maximum for a session cookie
 const TYPES = { json: "application/json", png: "image/png", webp: "image/webp", jpg: "image/jpeg", jpeg: "image/jpeg" };
 
@@ -46,15 +47,14 @@ function createApp(deps) {
     res.set("Cache-Control", "private, no-store");
     const path = A.cleanPath(raw);
     if (!path) return json(res, 400, { error: "bad_path" });
-    // One summary written for everybody: the live stream shows it. Counts and already published planets, no lead's star.
-    const open = path === PUBLIC_FEED;
+    const open = OPEN.test(path);
     if (!open && !isMonitor(req) && !(await currentUser(req))) return json(res, 401, { error: "sign_in" });
     let body = await files.read(path);
     if (!body) return json(res, 404, { error: "not_found" });
     const ext = path.split(".").pop();
     res.set("Content-Type", TYPES[ext] || "application/octet-stream").set("X-Content-Type-Options", "nosniff");
     if (ext !== "json") res.set("Cache-Control", "private, max-age=86400");
-    if (open) res.set("Cache-Control", "public, max-age=600").set("Access-Control-Allow-Origin", "*");
+    if (open) res.set("Cache-Control", ext === "json" ? "public, max-age=600" : "public, max-age=86400").set("Access-Control-Allow-Origin", "*");
     if (ext === "json" && /\bgzip\b/.test(req.headers["accept-encoding"] || "")) { body = zlib.gzipSync(body); res.set("Content-Encoding", "gzip"); }
     return res.status(200).send(body);
   }

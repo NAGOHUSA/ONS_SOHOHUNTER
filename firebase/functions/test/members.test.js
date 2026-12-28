@@ -2,7 +2,7 @@ const test = require("node:test"), assert = require("node:assert"), http = requi
 const { createApp } = require("../lib/app");
 const NOW = Date.parse("2026-12-27T22:30:00Z"), SITE = "https://comets.ournightsky.us", KEY = "k".repeat(40);
 const FILES = { "status.json": {}, "detections.json": { detections: [1, 2] }, "deepsky/registry.json": {}, "strips/a.png": 1, "planets/registry.json": {} };
-const OPEN = "public/planets.json";
+const PIC = "public/img/0123456789abcdef.webp", OPEN = ["public/planets.json", "public/stream.json", PIC];
 
 function world() {
   const members = {};
@@ -11,7 +11,7 @@ function world() {
       verifyIdToken: async (t) => { const [uid, prov, age] = t.split("|"); if (!uid) throw 1; return { uid, email: "g@x", auth_time: NOW / 1000 - Number(age || 0), firebase: { sign_in_provider: prov, identities: { "google.com": ["sub1"] } } }; },
       createSessionCookie: async (t) => t.split("|")[0] },
     store: { touchMember: async (u, p) => { members[u] = { ...members[u], ...p }; } },
-    files: { read: async (p) => (p === OPEN ? Buffer.from("{}") : p in FILES ? Buffer.from(JSON.stringify(FILES[p])) : null) }, sites: [SITE], monitorKey: () => KEY,
+    files: { read: async (p) => (OPEN.includes(p) || p === "public/img-used.json" ? Buffer.from("{}") : p in FILES ? Buffer.from(JSON.stringify(FILES[p])) : null) }, sites: [SITE], monitorKey: () => KEY,
     pages: { welcome: "TEASER", index: "APP", detections: "DET", deepsky: "DEEP", planets: "PLANETS" }, now: () => NOW, log: { info() {}, error() {} } });
   return { app, members };
 }
@@ -60,10 +60,10 @@ test("path tricks, missing files, monitor key", async () => {
   assert.equal((await call(w.app, "/data/detections.json", mon(KEY))).code, 200);
   assert.equal((await call(w.app, "/data/detections.json", mon("z".repeat(40)))).code, 401);
 });
-test("the stream's summary is open to all, its neighbours are not", async () => {
-  const w = world(), r = await call(w.app, `/data/${OPEN}`);
-  assert.equal(r.code, 200); assert.equal(r.headers.get("access-control-allow-origin"), "*");
-  for (const p of ["public/other.json", "public/planets.json/x", "planets/registry.json", "public%2f..%2fstatus.json"]) assert.notEqual((await call(w.app, `/data/${p}`)).code, 200, p);
+test("the stream's summaries are open to all, its neighbours are not", async () => {
+  const w = world();
+  for (const p of OPEN) { const r = await call(w.app, `/data/${p}`); assert.equal(r.code, 200, p); assert.equal(r.headers.get("access-control-allow-origin"), "*"); }
+  for (const p of ["public/other.json", "public/img-used.json", "public/img/x.webp", "public/img/0123456789abcdef.webp.json", "x/public/stream.json", "strips/a.png", "public/planets.json/x", "planets/registry.json", "public%2f..%2fstatus.json"]) assert.notEqual((await call(w.app, `/data/${p}`)).code, 200, p);
   w.members.p = {}; assert.equal((await call(w.app, "/planets", as("p"))).text, "PLANETS");
   assert.equal((await call(w.app, "/data/status.json", as("p"))).headers.get("access-control-allow-origin"), null);
 });

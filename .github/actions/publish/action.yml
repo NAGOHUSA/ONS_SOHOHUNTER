@@ -17,6 +17,10 @@ runs:
     - name: Withdraw ruled-out deep-sky leads
       shell: bash
       run: python scripts/withdraw_deepsky.py data/deepsky
+    # What the public live stream may show. A failure here leaves the last summary in place and never stops a publish.
+    - name: Public summary for the live stream
+      shell: bash
+      run: python scripts/public_summary.py data || echo "::warning::public summary failed; the previous one stays"
     # Files first, the index files last, so a reader never sees an index that points at a missing file.
     - name: Copy data to the private bucket
       if: inputs.members-bucket != ''
@@ -26,7 +30,7 @@ runs:
       run: |
         set -euo pipefail
         test -s data/index.json && test -s data/status.json || { echo "::error::data/ looks empty; refusing to sync"; exit 1; }
-        gcloud storage rsync data "gs://$BUCKET/data" --recursive --exclude='^(index|status|detections)\.json$|^(deepsky|planets)/(registry|status)\.json$|^public/'
+        gcloud storage rsync data "gs://$BUCKET/data" --recursive --exclude='^(index|status|detections)\.json$|^(deepsky|planets)/(registry|status)\.json$|^public/[^/]*\.json$'
         gcloud storage rsync data "gs://$BUCKET/data" --recursive --delete-unmatched-destination-objects
     # The site's data needs a sign-in. The owner's scheduled comet check has no sign-in, so it reads
     # this copy (text files only, no pictures) with `gh run download`. See docs/UPGRADE_PLAN.md.
