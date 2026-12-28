@@ -62,6 +62,11 @@ jobs:
     needs: scan
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+      actions: write         # delete the run artifact below
     concurrency:
       group: site
       cancel-in-progress: false
@@ -95,3 +100,11 @@ jobs:
         with:
           members-bucket: ${{ vars.MEMBERS_BUCKET }}
           pages: ${{ vars.PUBLISH_PAGES || 'true' }}
+      # Anyone with a GitHub account can download artifacts of a public repository, and this one names the stars.
+      - name: Remove the run artifact
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name=="planets-run") | .id')
+          for id in $ids; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"; done

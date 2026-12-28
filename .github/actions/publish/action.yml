@@ -38,7 +38,11 @@ runs:
       uses: actions/upload-artifact@v4
       with:
         name: site-data
-        path: data/**/*.json
+        # Planet leads name their star, and anyone with a GitHub account can download this copy.
+        path: |
+          data/**/*.json
+          !data/planets/**
+          !data/next_steps.json
         retention-days: 2
         overwrite: true
         if-no-files-found: error

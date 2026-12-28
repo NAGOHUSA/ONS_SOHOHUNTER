@@ -1,6 +1,7 @@
 // Planet Hunter page. Reads data/planets/{status,registry}.json and one curves/<id>.json per dip that is opened.
 import { dataUrl, fmtAge } from "./data.js";
 import { planet, tone } from "./items.js";
+import { choices, renderTeam, stage } from "./teamup.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -28,6 +29,7 @@ async function getJson(rel, fresh = true) {
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.json();
 }
+const getText = async (rel) => { const r = await fetch(dataUrl(rel)); if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); };
 
 // ---------------------------------------------------------------- plain words
 const day = (p) => (p < 2 ? `${Math.round(p * 24)} hours` : `${p.toFixed(1)} days`);
@@ -114,6 +116,8 @@ function renderList() {
     : `<div class="empty">${st.group === "lead" ? "No leads yet. Finding none is the normal result, and we would rather show nothing than something wrong." : "Nothing here yet."}</div>`;
 }
 
+const csvOf = (i, c) => `# ${nameOf(i)}, TIC ${i.star.tic}, TESS sector ${i.sector}\n# period_d ${i.period}, first_dip_bjd ${i.t0 + 2457000}, duration_h ${i.dur_h}, depth_ppm ${i.depth_ppm}\n# Source: NASA TESS (MAST), trend removed by Our Night Sky Planet Hunter\nbtjd,relative_flux\n${c.month.map(([x, y]) => `${x},${(1 + y / 1e6).toFixed(6)}`).join("\n")}`;
+
 async function select(id) {
   const i = st.items.find((x) => x.id === id);
   if (!i) return;
@@ -128,7 +132,8 @@ async function select(id) {
       return `<li><span class="${ok ? "y" : wait ? "w" : "n"}" aria-label="${ok ? "passed" : wait ? "waiting" : "failed"}">${ok ? "✓" : wait ? "…" : "✗"}</span><div><b>${n}</b><small>${esc(w)}</small></div></li>`; }).join("")}</ul>
       ${i.class === "planet" || i.class === "candidate" ? `<p class="muted">Known objects are listed even when a check fails. It shows where our checks are stricter than nature.</p>` : ""}</div>
     ${mon?.tested?.length ? `<div><h4>Other months</h4><p class="muted">${mon.tested.map((m) => `Sector ${m.sector}: ${m.ok ? "same dip found" : "not clearly there"} (${(m.depth_ppm / 1e4).toFixed(3)}%)`).join(" · ")}</p></div>` : ""}
-    ${i.class === "lead" ? `<div class="callout warn">This is a lead, not a discovery. ${i.nasa ? "NASA's own search flagged this dip too, but it is not on the public candidate list, so experts may already have turned it down." : ""} Next step: look it up on ExoFOP, then ask for follow-up observations.</div>` : ""}
+    ${i.class === "lead" ? `<div class="callout warn">This is a lead, not a discovery. ${i.nasa ? "NASA's own search flagged this dip too, but it is not on the public candidate list, so experts may already have turned it down." : ""} An astronomer has to confirm it.</div>` : ""}
+    ${stage(i) ? `<div class="row"><a class="btn" href="#team:${esc(id)}">Find a partner for this one</a></div>` : ""}
     <details><summary>All the numbers</summary><table class="t"><tr><th>Time between dips</th><td>${i.period} days</td></tr><tr><th>First dip in this data</th><td>BJD ${(i.t0 + 2457000).toFixed(4)}</td></tr><tr><th>Dip length</th><td>${i.dur_h} hours</td></tr><tr><th>Depth</th><td>${n0(i.depth_ppm)} ppm</td></tr>
       <tr><th>Signal to noise</th><td>${i.snr} (${i.dips} dips)</td></tr><tr><th>Width, our estimate</th><td>${i.rp ? i.rp + " Earths" : "unknown"}</td></tr>${i.match?.rade ? `<tr><th>Width, published</th><td>${i.match.rade.toFixed(1)} Earths</td></tr>` : ""}
       <tr><th>Star</th><td>TIC ${t.tic} · mag ${t.tmag ?? "?"} · RA ${t.ra} Dec ${t.dec}</td></tr><tr><th>TESS sector</th><td>${i.sector}</td></tr></table></details>
@@ -142,8 +147,7 @@ async function select(id) {
     const a = c.month[0][0];
     chart($("#cMonth"), { points: c.month.map(([x, y]) => [x - a, y]), marks: c.mids.map((m) => m - a), xlab: "days", ylab: "Brightness over the month", xfmt: (v, long) => (long ? `day ${v.toFixed(1)}` : `${+v.toFixed(1)}`), H: 190 });
     $("#csv").onclick = () => {
-      const head = `# ${nameOf(i)}, TIC ${t.tic}, TESS sector ${i.sector}\n# period_d ${i.period}, first_dip_bjd ${i.t0 + 2457000}, duration_h ${i.dur_h}, depth_ppm ${i.depth_ppm}\n# Source: NASA TESS (MAST), trend removed by Our Night Sky Planet Hunter\nbtjd,relative_flux\n`;
-      const url = URL.createObjectURL(new Blob([head + c.month.map(([x, y]) => `${x},${(1 + y / 1e6).toFixed(6)}`).join("\n")], { type: "text/csv" }));
+      const url = URL.createObjectURL(new Blob([csvOf(i, c)], { type: "text/csv" }));
       const el = Object.assign(document.createElement("a"), { href: url, download: `${id}.csv` }); el.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
   } catch { $("#cFold").innerHTML = `<p class="muted">The graph could not be loaded.</p>`; $("#csv").remove(); }
@@ -185,12 +189,15 @@ function renderLog() {
 // ---------------------------------------------------------------- tabs
 function openTab(t) {
   document.querySelectorAll("#phTabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === t));
-  for (const k of ["results", "how", "log"]) $(`#tab-${k}`).hidden = k !== t;
+  for (const k of ["results", "team", "how", "log"]) $(`#tab-${k}`).hidden = k !== t;
+  if (t === "team" && st.items.length && !st.teamed) team();
   if (t === "log" && st.status) renderLog();                 // its chart needs the width of a visible page
 }
 $("#phTabs").onclick = (e) => { const t = e.target.closest("[data-tab]")?.dataset.tab; if (t) openTab(t); };
-const wanted = () => st.items.find((i) => i.id === decodeURIComponent(location.hash.slice(1)));
-const show = (i) => { openTab("results"); st.group = i.class; renderList(); select(i.id); $("#list [aria-current=true]")?.scrollIntoView({ block: "nearest" }); if (innerWidth <= 860) $("#detail").scrollIntoView({ block: "start" }); };
+const team = (id) => { st.teamed = true; return renderTeam($("#team"), { items: st.items, id, getJson, getText, chart, nameOf, checks: CHECKS, csv: csvOf, open: (x) => { history.replaceState(null, "", `#team:${x}`); team(x); } }); };
+const hash = () => decodeURIComponent(location.hash.slice(1));
+const wanted = () => st.items.find((i) => i.id === hash().replace(/^team:/, ""));
+const show = (i) => { if (hash().startsWith("team:")) { st.teamed = true; openTab("team"); team(i.id); scrollTo(0, 0); return; } openTab("results"); st.group = i.class; renderList(); select(i.id); $("#list [aria-current=true]")?.scrollIntoView({ block: "nearest" }); if (innerWidth <= 860) $("#detail").scrollIntoView({ block: "start" }); };
 addEventListener("hashchange", () => { const i = wanted(); if (i) show(i); });
 
 $("#picks").onclick = (e) => { const b = e.target.closest("[data-g]"); if (!b) return; st.group = b.dataset.g; renderList(); const f = inGroup(st.group)[0]; if (f) select(f.id); };
@@ -199,7 +206,7 @@ $("#list").onclick = (e) => { const b = e.target.closest("[data-id]"); if (b) { 
 try {
   const [status, reg] = await Promise.all([getJson("planets/status.json"), getJson("planets/registry.json")]);
   st.status = status; st.items = reg.items;
-  renderTop();
+  renderTop(); $("#teamN").textContent = choices(st.items).length || "";
   const want = wanted();
   if (want) show(want);                                      // came from the dashboard or an alert
   else {

@@ -32,7 +32,9 @@ A lead is never made while any catalogue failed to load.
 `status.json` (totals, 90 days by New York date), `registry.json`, `curves/<id>.json`, `cursor.json`, `signals.json` (every strong
 signal, to spot the same dip on two stars), `alerted.json`. `data/public/planets.json` is readable without a sign-in
 (`PUBLIC_FEED` in `firebase/functions/lib/app.js`): counts and already known planets; a lead appears without its star.
-The GitHub `site-data` and `planets-run` artifacts do hold it, and anyone with a GitHub account can download those.
+`proof/<id>.<lead|held>.json` + `proof/index.json`: the dated reports, see "Team up".
+Anyone with a GitHub account can download this repository's artifacts, so `site-data` leaves out `data/planets` and
+`next_steps.json`, and `planets-run` (which must name the stars) is deleted at the end of each publish. A failed run keeps it for up to 3 days.
 
 ## Measured on real data, 2026-12-27
 | Test | Result |
@@ -73,6 +75,15 @@ Tested on real data: all four are ruled out, and none of 63 re-found confirmed p
 Stars brighter than magnitude 7 skip the pixel check, because their light spills over too many pixels.
 
 Raise `GATE` in run.py whenever the checks get stricter: older leads and held dips are then judged again in the next run.
+
+## Team up (2026-12-28)
+ExoFOP takes community candidates only after a journal has published them, so credit comes from working with a team that publishes.
+* **Proof report.** `pipeline/planets/proof.py` writes one file per lead when it is found and never changes it. `index.json` holds the SHA-256 of each
+  file; the fingerprint (never the star) also goes in the public log and in the owner's alert, as outside records of the date. A held dip that lacks only
+  the second month gets one too, and a second file if it becomes a lead.
+* **The tab** (`web/js/teamup.js`, address `planets.html#team:<id>`): last look-ups, the report (PDF, data file, CSV), who fits, a first e-mail that does
+  not name the star or give exact numbers (`tests/js/teamup.test.mjs` checks this), and a second one with everything. Nothing is sent by the site.
+* `stage()` exists in both files: change both. Contacts are in `partners()`; look them up again now and then and change `CHECKED`.
 
 ## What it cannot do
 * Planets about Earth's size around Sun-like stars, and periods over about 9 days (three dips must fit in one month).

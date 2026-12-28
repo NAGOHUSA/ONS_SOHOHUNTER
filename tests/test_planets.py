@@ -1,4 +1,5 @@
 """Planet Hunter: made-up stars with known answers, no network."""
+import hashlib
 import json
 from types import SimpleNamespace
 
@@ -225,3 +226,25 @@ def test_variable_star_list_and_its_copy():
     assert catalogs.variable(SimpleNamespace(get_text=blocked), 100.0, 20.0, 3.3)["kind"] == "eb"
     with pytest.raises(ValueError):
         catalogs.variable(SimpleNamespace(get_text=lambda u, **k: "<html>down</html>"), 100.0, 20.0, 3.3)
+
+
+def test_proof_report_is_written_once_and_never_changed(tmp_path):
+    from pipeline.planets import proof
+    lead = {"id": "ph-9-aaaa", "class": "lead", "why": "w", "match": None, "sector": 97, "star": STAR | {"tic": 9}, "period": 3.4, "t0": 4300.5, "dur_h": 3.0, "depth_ppm": 7600, "snr": 60.0, "rp": 17.0,
+            "dips": 5, "checks": {"strong": [True, ""], "again": [True, ""]}, "months": {"tested": [{"sector": 109, "ok": True, "n": 6, "snr": 60.0, "t0": 4600.25, "period": 3.4001}]}, "nasa": False, "found": "2026-12-28T04:30:00Z", "gate": 5}
+    held = lead | {"id": "ph-8-bbbb", "class": "held", "checks": {"strong": [True, ""], "again": [False, ""]}, "months": None}
+    weak = held | {"id": "ph-7-cccc", "checks": {"strong": [True, ""], "calm": [False, ""], "again": [False, ""]}}
+    for i in (lead, held, weak):
+        run.dump(tmp_path / "curves" / f"{i['id']}.json", {"month": [[4300.0, 0]], "mids": [4300.5], "fold": [[0, -7600]], "points": []})
+    new = proof.freeze(tmp_path, [lead, held, weak], "2026-12-28T05:00:00Z")
+    idx = json.loads((tmp_path / "proof/index.json").read_text())
+    assert set(idx) == {"ph-9-aaaa.lead.json", "ph-8-bbbb.held.json"} and len(new) == 2
+    raw = (tmp_path / "proof/ph-9-aaaa.lead.json").read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == idx["ph-9-aaaa.lead.json"]["sha256"]
+    doc = json.loads(raw)
+    assert doc["best_timing"]["sector"] == 109 and doc["dip"]["planet_radius_earths"] == 17.0 and doc["light"]["mid_dips"]
+    assert proof.freeze(tmp_path, [lead | {"depth_ppm": 1}], "2027-01-01T00:00:00Z") == []
+    assert (tmp_path / "proof/ph-9-aaaa.lead.json").read_bytes() == raw
+    # once the second month arrives, the held dip gets a second report and keeps the first
+    assert len(proof.freeze(tmp_path, [held | {"class": "lead"}], "2027-01-01T00:00:00Z")) == 1
+    assert "ph-8-bbbb.held.json" in json.loads((tmp_path / "proof/index.json").read_text())
