@@ -21,7 +21,7 @@ import numpy as np
 
 from hunter.http import HttpClient, HttpError
 
-from . import catalogs, locate, search, tess, vet
+from . import catalogs, locate, proof, search, tess, vet
 
 UA = "ONS-PlanetHunter/1.0 (+https://comets.ournightsky.us)"
 CLASSES = ("lead", "planet", "candidate", "double", "spill", "impostor", "held")
@@ -382,7 +382,8 @@ def slim(m):
 
 def trim(months):
     return months and {"months": months["months"], "ok": months["ok"], "second": months.get("second"),
-                       "tested": [{"sector": r["sector"], "n": r["n"], "depth_ppm": round(r["depth"] * 1e6), "snr": round(r["snr"], 1), "ok": r["ok"]} for r in months["tested"]]}
+                       "tested": [{"sector": r["sector"], "n": r["n"], "depth_ppm": round(r["depth"] * 1e6), "snr": round(r["snr"], 1), "ok": r["ok"],
+                                   "t0": round(r["t0"], 4), "period": round(r["period"], 5)} for r in months["tested"]]}
 
 
 def item(rec, sig, cls, why, m, months, nasa) -> dict:
@@ -461,6 +462,11 @@ def merge(a) -> None:
            "known_errors": r["known_errors"], "now": {c: sum(1 for i in items if i["class"] == c) for c in CLASSES}}
     dump(data / "registry.json", {"generated_at": now_iso(), "items": items})
     dump(data / "status.json", st)
+    try:
+        for digest in proof.freeze(data, items):
+            print("proof report written, sha256", digest)      # public log: an outside date for the report, never the star
+    except (OSError, ValueError, KeyError) as e:
+        print("::warning::proof reports not written:", type(e).__name__)
     dump(Path(a.public), public_feed(st, items, data))
     print("merged", r["id"], st["now"])
 

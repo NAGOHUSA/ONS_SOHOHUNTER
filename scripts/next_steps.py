@@ -86,9 +86,9 @@ def deep_sky(reg: dict, held: dict) -> list[dict]:
 
 def planets(reg: dict) -> list[dict]:
     items = reg.get("items", [])
-    out = [{"program": "planets", "owner": "you", "count": 1, "id": i["id"], "link": f"planets.html#{quote(i['id'])}", "title": "Possible new planet",
+    out = [{"program": "planets", "owner": "you", "count": 1, "id": i["id"], "link": f"planets.html#team:{quote(i['id'])}", "title": "Possible new planet",
             "why": "It passed all 14 checks, is on no list, and the dip is there again in another month.",
-            "action": "Open its light curve, then ask for follow-up on ExoFOP."} for i in items if i["class"] == "lead"]
+            "action": "Look at its light curve, then use Team up to ask an astronomer for help."} for i in items if i["class"] == "lead"]
     H = [i for i in items if i["class"] == "held"]
     if H:
         size = sum("size is not known" in (i.get("why") or "") for i in H)

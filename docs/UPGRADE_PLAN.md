@@ -506,3 +506,7 @@ the end until none are missing; the workflow input `redraw` does only that. It s
 **2026-12-28, Planet Hunter gate 5.** The four dips under "Waiting" were a pulsing star, a wave, a published double star and a neighbor's eclipse. New: a wave
 check that also catches every third pulse, a pixel check that finds which star dips (`pipeline/planets/locate.py`), a lookup in the AAVSO variable star list, and
 a missing star size no longer stops the other checks. Details and test numbers: `docs/PLANET_HUNTER.md`.
+
+**2026-12-28, Team up.** Planet leads get a dated proof report that is never changed, and the Planets page has a Team up tab: last look-ups, who to ask,
+ready-written e-mails. The old advice to ask on ExoFOP is gone (closed to unpublished finds). `site-data` no longer holds `data/planets` or
+`next_steps.json`, and the `planets-run` artifact is deleted after publishing. Details: `docs/PLANET_HUNTER.md`.

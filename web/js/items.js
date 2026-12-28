@@ -47,7 +47,7 @@ export function deepSky(c, verdict) {
 const PLANET = { lead: "you", held: "watch", planet: "known", candidate: "known" };
 export function planet(i) {
   const every = i.period < 2 ? `${Math.round(i.period * 24)} hours` : `${i.period.toFixed(1)} days`, state = PLANET[i.class] || "out";
-  const note = { lead: "Passed all 14 checks and is on no list. Open its light curve, then ask for follow-up on ExoFOP.", held: `Waiting for proof: ${(i.why || "").charAt(0).toLowerCase()}${(i.why || "").slice(1)}. Checked again every week.`,
+  const note = { lead: "Passed all 14 checks and is on no list. Look at its light curve, then use Team up to ask an astronomer for help.", held: `Waiting for proof: ${(i.why || "").charAt(0).toLowerCase()}${(i.why || "").slice(1)}. Checked again every week.`,
     planet: "Confirmed planet, re-found by our search", candidate: "Known candidate, re-found by our search" }[i.class] || cap(i.why);
   return { id: i.id, program: "planets", state, title: i.match?.name || `Star TIC ${i.star.tic}`, at: ms(i.found), found: i.found, href: `planets.html#${encodeURIComponent(i.id)}`, fresh: i.class === "lead",
     pic: { kind: "curve", src: `planets/curves/${i.id}.json` }, line: `Dips every ${every} · ${(i.depth_ppm / 1e4).toFixed(2)}% deep`, tags: [], note };
