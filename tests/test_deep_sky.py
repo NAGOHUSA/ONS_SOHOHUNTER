@@ -165,6 +165,7 @@ def test_merge_run_and_registry(tmp_path, run_scene):
     held = json.loads((out / "held.json").read_text())["held"]
     assert [c["kind"] for c in reg["candidates"]] == ["inter"] and st["registry"]["total"] == 1 and st["held"] == 1
     assert [(c["kind"], "3 detections" in c["held"]) for c in held] == [("intra", True)]
+    assert (out / "strips" / f"{held[0]['id']}.webp").exists()          # the dashboard lists it, so its pictures stay
     assert all((out / c["strip"]["file"]).exists() for c in reg["candidates"])
     # a second merge keeps a human review
     reg["candidates"][0]["review"] = {"status": "followup"}

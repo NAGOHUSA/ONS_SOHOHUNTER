@@ -48,6 +48,7 @@ function reviewOf(c) {
   if (l && l.status) return l.status;
   const r = (c.review || {}).status;
   if (r && r !== "unreviewed") return r;
+  if (c.held) return "held";
   if (c.class.startsWith("KNOWN")) return "known";
   if (c.class === "ARTIFACT_SUSPECT") return "artifact";
   return "unreviewed";
@@ -136,7 +137,7 @@ function motionText(c) {
 }
 
 function renderList() {
-  const items = filtered();
+  const items = filtered(), LAB = { held: "Waiting for proof" };
   $("#dsCount").textContent = items.length || "";
   const box = $("#dsList");
   if (!st.registry.length) {
@@ -144,7 +145,7 @@ function renderList() {
     return;
   }
   if (!items.length) {
-    box.innerHTML = `<div class="empty">Nothing matches these filters.<br><small>${st.registry.length} candidate(s) in the registry, mostly known objects.${st.status?.held ? ` ${st.status.held} unproven lead(s) are held back.` : ""}</small><br><button class="chip" id="showAll" style="margin-top:8px">Show all statuses</button></div>`;
+    box.innerHTML = `<div class="empty">Nothing matches these filters.<br><small>${st.registry.length} candidate(s) in the registry, mostly known objects.${st.status?.held ? ` ${st.status.held} unproven lead(s) are under “Waiting for proof”.` : ""}</small><br><button class="chip" id="showAll" style="margin-top:8px">Show all statuses</button></div>`;
     $("#showAll").onclick = () => { $("#fReview").value = ""; st.prefs["#fReview"] = ""; writeJson(PREF_KEY, st.prefs); renderList(); const f = filtered()[0]; if (f && !st.sel) select(f.id); };
     return;
   }
@@ -156,7 +157,7 @@ function renderList() {
     return `<button class="cand ${st.sel?.id === c.id ? "sel" : ""}" data-id="${esc(c.id)}">
       <div class="score" style="--v:${c.score};--c:${col}"><span>${Math.round(c.score)}</span></div>
       <div><div class="l1"><span class="tag">${esc(ARCH[c.archive] || c.archive)}</span><span class="tag ${cls}">${esc(cl)}</span>
-        <span class="tag">${esc(REGIME[c.regime] || c.regime)}</span>${rv !== "unreviewed" ? `<span class="tag ${rv === "artifact" ? "artifact" : rv === "known" ? "known" : "probable"}">${esc((REVIEW.find((r) => r.id === rv) || {}).label)}</span>` : ""}</div>
+        <span class="tag">${esc(REGIME[c.regime] || c.regime)}</span>${rv !== "unreviewed" ? `<span class="tag ${rv === "artifact" ? "artifact" : rv === "known" ? "known" : "probable"}">${esc(LAB[rv] || (REVIEW.find((r) => r.id === rv) || {}).label)}</span>` : ""}</div>
         <div class="l2">${esc(motionText(c))} · ${c.epochs.length} epochs · ${esc(mag.mag != null ? `${mag.band} ${mag.mag}` : c.bands.join("+"))}${c.match ? ` · ${esc(c.match.designation)}` : ""}</div>
         <div class="id">${esc(c.id)} · ${esc(c.tile?.id || "")}</div></div></button>`;
   }).join("");
@@ -176,7 +177,7 @@ function select(id) {
     const im = new Image();
     im.crossOrigin = "anonymous";
     im.onload = () => { if (st.sel === c) { st.img = im; draw(); renderCells(); } };
-    im.onerror = () => { $("#dsNote").hidden = false; $("#dsNote").textContent = "Blink strip could not be loaded."; };
+    im.onerror = () => { $("#dsNote").hidden = false; $("#dsNote").textContent = c.held ? "The blink pictures of this spot were not kept. It gets new ones when its part of the sky is scanned again." : "Blink strip could not be loaded."; };
     im.src = c.strip.url || dataUrl(`deepsky/${c.strip.file}`);
   }
   $("#dsScrub").max = Math.max(0, (c.strip?.n || 1) - 1);
@@ -316,6 +317,7 @@ function renderDetail() {
   box.innerHTML = `<div class="card detail">
     <div class="card-h"><h2>${esc(c.id)}</h2><span class="grow"></span><span class="tag ${(CLASS[c.class] || [])[1] || ""}">${esc(cl)}</span><span class="tag">${esc(REGIME[c.regime] || c.regime)}</span></div>
     ${c.match ? `<div class="callout">${esc(c.match.catalog)}: <b>${esc(c.match.designation)}</b>${c.match.sep_arcsec != null ? ` at ${c.match.sep_arcsec}″` : ""}${c.match.sbdb?.orbit_class ? ` · ${esc(c.match.sbdb.orbit_class)}${c.match.sbdb.H ? `, H ${esc(c.match.sbdb.H)}` : ""}` : ""}${c.match.catalog_pm ? ` · catalogue μ ${c.match.catalog_pm.join(", ")} ″/yr` : ""}</div>` : ""}
+    ${c.held ? `<div class="callout warn"><b>Unproven, do not report.</b> ${esc(c.held)}. It comes back as a lead only if a new scan finds the missing proof.</div>` : ""}
     ${c.flags?.length ? `<div class="callout warn">${c.flags.map(esc).join(" · ")}</div>` : ""}
     <dl class="kv">
       <div><dt>RA (${esc(e0.iso.slice(0, 10))})</dt><dd>${esc(ra)}</dd></div>
@@ -339,7 +341,7 @@ function renderDetail() {
     <h3 style="margin-top:14px">Review status</h3>
     <div class="verdict ds-verdict">${REVIEW.map((r) => `<button data-rv="${r.id}" class="${rv === r.id ? "on" : ""}">${esc(r.label)}</button>`).join("")}</div>
   </div>
-  <div class="card">
+  <div class="card"${c.held ? " hidden" : ""}>
     <div class="card-h"><h3>${mpcOk ? "MPC 80-column / ADES report" : "Proper-motion report"}</h3><span class="grow"></span>
       ${mpcOk ? `<div class="seg sm" id="repFmt"><button data-f="mpc" class="${st.prefs.fmt !== "ades" ? "on" : ""}">MPC 80-col</button><button data-f="ades" class="${st.prefs.fmt === "ades" ? "on" : ""}">ADES PSV</button></div>` : ""}</div>
     ${mpcOk ? `<div class="form">
@@ -423,6 +425,7 @@ function wire() {
     else if (ev.key === "d" || ev.key === "D") { $$("#rowSeg button")[st.row ? 0 : 1].click(); }
   });
   window.addEventListener("resize", () => draw());
+  window.addEventListener("hashchange", () => { const c = st.registry.find((x) => x.id === decodeURIComponent(location.hash.slice(1))); if (c && c !== st.sel) open(c); });
   if (fb.firebaseEnabled()) {
     $("#authBtn").hidden = false;
     fb.initAuth(({ user }) => { $("#authBtn").textContent = user ? "Sign out" : "Sign in"; });
@@ -430,16 +433,26 @@ function wire() {
   }
 }
 
+/** Open one from a link: put the list on a filter that has it. */
+function open(c) {
+  if (!filtered().includes(c)) { $("#fArchive").value = ""; $("#fRegime").value = ""; $("#fScore").value = 0; $("#fScoreV").textContent = 0; $("#fReview").value = reviewOf(c); renderList(); }
+  select(c.id);
+  $("#dsList .sel")?.scrollIntoView({ block: "nearest" });
+}
+
 async function load() {
-  const [status, reg, tiles] = await Promise.all([
+  const [status, reg, tiles, held] = await Promise.all([
     getJson("deepsky/status.json").catch(() => null),
     getJson("deepsky/registry.json").catch(() => ({ candidates: [] })),
     getJson("deepsky/tiles.json").catch(() => ({ tiles: [] })),
+    getJson("deepsky/held.json").catch(() => ({ held: [] })),
   ]);
-  st.status = status; st.registry = reg.candidates || []; st.tiles = tiles.tiles || [];
+  st.status = status; st.registry = [...(reg.candidates || []), ...(held.held || []).filter((h) => !(reg.candidates || []).some((c) => c.id === h.id))]; st.tiles = tiles.tiles || [];
   renderTelemetry(); renderList(); renderTiles();
   const want = decodeURIComponent(location.hash.slice(1));
-  if (want && st.registry.some((c) => c.id === want)) select(want);
+  const hit = st.registry.find((c) => c.id === want);
+  if (hit && st.sel?.id === want) return;                    // a refresh leaves the open one alone
+  if (hit) open(hit);
   else if (!st.sel) { const first = filtered()[0]; if (first) select(first.id); else renderDetail(); }
 }
 

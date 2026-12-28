@@ -11,30 +11,20 @@
 </head>
 <body class="ds">
 <header class="top">
+  <a class="live" href="https://live.ournightsky.us/">‹ <span>Our Night Sky </span>live</a>
   <a class="brand" href="./" aria-label="Comet Hunter home">
     <svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true"><circle cx="22" cy="40" r="6" fill="#8ab4ff" opacity=".4"/><circle cx="42" cy="24" r="8" fill="#8ab4ff"/><path d="M27 36 37 28" stroke="#8ab4ff" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 4"/></svg>
     <span><b>Deep-Sky Blink</b><small>Outer-system anomaly scanner</small></span>
   </a>
   <nav class="seg sitenav" aria-label="Section">
-    <a href="https://live.ournightsky.us/">Our Night Sky live</a>
     <a href="detections.html">All detections</a>
-    <a href="./">SOHO LASCO</a>
-    <a href="deepsky.html" aria-current="page">Deep-Sky Blink</a>
-    <a href="planets.html">Planet Hunter</a>
+    <a href="./">Comets</a>
+    <a href="planets.html">Planets</a>
+    <a href="deepsky.html" aria-current="page">Deep sky</a>
   </nav>
   <button class="health" id="health" title="Scanner status" data-level="load"><i></i><span id="healthText">Loading…</span></button>
   <button class="btn ghost" id="authBtn" hidden>Sign in</button>
 </header>
-
-<section class="telemetry" id="telemetry" aria-label="Tile scan telemetry">
-  <div><dt>Sky scanned</dt><dd id="tmArea">—</dd></div>
-  <div><dt>Tiles</dt><dd id="tmTiles">—</dd></div>
-  <div><dt>Current brick</dt><dd id="tmBrick">—</dd></div>
-  <div><dt>Epoch windows</dt><dd id="tmEpochs">—</dd></div>
-  <div><dt>Archives</dt><dd id="tmArchives">—</dd></div>
-  <div><dt>Next scan</dt><dd id="tmNext">—</dd></div>
-  <div class="tm-bar" title="Fraction of the sky scanned"><i id="tmFill"></i></div>
-</section>
 
 <main class="layout">
   <section class="viewer-col" aria-label="Multi-epoch blink comparator">
@@ -75,7 +65,7 @@
   <aside class="side">
     <nav class="tabs" id="dsTabs" role="tablist">
       <button data-tab="registry" role="tab">Candidates <b id="dsCount"></b></button>
-      <button data-tab="tiles" role="tab">Tiles</button>
+      <button data-tab="tiles" role="tab">Scan progress</button>
       <button data-tab="about" role="tab">How it works</button>
     </nav>
     <div class="pane" id="pane-registry">
@@ -89,6 +79,7 @@
         </select>
         <select id="fReview" aria-label="Review status">
           <option value="open">Unreviewed + follow-up</option><option value="unreviewed">Unreviewed</option>
+          <option value="held">Waiting for proof</option>
           <option value="followup">High-Priority Follow-Up</option><option value="submitted">Submitted to MPC / Backyard Worlds</option>
           <option value="known">Known Body</option><option value="artifact">Artifact</option><option value="">All statuses</option>
         </select>
@@ -96,7 +87,15 @@
       </div>
       <div id="dsList" class="list"></div>
     </div>
-    <div class="pane" id="pane-tiles" hidden><div id="dsTiles"></div></div>
+    <div class="pane" id="pane-tiles" hidden><section class="telemetry" id="telemetry" aria-label="Tile scan telemetry">
+  <div><dt>Sky scanned</dt><dd id="tmArea">—</dd></div>
+  <div><dt>Tiles</dt><dd id="tmTiles">—</dd></div>
+  <div><dt>Current brick</dt><dd id="tmBrick">—</dd></div>
+  <div><dt>Epoch windows</dt><dd id="tmEpochs">—</dd></div>
+  <div><dt>Archives</dt><dd id="tmArchives">—</dd></div>
+  <div><dt>Next scan</dt><dd id="tmNext">—</dd></div>
+  <div class="tm-bar" title="Fraction of the sky scanned"><i id="tmFill"></i></div>
+</section><div id="dsTiles"></div></div>
     <div class="pane" id="pane-about" hidden>
       <div class="card">
         <h3>What the scanner does</h3>
@@ -107,7 +106,7 @@
           <li><b>Stationary transient</b>: a point source present in one visit, in most of its frames, and absent from the template.</li>
         </ol>
         <p class="muted">Each candidate is checked against Gaia DR3 and CatWISE2020 proper motions, Gaia/AllWISE static sources, the JPL Small-Body Identification service at the exact time and observatory, and planet positions from JPL Horizons. A candidate here is a lead for a person to inspect, not a discovery.</p>
-        <p class="muted">An uncataloged lead is only shown when the pictures prove it: at least four detections at three or more places on one line, star-shaped, of steady brightness, with the JPL check done. Everything else is held back until it is proven.</p>
+        <p class="muted">An uncataloged lead is only shown when the pictures prove it: at least four detections at three or more places on one line, star-shaped, of steady brightness, with the JPL check done. Everything else is listed under “Waiting for proof” until it is proven.</p>
         <p class="muted">Pipeline source and maths: <a id="docLink" target="_blank" rel="noopener">docs/DEEP_SKY_PIPELINE.md</a>.</p>
       </div>
     </div>

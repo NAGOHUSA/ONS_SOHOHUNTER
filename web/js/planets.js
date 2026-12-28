@@ -92,8 +92,8 @@ function renderTop() {
   const found = [D.planet && `re-found ${plural(D.planet, "known planet")}`, D.candidate && `met ${plural(D.candidate, "known candidate")}`, D.lead && `turned up ${plural(D.lead, "new lead")}`].filter(Boolean);
   const bad = (D.double || 0) + (D.impostor || 0) + (D.spill || 0);
   $("#today").textContent = `${when} we checked the light of ${plural(D.stars, "star")}${found.length ? `, ${found.join(" and ")}` : ""}${bad ? `. ${plural(bad, "dip")} looked like a planet at first but did not hold up` : ""}. ${D.lead ? "" : "No new lead so far, which is normal: they are very rare."}`;
-  $("#nums").innerHTML = [[T.stars, "stars checked", `since ${new Date(s.since).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`], [T.planet, "real planets re-found", "without being told where"],
-    [T.double + T.impostor + T.spill, "impostors caught", "by the 14 checks"], [s.now.lead, s.now.lead === 1 ? "new lead" : "new leads", `${s.now.held} more waiting for proof`]].map(([a, b, c]) => `<div><b>${n0(a)}</b><span>${b}</span><small>${c}</small></div>`).join("");
+  $("#nums").innerHTML = [[T.stars, `stars checked since ${new Date(s.since).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`], [T.planet, "planets re-found"], [T.double + T.impostor + T.spill, "impostors caught"],
+    [s.now.lead, s.now.lead === 1 ? "new lead" : "new leads"], [s.now.held, "waiting for proof"]].map(([a, b]) => `<span><b>${n0(a)}</b>${b}</span>`).join("");
   const age = (Date.now() - Date.parse(s.last_scan)) / 6e4, h = $("#health");
   h.dataset.level = age > 30 * 60 ? "down" : age > 14 * 60 ? "warn" : "ok";
   $("#healthText").textContent = `Last scan ${fmtAge(age)} ago`;
@@ -119,17 +119,17 @@ async function select(id) {
   document.querySelectorAll(".pl").forEach((b) => b.setAttribute("aria-current", b.dataset.id === id));
   const t = i.star, mon = i.months, lead = i.class === "lead" || i.class === "held";
   $("#detail").innerHTML = `<div><h3>${esc(nameOf(i))}</h3><p class="say" style="margin-top:6px">${esc(story(i))}</p></div>
-    <div><h4>All the dips stacked on top of each other</h4><div class="chart" id="cFold"></div><div class="key"><span><i style="background:#8ab4ff"></i>ten minutes of starlight</span><span><i class="l" style="background:#ffb347"></i>average</span></div></div>
-    <div><h4>The whole month</h4><div class="chart" id="cMonth"></div><div class="key"><span><b style="color:#8ab4ff">▲</b> &nbsp;each time it dipped</span></div></div>
+    <div class="two"><div><h4>All the dips stacked on top of each other</h4><div class="chart" id="cFold"></div><div class="key"><span><i style="background:#8ab4ff"></i>ten minutes of starlight</span><span><i class="l" style="background:#ffb347"></i>average</span></div></div>
+    <div><h4>The whole month</h4><div class="chart" id="cMonth"></div><div class="key"><span><b style="color:#8ab4ff">▲</b> &nbsp;each time it dipped</span></div></div></div>
     <div class="scale">${scaleSvg(i)}<div><h4>Drawn to scale</h4><p class="muted" style="font-size:14px">The black dot is what would have to cross the star to block this much light.${t.rad ? ` The star is ${t.rad.toFixed(2)} times as wide as our Sun.` : ""}</p></div></div>
     <div><h4>The checks</h4><ul class="checks">${Object.entries(CHECKS).filter(([k]) => i.checks[k]).map(([k, n]) => { const [ok, w] = i.checks[k], wait = k === "again" && !ok && i.class === "held";
       return `<li><span class="${ok ? "y" : wait ? "w" : "n"}" aria-label="${ok ? "passed" : wait ? "waiting" : "failed"}">${ok ? "✓" : wait ? "…" : "✗"}</span><div><b>${n}</b><small>${esc(w)}</small></div></li>`; }).join("")}</ul>
       ${i.class === "planet" || i.class === "candidate" ? `<p class="muted">Known objects are listed even when a check fails. It shows where our checks are stricter than nature.</p>` : ""}</div>
     ${mon?.tested?.length ? `<div><h4>Other months</h4><p class="muted">${mon.tested.map((m) => `Sector ${m.sector}: ${m.ok ? "same dip found" : "not clearly there"} (${(m.depth_ppm / 1e4).toFixed(3)}%)`).join(" · ")}</p></div>` : ""}
     ${i.class === "lead" ? `<div class="callout warn">This is a lead, not a discovery. ${i.nasa ? "NASA's own search flagged this dip too, but it is not on the public candidate list, so experts may already have turned it down." : ""} Next step: look it up on ExoFOP, then ask for follow-up observations.</div>` : ""}
-    <table class="t"><tr><th>Time between dips</th><td>${i.period} days</td></tr><tr><th>First dip in this data</th><td>BJD ${(i.t0 + 2457000).toFixed(4)}</td></tr><tr><th>Dip length</th><td>${i.dur_h} hours</td></tr><tr><th>Depth</th><td>${n0(i.depth_ppm)} ppm</td></tr>
+    <details><summary>All the numbers</summary><table class="t"><tr><th>Time between dips</th><td>${i.period} days</td></tr><tr><th>First dip in this data</th><td>BJD ${(i.t0 + 2457000).toFixed(4)}</td></tr><tr><th>Dip length</th><td>${i.dur_h} hours</td></tr><tr><th>Depth</th><td>${n0(i.depth_ppm)} ppm</td></tr>
       <tr><th>Signal to noise</th><td>${i.snr} (${i.dips} dips)</td></tr><tr><th>Width, our estimate</th><td>${i.rp ? i.rp + " Earths" : "unknown"}</td></tr>${i.match?.rade ? `<tr><th>Width, published</th><td>${i.match.rade.toFixed(1)} Earths</td></tr>` : ""}
-      <tr><th>Star</th><td>TIC ${t.tic} · mag ${t.tmag ?? "?"} · RA ${t.ra} Dec ${t.dec}</td></tr><tr><th>TESS sector</th><td>${i.sector}</td></tr></table>
+      <tr><th>Star</th><td>TIC ${t.tic} · mag ${t.tmag ?? "?"} · RA ${t.ra} Dec ${t.dec}</td></tr><tr><th>TESS sector</th><td>${i.sector}</td></tr></table></details>
     <div class="row"><button class="chip" id="csv">Download CSV</button><a class="chip" href="https://exofop.ipac.caltech.edu/tess/target.php?id=${t.tic}" target="_blank" rel="noopener">ExoFOP ↗</a>
       ${i.class === "planet" ? `<a class="chip" href="https://exoplanetarchive.ipac.caltech.edu/overview/${encodeURIComponent(i.match.name)}" target="_blank" rel="noopener">NASA Exoplanet Archive ↗</a>` : ""}
       ${t.ra != null ? `<a class="chip" href="https://simbad.cds.unistra.fr/simbad/sim-coo?Coord=${t.ra}%20${t.dec}&Radius=40&Radius.unit=arcsec" target="_blank" rel="noopener">SIMBAD ↗</a>` : ""}</div>`;
@@ -180,18 +180,32 @@ function renderLog() {
   label(); draw(); if (on) requestAnimationFrame((n) => { last = n; tick(n); });
 })();
 
+// ---------------------------------------------------------------- tabs
+function openTab(t) {
+  document.querySelectorAll("#phTabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === t));
+  for (const k of ["results", "how", "log"]) $(`#tab-${k}`).hidden = k !== t;
+  if (t === "log" && st.status) renderLog();                 // its chart needs the width of a visible page
+}
+$("#phTabs").onclick = (e) => { const t = e.target.closest("[data-tab]")?.dataset.tab; if (t) openTab(t); };
+const wanted = () => st.items.find((i) => i.id === decodeURIComponent(location.hash.slice(1)));
+const show = (i) => { openTab("results"); st.group = i.class; renderList(); select(i.id); $("#list [aria-current=true]")?.scrollIntoView({ block: "nearest" }); if (innerWidth <= 860) $("#detail").scrollIntoView({ block: "start" }); };
+addEventListener("hashchange", () => { const i = wanted(); if (i) show(i); });
+
 $("#picks").onclick = (e) => { const b = e.target.closest("[data-g]"); if (!b) return; st.group = b.dataset.g; renderList(); const f = inGroup(st.group)[0]; if (f) select(f.id); };
 $("#list").onclick = (e) => { const b = e.target.closest("[data-id]"); if (b) { select(b.dataset.id); if (innerWidth <= 860) $("#detail").scrollIntoView({ behavior: "smooth", block: "start" }); } };
 
 try {
   const [status, reg] = await Promise.all([getJson("planets/status.json"), getJson("planets/registry.json")]);
   st.status = status; st.items = reg.items;
-  renderTop(); renderLog();
-  const want = st.items.find((i) => i.id === decodeURIComponent(location.hash.slice(1)));
-  st.group = want?.class || (GROUPS.find(([k]) => st.items.some((i) => i.class === k)) || GROUPS[1])[0];
-  renderList();
-  const first = want || inGroup(st.group)[0];
-  if (first) select(first.id); else $("#detail").innerHTML = `<p class="muted">Pick something from the list to see its light.</p>`;
+  renderTop();
+  const want = wanted();
+  if (want) show(want);                                      // came from the dashboard or an alert
+  else {
+    st.group = (GROUPS.find(([k]) => st.items.some((i) => i.class === k)) || GROUPS[1])[0];
+    renderList();
+    const first = inGroup(st.group)[0];
+    if (first) select(first.id); else $("#detail").innerHTML = `<p class="muted">Pick something from the list to see its light.</p>`;
+  }
 } catch {
   $("#today").textContent = "The first scan has not finished yet. Check back in about an hour.";
   $("#healthText").textContent = "Waiting for first scan"; $("#health").dataset.level = "warn"; $("#detail").innerHTML = `<p class="muted">Nothing to show yet.</p>`;

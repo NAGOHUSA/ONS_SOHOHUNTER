@@ -26,7 +26,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from .confirm import merge_held, needs_recheck, split
+from .confirm import merge_held, split
 from .vetting import Frame, Grid, robust_stats
 
 REVIEW_DEFAULT = "unreviewed"
@@ -203,7 +203,7 @@ def merge_run(out_dir: Path, run_dir: Path, cfg: dict, schedule: dict | None = N
     keep = {c["id"]: c for c in unc[: cfg["keep_uncataloged"]] + known[: cfg["keep_known"]] + art[: cfg["keep_artifacts"]] + reviewed}
     final = sorted(keep.values(), key=lambda c: (c["class"] != "UNCATALOGED_CANDIDATE", -c["score"]))
     _write(out_dir / "registry.json", {"generated_at": now_iso(), "count": len(final), "candidates": final})
-    used = {Path(c["strip"]["file"]).name for c in final + [h for h in held if needs_recheck(h)] if c.get("strip")}
+    used = {Path(c["strip"]["file"]).name for c in final + held if c.get("strip")}        # held ones too: the dashboard lists them
     for f in (out_dir / "strips").glob("*.webp"):
         if f.name not in used:
             f.unlink()

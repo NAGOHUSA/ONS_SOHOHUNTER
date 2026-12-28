@@ -12,7 +12,7 @@ from pathlib import Path
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pipeline.deep_sky.confirm import merge_held, needs_recheck, split  # noqa: E402
+from pipeline.deep_sky.confirm import merge_held, split  # noqa: E402
 
 
 def _status(data: Path, cands: list[dict], held: int | None = None) -> None:
@@ -43,9 +43,6 @@ def hold(data: Path) -> dict[str, str]:
     held_p.write_text(json.dumps({"generated_at": reg.get("generated_at"), "count": len(held), "held": held}, separators=(",", ":")))
     reg.update(candidates=show, count=len(show))
     reg_p.write_text(json.dumps(reg, separators=(",", ":")))
-    for c in new:
-        if not needs_recheck(c):                         # a lead still waiting may come back and needs its pictures
-            (data / "strips" / f"{c['id']}.webp").unlink(missing_ok=True)
     _status(data, show, len(held))
     return {c["id"]: c["held"] for c in new}
 

@@ -31,6 +31,8 @@ jobs:
         run: python -m hunter selftest
       - name: Deep-sky report formats (MPC 80-col / ADES)
         run: node tests/js/deepsky-report.test.mjs
+      - name: Dashboard list
+        run: node tests/js/items.test.mjs
       - name: Deep-sky CLI loads
         run: python -m pipeline.deep_sky.run_tile_scan --help > /dev/null
       - name: Planet Hunter CLI loads

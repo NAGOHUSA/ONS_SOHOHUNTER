@@ -1,102 +1,129 @@
-// All cameras on one page. Reads data/detections.json (hunter/triage.py); opening a card goes to the workbench.
+// The dashboard: every detection from all three searches in one list (js/items.js sorts them).
+// The chosen view is kept in the address (#watch/planets), so Back returns to it and it can be bookmarked.
 import { CONFIG } from "../config.js";
 import { dataUrl, fmtAge, hhmm, loadDetections, loadReviews, loadStatus } from "./data.js";
 import { ReviewStore } from "./reviews.js";
+import { CAMS, OPEN, buildItems, pick, total } from "./items.js";
+import { badge, scans, skyVerdicts } from "./next.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const CAMS = [["C2", "SOHO C2", "2–6 R☉"], ["C3", "SOHO C3", "4–30 R☉"], ["CCOR1", "CCOR-1", "5–20 R☉"], ["CCOR2", "CCOR-2", "6–21 R☉"]];
-const camName = Object.fromEntries(CAMS.map(([k, n]) => [k, n]));
-const PAGE = 48, KEY = "ons-hunter-all-v1";
+const PAGE = 30, KEY = "ons-hunter-all-v2";
+const STATES = [["you", "Needs you"], ["watch", "Watching"], ["filed", "Reported"], ["known", "Known"], ["out", "Ruled out"], ["all", "All"]];
+const PROGRAMS = [["all", "Everything"], ["comets", "Comets"], ["planets", "Planets"], ["deepsky", "Deep sky"]];
+const PROGRAM = Object.fromEntries(PROGRAMS), LABEL = Object.fromEntries(STATES);
+const ABOUT = {
+  you: "Passed every automatic check. A person has to look before anything is reported.",
+  watch: "Pending. The software is still checking these or waiting for proof, so there is nothing to do yet.",
+  filed: "Reports Greg has filed. None is a confirmed discovery until the experts say so.",
+  known: "Real objects that are already on a list. Finding them again shows the search works.",
+  out: "Did not hold up. The reason is on each card.",
+  all: "Everything still open first, then the finished ones, newest first.",
+};
+const NONE = { you: "Nothing needs you right now. That is normal: new finds are rare.", watch: "Nothing is pending.", filed: "No reports are waiting." };
 
 const reviews = new ReviewStore();
-const S = { data: null, status: null, days: 7, off: new Set(), shown: PAGE };
-try { const p = JSON.parse(localStorage.getItem(KEY)) || {}; S.days = p.days || 7; S.off = new Set(p.off || []); } catch { /* private mode */ }
-const remember = () => { try { localStorage.setItem(KEY, JSON.stringify({ days: S.days, off: [...S.off] })); } catch { /* private mode */ } };
+const S = { src: null, status: null, items: [], state: null, program: "all", cam: "", days: 7, shown: PAGE };
+try { const p = JSON.parse(localStorage.getItem(KEY)) || {}; S.cam = p.cam in CAMS ? p.cam : ""; S.days = +p.days || 7; } catch { /* private mode */ }
+const remember = () => { try { localStorage.setItem(KEY, JSON.stringify({ cam: S.cam, days: S.days })); } catch { /* private mode */ } };
+function fromHash() {
+  const [s, p] = location.hash.slice(1).split("/");
+  if (s in ABOUT) S.state = s;
+  S.program = PROGRAM[p] ? p : "all";
+}
 
-const date = (iso) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
-const plural = (n, one, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
-const sectionOf = (d) => {
-  if (d.class !== "candidate") return "reported";
-  const v = reviews.get(d.id)?.status;
-  if (v === "artifact" || v === "duplicate") return "marked";
-  return d.look || v === "confirmed" || v === "probable" ? "look" : "unlikely";
-};
+const day = (iso, year) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC", ...(year ? { year: "numeric" } : {}) });
+const when = (i) => (i.first ? `${day(i.first, i.year)}, ${hhmm(i.first)}–${hhmm(i.last)} UT` : i.found ? `Found ${day(i.found)}` : "");
 
-function card(d, section) {
-  const a = document.createElement("a");
-  a.className = `det ${section}`;
-  a.href = `./#inst=${encodeURIComponent(d.instrument)}&id=${encodeURIComponent(d.id)}&run=${encodeURIComponent(d.run)}`;
-  const v = reviews.get(d.id)?.status;
-  const tags = [d.method === "stacked" || d.stacked ? `<span class="tag stacked" title="Found by adding frames along a comet path">stacked ${d.stacked.sigma}σ</span>` : "",
-    d.early ? `<span class="tag early" title="Same faint path in several hourly runs, still too weak to report">early watch</span>` : "",
-    d.group ? `<span class="tag">${esc(d.group)}-like</span>` : "", v ? `<span class="tag ${esc(v)}">${esc(v)}</span>` : ""].join("");
-  const note = section === "reported"
-    ? (d.same_as ? `Same comet as the one reported from ${esc(camName[d.same_as.instrument])}`
-      : d.match?.kind === "report" ? "Filed with the Sungrazer Project" : `Known object: ${esc(d.match?.name)}`)
-    : section === "unlikely" || section === "marked" ? esc(d.why.slice(0, 2).join("; ")) : `Seen in ${d.n} frames, closing in on the Sun${d.same_as ? `. Also seen by ${esc(camName[d.same_as.instrument])}` : ""}. ${d.followup?.state === "passed" ? `Passed the follow-up scan (${esc(d.followup.sigma)}σ over ${esc(d.followup.usable)} frames)` : "Follow-up scan still to come"}`;
-  const badge = d.class === "reported" ? ["rep", "✓ Reported"] : d.class === "known" ? ["rep", "✓ Known"] : section === "look" ? ["new", "Not reported"] : null;
-  a.innerHTML = `<span class="pic"><span class="dot"${d.strip ? ` style="background-image:url('${esc(dataUrl(`strips/${d.strip}`))}')"` : ""}></span>${badge ? `<span class="badge ${badge[0]}">${badge[1]}</span>` : ""}</span>
-    <span class="txt"><span class="l1"><b>${esc(camName[d.instrument] || d.instrument)}</b> ${tags}<span class="sc" title="Pipeline score out of 100">${Math.round(d.score)}</span></span>
-    <span class="l2">${esc(date(d.first))}, ${esc(hhmm(d.first))}–${esc(hhmm(d.last))} UT</span>
-    <span class="l2">${d.r[0].toFixed(1)} → ${d.r[1].toFixed(1)} R☉ · ${d.speed.toFixed(1)} px/h</span>
-    <span class="l3">${note}</span></span>`;
+function picture(p) {
+  if (!p) return "";
+  if (p.kind === "img") return `style="background-image:url('${esc(p.src)}');background-size:cover;background-position:center"`;
+  if (p.kind === "comet") return `style="background-image:url('${esc(dataUrl(p.src))}')"`;
+  if (p.kind === "curve") return `data-curve="${esc(p.src)}"`;
+  const k = 100 / p.cell, W = (p.n * (p.cell + p.gap) - p.gap) * k, x = p.i * (p.cell + p.gap) * k;      // one frame of the blink strip, in % of the tile
+  return `style="background-image:url('${esc(dataUrl(p.src))}');background-size:${W}% auto;background-position:${W > 100 ? (x / (W - 100)) * 100 : 0}% 0"`;
+}
+
+function card(i) {
+  const a = document.createElement(i.href ? "a" : "div");
+  a.className = `det ${i.state}`;
+  if (i.href) a.href = i.href;
+  if (i.ext) { a.target = "_blank"; a.rel = "noopener"; }
+  const tags = i.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("") + (i.verdict ? `<span class="tag ${esc(i.verdict)}">${esc(i.verdict)}</span>` : "");
+  a.innerHTML = `<span class="dot ${i.program}" ${picture(i.pic)}></span>
+    <span class="txt"><span class="l0"><i class="flag">${LABEL[i.state]}</i>${PROGRAM[i.program]}${i.score != null ? `<span class="sc" title="Score out of 100">${i.score}</span>` : ""}</span>
+    <span class="l1"><b>${esc(i.title)}</b>${tags}</span>
+    <span class="l2">${esc([when(i), i.line].filter(Boolean).join(" · "))}</span>
+    <span class="l3">${esc(i.note)}</span></span>`;
   return a;
 }
 
-function fill(name, items, empty) {
-  const sec = $(`#sec-${name}`);
-  $("h2 b", sec).textContent = items.length;
-  const show = name === "unlikely" ? items.slice(0, S.shown) : items;
-  $(".grid", sec).replaceChildren(...show.map((d) => card(d, name)));
-  if (!items.length && empty) $(".grid", sec).innerHTML = `<div class="empty">${empty}</div>`;
-}
+// A planet card shows its own averaged dip. The curve is only fetched when the card comes into view.
+const curves = new Map();
+const seen = new IntersectionObserver((E) => E.forEach(async (e) => {
+  if (!e.isIntersecting) return;
+  seen.unobserve(e.target);
+  const rel = e.target.dataset.curve;
+  if (!curves.has(rel)) curves.set(rel, fetch(dataUrl(rel)).then((r) => (r.ok ? r.json() : null)).then((c) => c?.fold || null).catch(() => null));
+  const L = await curves.get(rel);
+  if (!L?.length) return;
+  const xs = L.map((p) => p[0]), ys = L.map((p) => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0 || 1, h = Math.max(...ys) - y0 || 1;
+  e.target.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M${L.map(([x, y]) => `${(6 + (x - x0) / w * 88).toFixed(1)} ${(78 - (y - y0) / h * 56).toFixed(1)}`).join("L")}" fill="none" stroke="#ffb347" stroke-width="4" stroke-linejoin="round"/></svg>`;
+}), { rootMargin: "200px" });
+
+const seg = (el, rows, on, count) => { el.innerHTML = rows.map(([k, n]) => `<button data-k="${k}" class="k-${k}" aria-pressed="${k === on}">${n} <b>${count(k).toLocaleString()}</b></button>`).join(""); };
 
 function render() {
-  if (!S.data) return;
-  const since = Date.now() - S.days * 864e5;
-  const inRange = S.data.detections.filter((d) => Date.parse(d.last) >= since);
-  const on = inRange.filter((d) => !S.off.has(d.instrument));
-  const by = { look: [], reported: [], marked: [], unlikely: [] };
-  on.forEach((d) => by[sectionOf(d)].push(d));
-  by.look.sort((a, b) => b.score - a.score || b.last.localeCompare(a.last));
-  const span = S.days === 1 ? "the last 24 hours" : `the last ${S.days} days`;
-  $("#headline").textContent = by.look.length ? `${plural(by.look.length, "detection")} worth a look in ${span}` : `Nothing new worth a look in ${span}`;
-  fill("look", by.look, "Nothing here right now. That is normal: most days bring no new comet these cameras' software can catch.");
-  fill("reported", by.reported, "None in this time range.");
-  fill("marked", by.marked); $("#sec-marked").hidden = !by.marked.length;
-  fill("unlikely", by.unlikely, "None in this time range.");
-  const why = {};
-  by.unlikely.forEach((d) => d.why.forEach((w) => { const k = w.replace(/^seen in only \d+ frames$/, "seen in too few frames"); why[k] = (why[k] || 0) + 1; }));
-  $("#whySummary").textContent = Object.entries(why).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([w, n]) => `${w} (${n})`).join(" · ");
-  const left = by.unlikely.length - S.shown;
-  $("#more").hidden = left <= 0; $("#more").textContent = `Show ${Math.min(left, PAGE)} more of ${left}`;
-  document.querySelectorAll("#rangeSeg button").forEach((b) => b.classList.toggle("on", +b.dataset.days === S.days));
-
-  $("#cams").replaceChildren(...CAMS.map(([k, name, field]) => {
-    const st = S.status?.instruments?.[k], b = document.createElement("button");
-    const mine = inRange.filter((d) => d.instrument === k), look = mine.filter((d) => sectionOf(d) === "look").length;
-    const age = st?.last_frame ? (Date.now() - Date.parse(st.last_frame)) / 60000 : null;
-    b.className = "cam"; b.setAttribute("aria-pressed", String(!S.off.has(k)));
-    b.dataset.level = st?.ok ? "ok" : "warn";
-    b.title = st?.error || "";
-    b.innerHTML = `<span class="n"><i></i><b>${name}</b><small>${field}</small></span>
-      <span class="c">${look ? `<strong>${look}</strong> worth a look` : "nothing to check"} · ${mine.length} in all</span>
-      <span class="s">${st?.ok ? `newest frame ${fmtAge(age)} old` : "not enough new frames from NASA right now".replace("NASA", k.startsWith("CCOR") ? "NOAA" : "NASA")}</span>`;
-    b.onclick = () => { if (S.off.has(k)) S.off.delete(k); else S.off.add(k); remember(); render(); };
-    return b;
-  }));
-  const run = (Date.now() - Date.parse(S.data.generated_at)) / 60000, u = $("#updated");
-  u.dataset.level = run > 9 * 60 ? "down" : "ok"; $("span", u).textContent = `Updated ${fmtAge(run)} ago`;
+  if (!S.src) return;
+  const sky = skyVerdicts();
+  S.items = buildItems(S.src, { verdictOf: (id) => reviews.get(id)?.status, skyVerdictOf: (id) => sky[id]?.status });
+  const you = S.items.filter((i) => i.state === "you"), n = total(you), urgent = you.some((i) => i.fresh), w = total(S.items.filter((i) => i.state === "watch")), f = total(S.items.filter((i) => i.state === "filed"));
+  S.state ||= n ? "you" : "watch";
+  const v = { state: S.state, program: S.program, cam: S.cam, days: S.days }, L = pick(S.items, v);
+  $("#headline").textContent = n ? `${n} ${n === 1 ? "detection needs" : "detections need"} you` : "Nothing needs you right now";
+  $("#headline").dataset.state = urgent ? "now" : n ? "todo" : "clear";
+  $("#sub").textContent = `${w} pending, ${f} reported and waiting for the experts.`;
+  badge(n, urgent);
+  seg($("#states"), STATES, S.state, (k) => total(pick(S.items, { ...v, state: k })));
+  seg($("#programs"), PROGRAMS, S.program, (k) => total(pick(S.items, { ...v, program: k })));
+  $("#cam").value = S.cam; $("#days").value = S.days;
+  $("#cam").hidden = S.program !== "all" && S.program !== "comets";
+  $("#days").hidden = OPEN.includes(S.state);
+  $("#about").textContent = ABOUT[S.state];
+  const grid = $("#list");
+  grid.replaceChildren(...L.slice(0, S.shown).map(card));
+  if (!L.length) grid.innerHTML = `<div class="empty">${S.program === "all" && !S.cam && NONE[S.state] ? NONE[S.state] : "Nothing here with these filters."}</div>`;
+  grid.querySelectorAll("[data-curve]").forEach((x) => seen.observe(x));
+  const left = L.length - S.shown;
+  $("#more").hidden = left <= 0; $("#more").textContent = `Show ${Math.min(left, PAGE)} more of ${left.toLocaleString()}`;
 }
 
+const get = async (p, base = dataUrl) => { try { const r = await fetch(base(p), { cache: "no-cache" }); return r.ok ? await r.json() : null; } catch { return null; } };
 async function refresh() {
-  const [data, status, pub] = await Promise.all([loadDetections(), loadStatus().catch(() => null), loadReviews()]);
-  S.data = data; S.status = status; reviews.setPublished(pub.reviews); render();
+  const [detections, status, pub, registry, held, planets, steps, reports] = await Promise.all([loadDetections().catch(() => null), loadStatus().catch(() => null), loadReviews(),
+    get("deepsky/registry.json"), get("deepsky/held.json"), get("planets/registry.json"), get("next_steps.json"), get("submitted/reports.json", (p) => p)]);
+  const src = { detections, registry, held, planets, steps, reports };
+  if (!detections && !registry && !planets) throw new Error("no data");
+  for (const k in src) src[k] ??= S.src?.[k] ?? null;                   // one file failing keeps what was shown before
+  S.src = src; S.status = status; reviews.setPublished(pub.reviews); render();
+  const lost = [[detections, "comets"], [planets, "planets"], [registry && held, "deep sky"]].filter(([x]) => !x).map(([, n]) => n);
+  $("#scans").innerHTML = (await scans(status)) + (lost.length ? `<span class="scan" data-level="down"><i></i>Could not load: ${lost.join(", ")}</span>` : "");
 }
 
-$("#rangeSeg").addEventListener("click", (e) => { const d = +e.target.dataset?.days; if (d) { S.days = d; S.shown = PAGE; remember(); render(); } });
-$("#more").addEventListener("click", () => { S.shown += PAGE; render(); });
-window.addEventListener("pageshow", (e) => { if (e.persisted) { reviews.reload(); render(); } });       // back from the workbench with a new verdict
-refresh().catch((e) => { $("#headline").textContent = "The detections list could not be loaded"; $("#updated").dataset.level = "down"; $("#updated span").textContent = e.message; });
+function go(change) {
+  Object.assign(S, change, { shown: PAGE });
+  history.replaceState(null, "", `#${S.state}${S.program === "all" ? "" : `/${S.program}`}`);
+  remember(); render();
+  const top = $("#board").getBoundingClientRect().top;
+  if (top < 0) scrollTo(0, scrollY + top - 70);                          // a new view starts at its first card
+}
+$("#states").onclick = (e) => { const k = e.target.closest("[data-k]")?.dataset.k; if (k) go({ state: k }); };
+$("#programs").onclick = (e) => { const k = e.target.closest("[data-k]")?.dataset.k; if (k) go({ program: k }); };
+$("#cam").onchange = (e) => go({ cam: e.target.value });
+$("#days").onchange = (e) => go({ days: +e.target.value });
+$("#more").onclick = () => { S.shown += PAGE; render(); };
+addEventListener("hashchange", () => { fromHash(); S.shown = PAGE; render(); });
+addEventListener("pageshow", (e) => { if (e.persisted) { reviews.reload(); render(); } });       // back from the workbench with a new verdict
+fromHash();
+refresh().catch(() => { $("#headline").textContent = "The detections could not be loaded"; $("#sub").textContent = "Reload the page to try again."; });
 setInterval(() => { if (!document.hidden) refresh().catch(() => {}); }, Math.max(CONFIG.refreshMinutes, 2) * 60e3);

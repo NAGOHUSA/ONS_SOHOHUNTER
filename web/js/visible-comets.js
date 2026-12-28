@@ -24,7 +24,9 @@ async function start() {
     list.addEventListener('click', e => { const b = e.target.closest('button'); if (b) pick(+b.dataset.i); });
     card.hidden = false;
     pick(0);
-    addEventListener('resize', () => { const b = list.querySelector('[aria-pressed="true"]'); if (b) pick(+b.dataset.i); });
+    const again = () => { const b = list.querySelector('[aria-pressed="true"]'); if (b) pick(+b.dataset.i); };
+    addEventListener('resize', again);
+    document.getElementById('moreSky')?.addEventListener('toggle', again);      // the chart has no size while the box is closed
   } catch (e) { /* the card stays hidden when the list cannot be reached */ }
 }
 start();

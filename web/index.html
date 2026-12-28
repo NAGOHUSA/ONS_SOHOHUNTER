@@ -11,29 +11,29 @@
 </head>
 <body>
 <header class="top">
+  <a class="live" href="https://live.ournightsky.us/">‹ <span>Our Night Sky </span>live</a>
   <a class="brand" href="./" aria-label="Comet Hunter home">
     <svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true"><circle cx="40" cy="24" r="8" fill="#ffb347"/><path d="M35 30 10 56" stroke="#ffb347" stroke-width="6" stroke-linecap="round" opacity=".5"/></svg>
     <span><b>Comet Hunter</b><small>SOHO LASCO workbench</small></span>
   </a>
   <nav class="seg sitenav" aria-label="Section">
-    <a href="https://live.ournightsky.us/">Our Night Sky live</a>
     <a href="detections.html">All detections</a>
-    <a href="./" aria-current="page">Coronagraphs</a>
-    <a href="deepsky.html">Deep-Sky Blink</a>
-    <a href="planets.html">Planet Hunter</a>
+    <a href="./" aria-current="page">Comets</a>
+    <a href="planets.html">Planets</a>
+    <a href="deepsky.html">Deep sky</a>
   </nav>
   <button class="health" id="health" title="Pipeline status" data-level="load"><i></i><span id="healthText">Loading…</span></button>
-  <div class="seg" id="instSeg" role="tablist" aria-label="Instrument">
-    <button data-inst="C2" role="tab">C2 <small>2–6 R☉</small></button>
-    <button data-inst="C3" role="tab">C3 <small>4–30 R☉</small></button>
-    <button data-inst="CCOR1" role="tab" title="NOAA GOES-19 Compact Coronagraph">CCOR-1 <small>5–20 R☉</small></button>
-    <button data-inst="CCOR2" role="tab" title="NOAA SOLAR-1 (SWFO-L1) Compact Coronagraph">CCOR-2 <small>6–21 R☉</small></button>
-  </div>
   <button class="btn ghost" id="authBtn" hidden>Sign in</button>
 </header>
 
 <main class="layout">
   <section class="viewer-col" aria-label="Frame inspector">
+    <div class="seg" id="instSeg" role="tablist" aria-label="Instrument">
+      <button data-inst="C2" role="tab">C2 <small>2–6 R☉</small></button>
+      <button data-inst="C3" role="tab">C3 <small>4–30 R☉</small></button>
+      <button data-inst="CCOR1" role="tab" title="NOAA GOES-19 Compact Coronagraph">CCOR-1 <small>5–20 R☉</small></button>
+      <button data-inst="CCOR2" role="tab" title="NOAA SOLAR-1 (SWFO-L1) Compact Coronagraph">CCOR-2 <small>6–21 R☉</small></button>
+    </div>
     <div class="bar">
       <div class="seg" id="modeSeg" aria-label="Display mode">
         <button data-mode="normal" title="Frame as taken">Frame</button>
@@ -92,13 +92,7 @@
       <p class="muted" id="measureFit"></p>
     </div>
 
-    <!-- Reports filed with the Sungrazer Project (submitted/reports.json); hidden until the list loads -->
-    <section class="card submitted" id="submitted" hidden aria-labelledby="subH">
-      <div class="card-h"><h3 id="subH">Submitted and watching</h3></div>
-      <p class="muted">Comet reports Greg has filed with the Sungrazer Project. None is a confirmed discovery until the project says so.</p>
-      <div class="sub-list"></div>
-    </section>
-
+    <details class="card more-sky" id="moreSky"><summary>Live stream and comets you can see tonight</summary>
     <!-- Our Night Sky 24/7 live stream (YouTube); keep the player at least 356x200 so plays count on YouTube -->
     <div class="card" id="liveCard">
       <div class="card-h"><h3>🔴 Our Night Sky, live 24/7</h3><span class="grow"></span><a class="chip" href="https://www.youtube.com/@ournightskyus/live" target="_blank" rel="noopener">Open on YouTube</a></div>
@@ -116,6 +110,7 @@
       <div style="position:relative;width:100%;max-width:520px;aspect-ratio:1/1;border-radius:8px;overflow:hidden;background:#040814;margin-top:10px"><canvas role="img" aria-label="Finder chart for the selected comet. North is up, east is left." style="position:absolute;inset:0;width:100%;height:100%"></canvas></div>
       <p class="muted" id="visCap"></p>
     </div>
+    </details>
   </section>
 
   <aside class="side">
@@ -207,7 +202,6 @@
 </dialog>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script type="module" src="js/app.js"></script>
-<script type="module" src="js/submitted.js"></script>
 <script type="module" src="js/visible-comets.js"></script>
 <script type="module" src="js/next.js"></script>
 <script type="module" src="js/support.js"></script>

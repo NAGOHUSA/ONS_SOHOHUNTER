@@ -486,3 +486,10 @@ star drift is now sorted as a star (`rides_with_stars` in `hunter/triage.py`), a
 (`scripts/freshness.py`, limits in `CHECKS`) and sends a phone alert, at most once a day per item. It runs to 2027-12-31, and a cron line restarts
 the chain if it breaks. "What to check next" is color coded (red look now, amber to do, blue software, violet waiting, green clear) and the menu
 shows the number of things to do on every page.
+
+**2026-12-28, one list for everything.** `detections.html` is now the dashboard for all three searches: one filterable list (`web/js/items.js`, tested by
+`tests/js/items.test.mjs`) with the tabs Needs you, Watching, Reported, Known, Ruled out and All. Planet dips, unproven deep-sky spots, pending comet
+follow-ups and filed reports are single cards in it. The time range only trims finished work, so nothing open drops out by age. The view is in the address
+(`#watch/planets`). The menu is the same on every page. Planet results come first, with the explanation and the log in tabs. Pictures of held deep-sky
+spots are now kept (`pipeline/deep_sky/store.py`), and `deepsky.html#<id>` opens a held spot under "Waiting for proof". The rules for "you" and "watch"
+exist twice, in `items.js` and `scripts/next_steps.py` (menu number, live stream): change both.
