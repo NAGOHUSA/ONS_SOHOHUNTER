@@ -3,8 +3,8 @@
  "items": [
   {
    "program": "comets",
-   "count": 3,
-   "title": "3 archive finds to send to Sungrazer",
+   "count": 2,
+   "title": "2 archive finds to send to Sungrazer",
    "why": "Strong dots in older SOHO C2 pictures that match no filed report. Very faint in single frames, so reviewers may turn them down.",
    "action": "File them one at a time, strongest first, and say they were found by adding frames together.",
    "added": "2026-12-26"
