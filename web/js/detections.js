@@ -46,12 +46,12 @@ function picture(p) {
 
 function card(i) {
   const a = document.createElement(i.href ? "a" : "div");
-  a.className = `det ${i.state}`;
+  a.className = `det ${i.state}${i.fresh ? " now" : ""}`;                       // red = a fresh lead, look now
   if (i.href) a.href = i.href;
   if (i.ext) { a.target = "_blank"; a.rel = "noopener"; }
   const tags = i.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("") + (i.verdict ? `<span class="tag ${esc(i.verdict)}">${esc(i.verdict)}</span>` : "");
   a.innerHTML = `<span class="dot"><small>no picture</small><i ${picture(i.pic)}></i></span>
-    <span class="txt"><span class="l0"><i class="flag">${LABEL[i.state]}</i>${PROGRAM[i.program]}${i.score != null ? `<span class="sc" title="Score out of 100">${i.score}</span>` : ""}</span>
+    <span class="txt"><span class="l0"><i class="flag">${i.fresh ? "Look now" : i.state === "you" ? "To do" : LABEL[i.state]}</i>${PROGRAM[i.program]}${i.score != null ? `<span class="sc" title="Score out of 100">${i.score}</span>` : ""}</span>
     <span class="l1"><b>${esc(i.title)}</b>${tags}</span>
     <span class="l2">${esc([when(i), i.line].filter(Boolean).join(" · "))}</span>
     <span class="l3">${esc(i.note)}</span></span>`;

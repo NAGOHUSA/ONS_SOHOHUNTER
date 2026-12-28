@@ -202,7 +202,7 @@ ol.check { margin: 8px 0 0; padding-left: 18px; color: var(--mute); font-size: 1
 .grid .empty { grid-column: 1 / -1; }
 .head { display: flex; flex-wrap: wrap; gap: 6px 24px; align-items: end; justify-content: space-between; }
 .head p { margin: 2px 0 0; color: var(--mute); }
-#headline[data-state="now"] { color: var(--red); } #headline[data-state="todo"] { color: var(--amber); }
+#headline[data-state="now"] { color: var(--red); } #headline[data-state="todo"] { color: var(--amber); } #headline[data-state="clear"] { color: var(--green); }
 .scans { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--mute); }
 .scan i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-right: 7px; }
 .scan[data-level="warn"] { color: var(--amber); } .scan[data-level="warn"] i { background: var(--amber); } .scan[data-level="down"] { color: var(--red); } .scan[data-level="down"] i { background: var(--red); }
@@ -215,7 +215,7 @@ ol.check { margin: 8px 0 0; padding-left: 18px; color: var(--mute); font-size: 1
 .states button.k-you[aria-pressed="true"] { --k: var(--amber); } .states button.k-filed[aria-pressed="true"] { --k: var(--violet); } .states button.k-known[aria-pressed="true"] { --k: var(--green); } .states button.k-out[aria-pressed="true"] { --k: var(--mute); }
 .states.sm { gap: 0; } .states.sm button { border-radius: 0; padding: 6px 11px; font-size: 13px; margin-left: -1px; } .states.sm button:first-child { border-radius: 9px 0 0 9px; } .states.sm button:last-child { border-radius: 0 9px 9px 0; } .states.sm button[aria-pressed="true"] { position: relative; }
 .det { --k: var(--mute); display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); }
-.det.you { --k: var(--amber); border-color: rgba(255,179,71,.55); } .det.watch { --k: var(--blue); } .det.filed { --k: var(--violet); } .det.known { --k: var(--green); }
+.det.you { --k: var(--amber); border-color: rgba(255,179,71,.55); } .det.now { --k: var(--red); border-color: rgba(255,122,122,.6); } .det.watch { --k: var(--blue); } .det.filed { --k: var(--violet); } .det.known { --k: var(--green); }
 a.det:hover { text-decoration: none; border-color: var(--k); background: var(--panel2); }
 .det .dot { width: 84px; height: 84px; border-radius: 7px; position: relative; display: grid; place-items: center; background: #05070b; border: 1px solid var(--line2); overflow: hidden; }
 .det .dot small { font-size: 11px; color: var(--dim); } .det .dot i { position: absolute; inset: 0; background: right center / auto 100% no-repeat; image-rendering: pixelated; } .det .dot svg { display: block; background: #05070b; }
