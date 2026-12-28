@@ -250,9 +250,23 @@ ol.check { margin: 8px 0 0; padding-left: 18px; color: var(--mute); font-size: 1
 /* four sections: the menu must fit a phone */
 @media (max-width: 560px) { .sitenav { order: 5; width: 100%; overflow-x: auto; scrollbar-width: none; } .sitenav a { flex: 1; text-align: center; padding: 8px 4px; font-size: 12px; } }
 
-/* What to check next: one work list for all three searches */
-.lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 18px; margin-top: 12px; }
-.lanes h4 { margin: 0 0 4px; font-size: 14px; } .lanes h4 b { font: 500 13px var(--mono); color: var(--mute); margin-left: 4px; }
-.lanes .you h4 { color: var(--amber); }
-.step { display: block; padding: 10px 0; border-top: 1px solid var(--line); color: var(--ink); font-size: 13px; } a.step:hover { text-decoration: none; background: var(--panel2); }
-.step b { font-size: 14px; } .step small { display: block; font-size: 12px; } .step p { margin: 3px 0 0; } .step .why { color: var(--mute); }
+/* What to check next: one work list for all three searches. Color = who has to act (see js/next.js). */
+.next { --k: var(--green); border-color: color-mix(in srgb, var(--k) 55%, transparent); }
+.next[data-state="todo"] { --k: var(--amber); } .next[data-state="now"] { --k: var(--red); }
+#nextSum { margin: 6px 0 0; } #nextSum b { font-size: 20px; color: var(--k); } #nextSum span { color: var(--mute); font-size: 13px; }
+.scans { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 6px; font-size: 13px; color: var(--mute); }
+.scan i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-right: 7px; }
+.scan[data-level="warn"] { color: var(--amber); } .scan[data-level="warn"] i { background: var(--amber); } .scan[data-level="down"] { color: var(--red); } .scan[data-level="down"] i { background: var(--red); }
+.lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 18px; margin-top: 14px; align-items: start; }
+.lanes > div { display: grid; gap: 8px; min-width: 0; }
+.lanes h4 { margin: 0; font-size: 14px; } .lanes h4 b { font: 500 13px var(--mono); color: var(--mute); margin-left: 4px; }
+.step { --k: var(--dim); display: block; padding: 11px 13px; border-radius: 8px; color: var(--ink); font-size: 13px;
+  background: color-mix(in srgb, var(--k) 9%, var(--panel)); border: 1px solid color-mix(in srgb, var(--k) 38%, transparent); }
+.step.now { --k: var(--red); } .step.todo { --k: var(--amber); } .step.auto { --k: var(--blue); } .step.others { --k: var(--violet); } .step.clear { --k: var(--green); }
+.step.now, .step.todo { background: color-mix(in srgb, var(--k) 17%, var(--panel)); border-color: var(--k); }
+a.step:hover { text-decoration: none; border-color: var(--k); }
+.step .top1 { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; } .step small { font-size: 12px; }
+.flag { font: 700 11px/1 system-ui, sans-serif; padding: 4px 8px; border-radius: 999px; color: var(--k); border: 1px solid color-mix(in srgb, var(--k) 60%, transparent); }
+.step.now .flag, .step.todo .flag { background: var(--k); color: #160d02; border-color: var(--k); }
+.step > b { font-size: 14.5px; } .step p { margin: 3px 0 0; } .step .why { color: var(--mute); }
+.todo-n { display: inline-block; min-width: 18px; padding: 3px 5px; border-radius: 999px; background: var(--amber); color: #160d02; font: 700 11px/1 system-ui, sans-serif; text-align: center; } .todo-n.now { background: var(--red); }

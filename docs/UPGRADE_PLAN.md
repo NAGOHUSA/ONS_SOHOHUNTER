@@ -481,3 +481,8 @@ leads to the sign-in here. The "Dashboard" menu link became "Our Night Sky live"
 **2026-12-28, alerts are private.** `scripts/alert_leads.py` no longer opens GitHub issues or prints lead ids (issues and logs are public). What was
 announced is kept in its own Actions cache (`alerts-*`); an alert no channel delivered is retried on the next run. A slow track within 0.6 px/h of the
 star drift is now sorted as a star (`rides_with_stars` in `hunter/triage.py`), after CCOR-2 raised one as a lead. Fork pull requests need approval.
+
+**2026-12-28, kept up to date.** The timer now also checks every hour that the scans and the data behind live.ournightsky.us are fresh
+(`scripts/freshness.py`, limits in `CHECKS`) and sends a phone alert, at most once a day per item. It runs to 2027-12-31, and a cron line restarts
+the chain if it breaks. "What to check next" is color coded (red look now, amber to do, blue software, violet waiting, green clear) and the menu
+shows the number of things to do on every page.
