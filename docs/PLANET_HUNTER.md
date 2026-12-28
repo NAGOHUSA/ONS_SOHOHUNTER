@@ -52,6 +52,11 @@ The first live run raised one lead, TIC 98802123, and it was wrong: two stars ec
 A dip of more than 25% (`MAX_DEPTH`) is ruled out even when the star's size is unknown. Before, such dips stayed under "Waiting"
 (TIC 779404448 at 133%, TIC 782463249 at 86%). Known planets are matched first and are not affected.
 
+## Gate 4 (the same day)
+The lead TIC 594723 (1.6% dips every 2.05 days) passed everything, but five months stacked show a dip of about 0.1% exactly
+halfway: a red dwarf going behind its star. It slipped through because it is under a tenth of the main dip. A halfway dip deeper
+than 800 ppm (`MAX_GLOW`) now also means two stars. Checked: none of 24 re-found confirmed planets has one, and the hottest known planets stay below it (TOI-2109 b 599 ppm, WASP-33 b 434, KELT-9 b 287, WASP-18 b 285).
+
 Raise `GATE` in run.py whenever the checks get stricter: older leads and held dips are then judged again in the next run.
 
 ## What it cannot do

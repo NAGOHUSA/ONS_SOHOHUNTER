@@ -146,3 +146,14 @@ def test_withdrawn_lead_leaves_the_counts(tmp_path):
     run.merge(SimpleNamespace(data=str(d), run_dir=str(tmp_path / "run"), public=str(tmp_path / "p.json")))
     st = json.loads((d / "status.json").read_text())
     assert (st["totals"]["lead"], st["totals"]["double"], st["now"]["lead"], st["days"]["2026-12-27"]["lead"]) == (0, 1, 0, 0)
+
+
+@pytest.mark.parametrize("glow, caught", [(0.0011, True), (0.0004, False)])
+def test_small_second_dip_too_bright_for_a_planet(monkeypatch, glow, caught):
+    """TIC 594723: a red dwarf's own light, only 7% of the main dip. A very hot planet's glow stays allowed."""
+    P, months = 3.3, {5: 0.0, 40: 823.4, 41: 900.0}
+    monkeypatch.setattr(tess, "find_in_sector", lambda http, tic, s: str(s) if s in months else None)
+    monkeypatch.setattr(tess, "url_of", lambda n: n)
+    monkeypatch.setattr(tess, "read", lambda n: light(period=P, depth=0.0163, second=glow, noise=0.003, seed=int(n), sector=int(n), t_off=months[int(n)]))
+    m = run.other_months(SimpleNamespace(get=lambda u: u), 1, 5, list(months), sig() | {"depth": 0.0163})
+    assert m["ok"] == 2 and bool(m["second"]) == caught

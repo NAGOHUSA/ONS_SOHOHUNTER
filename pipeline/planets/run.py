@@ -28,7 +28,7 @@ CLASSES = ("lead", "planet", "candidate", "double", "spill", "impostor", "held")
 KEEP = {"lead": 10_000, "planet": 250, "candidate": 250, "held": 300, "double": 40, "spill": 20, "impostor": 60}
 KEEP_SIGNALS = 60_000
 OTHER_SECTORS = 6
-GATE = 3                     # raise when the checks get stricter: leads and held dips from an older gate are judged again at once
+GATE = 4                     # raise when the checks get stricter: leads and held dips from an older gate are judged again at once
 ET = ZoneInfo("America/New_York")
 
 
@@ -144,7 +144,8 @@ def other_months(http, tic: int, sector: int, all_sectors: list[int], sig: dict)
     second = None
     if stack:
         d, z, x = vet.hidden_second(stack, dur, sig["period"])
-        if z > (3.8 if abs(x - 0.5) < 0.03 else 5.0) and d > 0.1 * sig["depth"]:
+        half = abs(x - 0.5) < 0.03
+        if z > (3.8 if half else 5.0) and (d > 0.1 * sig["depth"] or (half and d > vet.MAX_GLOW)):     # small next to the main dip, but too bright for a planet
             second = [round(d * 1e6), round(z, 1), round(x, 2)]
     return {"months": len(found), "tested": done, "ok": len(ok), "missed": len(clear), "errors": errors, "second": second, "against": against, "at": now_iso()}
 
