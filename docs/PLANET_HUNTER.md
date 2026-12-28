@@ -7,6 +7,7 @@ Page: `/planets` (members). Stream: the `planets` screen of Our Night Sky, fed b
 pipeline/planets/tess.py      which stars were watched, file addresses (MAST's open S3 bucket), reading a light curve
 pipeline/planets/search.py    trend removal (0.9 day biweight), 10 minute bins, box least squares search, 0.6 to 13 days
 pipeline/planets/vet.py       the 14 checks, each with its reason in plain words; repeat_in() = the second month
+pipeline/planets/locate.py    which star dips: pictures during the dips against those around them (pixel files)
 pipeline/planets/catalogs.py  confirmed planets, TOI, CTOI, TESS eclipsing binaries, NASA's own signal list (TCE)
 pipeline/planets/run.py       scan | merge
 scripts/alert_planets.py      phone / e-mail for a new lead
@@ -56,6 +57,20 @@ A dip of more than 25% (`MAX_DEPTH`) is ruled out even when the star's size is u
 The lead TIC 594723 (1.6% dips every 2.05 days) passed everything, but five months stacked show a dip of about 0.1% exactly
 halfway: a red dwarf going behind its star. It slipped through because it is under a tenth of the main dip. A halfway dip deeper
 than 800 ppm (`MAX_GLOW`) now also means two stars. Checked: none of 24 re-found confirmed planets has one, and the hottest known planets stay below it (TOI-2109 b 599 ppm, WASP-33 b 434, KELT-9 b 287, WASP-18 b 285).
+
+## Gate 5 (the same day): the four dips under "Waiting"
+All four were kept only because NASA lists no size for their stars. A closer look showed that none is a planet, and why the checks missed it:
+
+| Star | What it is | What changed |
+|---|---|---|
+| TIC 151267250, TIC 415224879 | A pulsing star and a smooth wave. The search starts at 0.6 days, so it caught every third wave | `own_waves` in vet.py: waves are fitted only to the light between the dips. If they explain 35% of the dip (`MAX_WAVE`), it is the star itself |
+| TIC 178288581 (HD 25631) | Two stars, published in 2023 (Naze et al.) | A missing star size no longer stops the other months from being used (`_months_verdict`) |
+| TIC 154545006 | A neighbor dips, 14 arcseconds away. NASA used one pixel, so the light centre could not move | `locate.py`: pictures taken during the dips are subtracted from those around them, and the missing light must sit on the star |
+
+A dip that would be kept is also looked up in the AAVSO variable star list (`catalogs.variable`; the copy at Harvard's VizieR if the first is down).
+A lead now needs both of these last checks to have been readable.
+Tested on real data: all four are ruled out, and none of 63 re-found confirmed planets is (wave share 0.04 at most; the pixel check could be used on 58 of them and put every one on its star).
+Stars brighter than magnitude 7 skip the pixel check, because their light spills over too many pixels.
 
 Raise `GATE` in run.py whenever the checks get stricter: older leads and held dips are then judged again in the next run.
 

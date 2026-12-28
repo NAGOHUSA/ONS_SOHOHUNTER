@@ -97,6 +97,36 @@ def load(http) -> Known:
     return Known(rows, errors)
 
 
+VSX = "https://vsx.aavso.org/index.php?view=api.list&ra={ra}&dec={dec}&radius={r}&format=json"
+VSX_COPY = "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=B/vsx/vsx&-c={ra}%20{dec:+}&-c.rs={rs}&-out=Name,Type,Period,RAJ2000,DEJ2000&-out.max=50"
+
+
+def _vsx(http, ra: float, dec: float, arcsec: float) -> list[dict]:
+    try:
+        d = json.loads(http.get_text(VSX.format(ra=ra, dec=dec, r=arcsec / 3600), max_age=day_s(7), timeout=40))["VSXObjects"]
+        got = d.get("VSXObject", []) if isinstance(d, dict) else []
+        rows = [(o.get("Name"), o.get("VariabilityType"), o.get("Period"), o.get("RA2000"), o.get("Declination2000")) for o in (got if isinstance(got, list) else [got])]
+    except Exception:                                    # noqa: BLE001  their site sometimes turns scripts away: read the copy at Harvard
+        txt = http.get_text(VSX_COPY.format(ra=ra, dec=dec, rs=arcsec), max_age=day_s(7), timeout=60)
+        if "B/vsx" not in txt:
+            raise ValueError("variable star list unreadable")
+        rows = [r for r in (x.split("\t") for x in txt.splitlines() if x and x[0] != "#") if len(r) == 5 and _f(r[3]) is not None]
+    return [{"name": str(n).strip(), "type": str(t or "").strip(), "period": _f(p), "ra": _f(a), "dec": _f(b)} for n, t, p, a, b in rows]
+
+
+def variable(http, ra: float, dec: float, period: float, arcsec: float = 60.0) -> dict | None:
+    """A star already known to vary with this rhythm, on the spot or close enough to spill its light. Asked only for dips that would be
+    kept: the list has millions of stars. TIC 415224879 was in it. Raises if neither copy can be read."""
+    hits = [r for r in _vsx(http, ra, dec, arcsec) if r["ra"] is not None and Known.same_period(period, r["period"])]
+    if not hits:
+        return None
+    for r in hits:
+        r["arcsec"] = round(3600 * math.hypot((r["ra"] - ra) * math.cos(math.radians(dec)), r["dec"] - dec))
+    best = min(hits, key=lambda r: r["arcsec"])
+    pair = best["type"].upper().startswith("E")
+    return {"kind": "eb" if pair else "variable", "name": best["name"], "period": best["period"], "arcsec": best["arcsec"], "rade": None}
+
+
 def nasa_signals(http, sector: int) -> dict[int, list[float]]:
     """Periods NASA's own search flagged in this sector (threshold crossing events): star -> periods."""
     import re

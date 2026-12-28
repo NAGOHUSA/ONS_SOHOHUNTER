@@ -11,6 +11,7 @@ R_EARTH = 0.009168           # solar radii
 MIN_SNR, MIN_SDE = 9.0, 6.5
 MAX_RE = 20.0                # bigger than this is a star, not a planet
 MAX_GLOW = 800e-6           # light lost when a planet goes behind its star; the hottest known ones stay below this. More means a second star
+MAX_WAVE = 0.35             # share of the dip that the star's own waves may explain. Real planets: 0.01 at most; pulsing stars 0.5 to 0.9
 MAX_DEPTH = 0.25             # share of the light. Used when the star's size is unknown: giant planets of the smallest stars stay below this
 
 CHECKS = {
@@ -176,7 +177,11 @@ def vet(lc: dict, hit: dict) -> dict:
     raw_t, raw_f = S.rebin(t[m], lc["f"][m])
     amp = _wave(raw_t, raw_f, P)
     box = _wave_vs_box(tb, fb, P, t0, dur, med)
-    ck["calm"] = [amp < 4 * depth and box < 0.75, "The rest of the time the star is steady at this rhythm" if amp < 4 * depth and box < 0.75 else "The star itself brightens and fades at this rhythm"]
+    calm = amp < 4 * depth and box < 0.75
+    own = own_waves(tb, fb, P, t0, dur) if calm else 0.0
+    res["waves"] = round(own / max(depth, 1e-9), 2)
+    ck["calm"] = [calm and own < MAX_WAVE * depth, "The star itself brightens and fades at this rhythm" if not calm else "The rest of the time the star is steady at this rhythm"
+                  if own < MAX_WAVE * depth else "The star brightens and fades by itself, and that makes the dips"]
 
     mids = t0 + ep * P
     hits = sum(bool(len(lc["dumps"])) and float(np.min(np.abs(lc["dumps"] - x))) < dur / 2 + 0.05 for x in mids)
@@ -215,6 +220,39 @@ def _wave_vs_box(t, f, P, t0, dur, med) -> float:
     w = A @ np.linalg.lstsq(A, f, rcond=None)[0]
     tot = float(((f - f.mean()) ** 2).sum())
     return (tot - float(((f - w) ** 2).sum())) / max(1e-30, tot - float(((f - box) ** 2).sum()))
+
+
+def own_waves(t, f, period, t0, dur, waves: int = 3) -> float:
+    """Depth of the dip that the star's own waves would make. The waves are fitted only to the light between the dips, so a planet
+    (steady light, then a dip) gives about zero, and a pulsing star gives its own dip back. TIC 151267250 and TIC 415224879 were
+    kept under Waiting because the search, which starts at 0.6 days, had caught every third pulse."""
+    out = ~S.in_transit(t, period, t0, dur, 1.3) & np.isfinite(f)
+    if out.sum() < 300:
+        return 0.0
+    x, y = t[out] - t[0], f[out] - np.mean(f[out])
+    fr = np.arange(1.2, 24.0, 0.2 / max(1.0, t[-1] - t[0]))
+    picked: list[float] = []
+    left = y
+    for _ in range(waves):
+        pw = np.empty(len(fr))
+        for a in range(0, len(fr), 256):                     # in blocks: the whole table would need too much memory
+            z = np.exp(-2j * np.pi * fr[a:a + 256, None] * x[None, :]) @ left
+            pw[a:a + 256] = np.abs(z)
+        if pw.max() < 4.5 * np.median(pw):                   # nothing stands out: the star is quiet
+            break
+        picked.append(float(fr[int(np.argmax(pw))]))
+        A = _waves(x, picked)
+        left = y - A @ np.linalg.lstsq(A, y, rcond=None)[0]
+    if not picked:
+        return 0.0
+    c = np.linalg.lstsq(_waves(x, picked), y, rcond=None)[0]
+    model = _waves(t - t[0], picked) @ c
+    m = S.in_transit(t, period, t0, dur, 0.8)
+    return float(np.mean(model[out]) - np.mean(model[m])) if m.sum() > 5 else 0.0
+
+
+def _waves(x, freqs):
+    return np.array([np.ones(len(x))] + [g(2 * np.pi * q * x) for q in freqs for g in (np.sin, np.cos)]).T
 
 
 def second_dips(lc: dict, period: float, t0: float, dur: float) -> np.ndarray:

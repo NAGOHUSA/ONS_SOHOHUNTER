@@ -502,3 +502,7 @@ the end until none are missing; the workflow input `redraw` does only that. It s
 
 **2026-12-28, one color code on every page.** Red look now, amber to do, blue pending, violet with the experts, green known or all clear, grey ruled out.
 `tone()` in `web/js/items.js` picks it, `.tone` in `styles.css` draws it. New lists should use both; Greg wants the colors kept in any redesign.
+
+**2026-12-28, Planet Hunter gate 5.** The four dips under "Waiting" were a pulsing star, a wave, a published double star and a neighbor's eclipse. New: a wave
+check that also catches every third pulse, a pixel check that finds which star dips (`pipeline/planets/locate.py`), a lookup in the AAVSO variable star list, and
+a missing star size no longer stops the other checks. Details and test numbers: `docs/PLANET_HUNTER.md`.

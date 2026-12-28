@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from pipeline.planets import catalogs, run, search, tess, vet
+from pipeline.planets import catalogs, locate, run, search, tess, vet
 
 STAR = {"tic": 1, "ra": 100.0, "dec": 20.0, "tmag": 10.0, "teff": 5700.0, "logg": 4.44, "rad": 1.0, "crowd": 1.0}
 
@@ -157,3 +157,71 @@ def test_small_second_dip_too_bright_for_a_planet(monkeypatch, glow, caught):
     monkeypatch.setattr(tess, "read", lambda n: light(period=P, depth=0.0163, second=glow, noise=0.003, seed=int(n), sector=int(n), t_off=months[int(n)]))
     m = run.other_months(SimpleNamespace(get=lambda u: u), 1, 5, list(months), sig() | {"depth": 0.0163})
     assert m["ok"] == 2 and bool(m["second"]) == caught
+
+
+# ---- gate 5 (2026-12-28): the four dips that stayed under "Waiting" were none of them planets
+def test_every_third_pulse_is_not_a_planet():
+    """TIC 415224879 and TIC 151267250: the search starts at 0.6 days, so it caught every third wave of a fast pulse."""
+    lc = light(period=0.645, depth=0, noise=6e-4)
+    lc["f"] = lc["f"] + 0.003 * np.sin(2 * np.pi * lc["t"] / 0.215)
+    lc["sap"] = lc["f"].copy()
+    hit = search.search(*search.rebin(lc["t"], search.flatten(lc["t"], lc["f"])))
+    v = vet.vet(lc, hit)
+    assert not v["checks"]["calm"][0] and v["waves"] > 0.5
+    quiet = vet.vet(light(), {"period": 3.3, "t0": 1001.1, "dur": 2.8 / 24, "sde": 20})
+    assert quiet["checks"]["calm"][0] and quiet["waves"] < 0.1
+
+
+def cube(col, row, seed=2, depth=0.1):
+    """A small picture series: the target at (5, 5), a brighter star at (col, row) that dips."""
+    rng = np.random.default_rng(seed)
+    t = np.arange(0, 20, 2 / 1440)
+    dip = np.abs(search.phase(t, 1.5, 0.7)) < 0.04
+    still = 100 * locate.star_image((11, 11), 5, 5, 0.7)
+    other = 100 * locate.star_image((11, 11), col, row, 0.7)
+    return t, still + other * (1 - depth * dip)[:, None, None] + rng.normal(0, 1.0, (len(t), 11, 11))
+
+
+def test_pixels_tell_which_star_dips():
+    near = locate.offset(*cube(4.3, 5.35), 1.5, 0.7, 0.08, 5.0, 5.0)
+    assert near["off"] and near["px"] == pytest.approx(0.78, abs=0.15)
+    same = locate.offset(*cube(5.0, 5.0), 1.5, 0.7, 0.08, 5.0, 5.0)
+    assert not same["off"] and same["px"] < 0.2
+    assert locate.offset(*cube(5.0, 5.0, depth=0.0), 1.5, 0.7, 0.08, 5.0, 5.0) is None          # nothing dims: no verdict
+
+
+def test_unknown_size_no_longer_hides_the_other_checks():
+    """HD 25631: its second eclipse was found by the stacked months but never used, because the star's size was missing."""
+    K, star = catalogs.Known([]), STAR | {"rad": None}
+    s = lambda: sig() | {"depth": 0.035, "rp": None, "checks": {"size": [False, "The star's size is not known"]}}
+    months = {"tested": [{"ok": True}], "ok": 1, "missed": 0, "errors": 0}
+    assert run.judge(star, s(), K, [], months | {"second": [3527, 23.5, 0.5]})[0] == "double"
+    assert run.judge(star, s(), K, [], months | {"second": [400, 14.0, 0.3], "against": [("calm", 34)]})[:2] == ("impostor", "The star brightens and fades by itself, and that makes the dips")
+    assert run.judge(star, s(), K, [], months)[0] == "held"
+
+
+def test_closer_look_verdicts():
+    look = lambda **k: {"pixels": None, "variable": None, "errors": []} | k
+    px = lambda off: {"px": 0.7, "err": 0.06, "arcsec": 15, "dips": 16, "off": off}
+    var = {"kind": "variable", "name": "V1", "period": 1.1, "arcsec": 0, "rade": None}
+    J = lambda cls, l: run.judge_close(cls, "w", sig(), l)[0]
+    assert J("lead", look(pixels=px(False))) == "lead" and J("held", look(pixels=px(True))) == "impostor"
+    assert J("held", look(variable=var)) == "impostor" and J("lead", look(variable=var | {"kind": "eb"})) == "double"
+    assert J("held", look(variable=var | {"arcsec": 30})) == "spill"
+    assert J("lead", look(errors=["variables"])) == "held"                       # a lead only when everything could be read
+
+
+def test_variable_star_list_and_its_copy():
+    row = {"Name": "V1", "RA2000": "100.0", "Declination2000": "20.0", "VariabilityType": "RRC", "Period": "0.214948"}
+    main = lambda u, **k: json.dumps({"VSXObjects": {"VSXObject": [row]}})
+    assert catalogs.variable(SimpleNamespace(get_text=main), 100.0, 20.0, 0.6449)["kind"] == "variable"      # three times its period
+    assert catalogs.variable(SimpleNamespace(get_text=main), 100.0, 20.0, 0.5) is None
+    assert catalogs.variable(SimpleNamespace(get_text=lambda u, **k: json.dumps({"VSXObjects": []})), 100.0, 20.0, 0.5) is None
+
+    def blocked(u, **k):
+        if "aavso" in u:
+            raise OSError("turned away")
+        return "#Name: B/vsx\nName\tType\tPeriod\tRAJ2000\tDEJ2000\nV2\tEA\t3.3\t100.00000\t20.00000\n"
+    assert catalogs.variable(SimpleNamespace(get_text=blocked), 100.0, 20.0, 3.3)["kind"] == "eb"
+    with pytest.raises(ValueError):
+        catalogs.variable(SimpleNamespace(get_text=lambda u, **k: "<html>down</html>"), 100.0, 20.0, 3.3)
