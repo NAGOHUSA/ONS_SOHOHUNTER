@@ -512,3 +512,5 @@ ready-written e-mails. The old advice to ask on ExoFOP is gone (closed to unpubl
 `next_steps.json`, and the `planets-run` artifact is deleted after publishing. Details: `docs/PLANET_HUNTER.md`.
 
 **2026-12-28, Planet Hunter gate 6.** The dip in Team up (TIC 49824041) is two stars, measured by Gaia DR4. Every dip that would be kept is now looked up there.
+
+**2026-12-28, Planet Hunter gate 7.** The first lead after gate 6 was already on ExoFOP with a rough period. Community entries on the same star now match within 2% or without a period.
