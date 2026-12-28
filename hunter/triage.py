@@ -101,6 +101,20 @@ def triage(c: dict[str, Any], strip: Path | None) -> dict[str, Any]:
     return {"look": not why, "why": why}
 
 
+STAR_SEP_PX_H = 0.6      # closer than this to the run's star drift, and far too slow to be falling in: a star
+STAR_FREEFALL = 0.25
+
+
+def rides_with_stars(c: dict[str, Any], cal: dict | None) -> bool:
+    """A faint star picked up in only some frames gives a clean, slow track. The detector's own star test divides
+    by the speed error, so a long track a hair off the drift slips through (CCOR-2, 2026-12-28)."""
+    drift = ((cal or {}).get("star_drift_px_h") or {}).get("measured")
+    m, slow = c["motion"], (c.get("evidence") or {}).get("speed_vs_freefall")
+    if not drift or slow is None or c.get("method") == "stacked":
+        return False
+    return slow < STAR_FREEFALL and math.hypot(m["vx_px_h"] - drift[0], m["vy_px_h"] - drift[1]) < STAR_SEP_PX_H
+
+
 MAX_GAP_H = 10.0        # follow a reported comet this long before its first / past its last reported position
 
 
@@ -276,6 +290,8 @@ def build_detections(root: Path, days: float = 30.0, reports=(), check=None) -> 
         m = c["motion"]
         try:
             t = triage(c, root / "strips" / strip if strip else None)
+            if rides_with_stars(c, c.get("_cal")) and BAD_FLAGS["near_sidereal"] not in t["why"]:
+                t = {"look": False, "why": [BAD_FLAGS["near_sidereal"], *t["why"]]}
         except (ValueError, KeyError, IndexError) as e:
             t = {"look": False, "why": [f"could not be checked ({type(e).__name__})"]}
         out.append({**{k: c[k] for k in KEEP if c.get(k) is not None},

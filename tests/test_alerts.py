@@ -28,34 +28,33 @@ def test_reported_old_and_unlikely_ones_stay_quiet():
 
 
 def test_a_flood_is_one_calm_message():
-    msgs = A.compose(A.new_leads([det(i) for i in range(6)], [], NOW), "NAGOHUSA")
+    msgs = A.compose(A.new_leads([det(i) for i in range(6)], [], NOW))
     assert len(msgs) == 1 and "camera" in msgs[0][0]
 
 
 def run_main(monkeypatch, tmp_path, delivered):
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     (tmp_path / "detections.json").write_text(json.dumps({"detections": [det(1, last=now)]}))
-    sent, posted = [], []
+    sent = []
     monkeypatch.setattr(A.notify, "send", lambda *a, **k: sent.append((a, k)) or delivered)
-    monkeypatch.setattr(A, "api", lambda m, p, b=None: posted.append(b) if m == "POST" else [])
-    monkeypatch.setattr(sys, "argv", ["alert_leads", "--data", str(tmp_path)])
-    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
+    monkeypatch.setattr(sys, "argv", ["alert_leads", "--data", str(tmp_path), "--memory", str(tmp_path / "m/announced.json")])
     A.main()
-    return sent, posted
+    return sent
 
 
-def test_direct_alert_makes_the_issue_quiet(monkeypatch, tmp_path):
-    sent, posted = run_main(monkeypatch, tmp_path, {"phone": True, "email": False})
+def test_alert_goes_out_once_and_the_public_log_stays_silent(monkeypatch, tmp_path, capsys):
+    sent = run_main(monkeypatch, tmp_path, {"phone": True, "email": False})
     (title, text, link), k = sent[0]
     assert title == "LOOK NOW: CCOR2-1" and k["urgent"] and link.endswith("id=CCOR2-1&run=r.json")
     assert "@" not in text and "**" not in text and link not in text
-    assert "assignees" not in posted[0] and "@NAGOHUSA" not in posted[0]["body"]
+    assert not run_main(monkeypatch, tmp_path, {"phone": True})
+    assert "CCOR2" not in capsys.readouterr().out
 
 
-def test_github_still_pings_when_nothing_was_delivered(monkeypatch, tmp_path):
+def test_undelivered_alert_is_tried_again(monkeypatch, tmp_path):
     for nothing in ({}, {"phone": False}):
-        _, posted = run_main(monkeypatch, tmp_path, nothing)
-        assert posted[0]["assignees"] == ["NAGOHUSA"] and "@NAGOHUSA" in posted[0]["body"]
+        assert run_main(monkeypatch, tmp_path, nothing)
+    assert run_main(monkeypatch, tmp_path, {"phone": True})
 
 
 def test_channels_are_independent_and_leak_nothing(monkeypatch, capsys):

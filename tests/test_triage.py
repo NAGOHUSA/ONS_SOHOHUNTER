@@ -142,3 +142,13 @@ def test_late_matches_reach_the_run_reports(tmp_path):
         got = json.loads(p.read_text())
         assert [c["class"] for c in got["candidates"]] == ["reported", "candidate"] and got["summary"]["strong"] == 1
     assert write_back(tmp_path, []) == {}
+
+
+def test_a_faint_star_in_some_frames_is_not_a_lead():
+    from hunter.triage import rides_with_stars
+    cal = {"star_drift_px_h": {"measured": [3.194, 0.02]}}
+    c = {"motion": {"vx_px_h": 3.28, "vy_px_h": 0.47}, "evidence": {"speed_vs_freefall": 0.17}}      # CCOR-2, 2026-12-28
+    assert rides_with_stars(c, cal)
+    assert not rides_with_stars({**c, "motion": {"vx_px_h": 3.28, "vy_px_h": 2.0}}, cal)
+    assert not rides_with_stars({**c, "evidence": {"speed_vs_freefall": 0.6}}, cal)
+    assert not rides_with_stars(c, None)

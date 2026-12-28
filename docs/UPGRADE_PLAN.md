@@ -477,3 +477,7 @@ after 24 h. Work found by hand goes in `config/open_items.json`; never put a dat
 
 **2026-12-28, one link.** live.ournightsky.us is the only address Greg shares. Its `/hunt/` page now explains the hunt with examples and possible finds and
 leads to the sign-in here. The "Dashboard" menu link became "Our Night Sky live", and the welcome page warns people inside app web views, where Google blocks sign-in.
+
+**2026-12-28, alerts are private.** `scripts/alert_leads.py` no longer opens GitHub issues or prints lead ids (issues and logs are public). What was
+announced is kept in its own Actions cache (`alerts-*`); an alert no channel delivered is retried on the next run. A slow track within 0.6 px/h of the
+star drift is now sorted as a star (`rides_with_stars` in `hunter/triage.py`), after CCOR-2 raised one as a lead. Fork pull requests need approval.

@@ -29,7 +29,6 @@ permissions:
   pages: write
   id-token: write      # Pages deployment + keyless Google auth (Workload Identity Federation)
   actions: write       # keep-alive (re-enable this workflow)
-  issues: write        # alert on a new lead
 
 # One writer at a time for data/ and the Pages deployment. Never cancel a run that is publishing.
 concurrency:
@@ -108,15 +107,27 @@ jobs:
           members-bucket: ${{ vars.MEMBERS_BUCKET }}
           pages: ${{ vars.PUBLISH_PAGES || 'true' }}
 
+      - name: What was already announced
+        if: inputs.end == ''
+        uses: actions/cache/restore@v5
+        with:
+          path: .alerts
+          key: alerts-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: alerts-
       - name: Alert the owner to a new lead
         if: inputs.end == ''          # not when an old window is re-run by hand
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ github.token }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}                              # phone push (ntfy app)
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
           ALERT_EMAIL_APP_PASSWORD: ${{ secrets.ALERT_EMAIL_APP_PASSWORD }}
         run: python scripts/alert_leads.py --data data
+      - name: Remember what was announced
+        if: inputs.end == ''
+        uses: actions/cache/save@v5
+        with:
+          path: .alerts
+          key: alerts-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Alert on new strong candidates
         if: env.ALERT_WEBHOOK_URL != ''

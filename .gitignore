@@ -21,3 +21,4 @@ firebase/functions/pages/planets.html
 firebase/functions/node_modules/
 firebase/functions/.env
 /firebase/_site/
+.alerts/
