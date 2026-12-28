@@ -41,8 +41,10 @@ class Known:
         return bool(q) and any(abs(p / (q * k) - 1) < tol for k in RATIOS)
 
     def match(self, tic: int, period: float) -> dict | None:
-        """The same star with the same rhythm (or a simple multiple of it)."""
-        hits = [r for r in self.by_tic.get(tic, []) if self.same_period(period, r["period"])]
+        """The same star with the same rhythm (or a simple multiple of it). People's own lists can be rough: TIC 178215685 is there with
+        0.618 days and dips every 0.6226, and hundreds of entries give no period at all. On the same star those count as listed."""
+        hits = [r for r in self.by_tic.get(tic, []) if self.same_period(period, r["period"]) or
+                (r["kind"] == "community" and (not r["period"] or self.same_period(period, r["period"], 0.02)))]
         return min(hits, key=lambda r: RANK[r["kind"]]) if hits else None
 
     def neighbour(self, tic: int, ra: float, dec: float, period: float, arcmin: float = 4.0) -> dict | None:

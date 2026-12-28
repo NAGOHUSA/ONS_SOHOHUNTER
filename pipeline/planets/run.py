@@ -28,7 +28,7 @@ CLASSES = ("lead", "planet", "candidate", "double", "spill", "impostor", "held")
 KEEP = {"lead": 10_000, "planet": 250, "candidate": 250, "held": 300, "double": 40, "spill": 20, "impostor": 60}
 KEEP_SIGNALS = 60_000
 OTHER_SECTORS = 6
-GATE = 6                     # raise when the checks get stricter: leads and held dips from an older gate are judged again at once
+GATE = 7                     # raise when the checks get stricter: leads and held dips from an older gate are judged again at once
 ET = ZoneInfo("America/New_York")
 
 

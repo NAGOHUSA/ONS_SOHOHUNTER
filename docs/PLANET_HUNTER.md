@@ -82,6 +82,10 @@ with a period of 6.8566 days, exactly twice the dip's: two stars eclipsing each 
 asks Gaia DR4 for a measured orbit. Two sets of lines, or a swing over 10 km/s with the dip's rhythm, means a double star; another swing that fast keeps the dip waiting. A lead now needs this lookup too.
 Tested on the 3,674 stars of known transiting planets with a Gaia number: 5 are over the limit (Kepler-16, Kepler-1647, TIC 172900988, TOI-1338, TIC 437041147).
 
+## Gate 7 (the same evening): TIC 178215685, a lead that was already published
+Salinas et al. (2025) list it with 0.618 days; it dips every 0.6226. The lists were matched to 0.6%, and this is 0.7%. On the same star a community entry
+now counts within 2%, or with no period given (936 of 5,139 entries have none).
+
 ## Team up (2026-12-28)
 ExoFOP takes community candidates only after a journal has published them, so credit comes from working with a team that publishes.
 * **Proof report.** `pipeline/planets/proof.py` writes one file per lead when it is found and never changes it. `index.json` holds the SHA-256 of each

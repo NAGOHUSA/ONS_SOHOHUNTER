@@ -80,6 +80,13 @@ def test_judge():
     assert run.judge(far, sig(), catalogs.Known(K.rows, ["TOI: down"]), [], ok)[0] == "held"     # never a lead on half a catalogue
 
 
+def test_rough_community_entries_still_count_as_listed():
+    """TIC 178215685, 2026-12-28: called new, but published in 2025 with a period 0.7% off."""
+    row = lambda p, kind="community": catalogs.Known([{"kind": kind, "name": "CTOI-1.01", "tic": 1, "period": p, "ra": 1.0, "dec": 1.0, "rade": None}])
+    assert row(0.618).match(1, 0.62257) and row(None).match(1, 0.62257) and row(0.0).match(1, 3.0)
+    assert not row(0.7).match(1, 0.62257) and not row(0.618, "planet").match(1, 0.62257) and not row(None).match(2, 0.6)
+
+
 def test_far_too_deep_is_never_held():
     K, star = catalogs.Known([]), STAR | {"rad": None}
     def cls(depth, **more):
