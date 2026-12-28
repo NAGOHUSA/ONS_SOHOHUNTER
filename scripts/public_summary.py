@@ -3,7 +3,9 @@
 The rest of the data needs a sign-in. This file is built from an allow-list, field by field:
   * an unconfirmed lead gets its score and evidence, never its time, position, direction, id or star field;
   * detections the follow-up scans ruled out appear only as counts;
-  * known asteroids and stars are public already and come with their pictures.
+  * known asteroids and stars are public already and come with their pictures;
+  * "next" is the shared work list without ids or links (scripts/next_steps.py); "reports" are reports already filed in public.
+The full work list goes to data/next_steps.json, behind the sign-in.
 Pictures are re-encoded and named by their content, so a name gives nothing away either.
 Runs on every publish (.github/actions/publish). Readable without a sign-in: see OPEN in firebase/functions/lib/app.js.
 """
@@ -18,6 +20,9 @@ from collections import Counter
 from pathlib import Path
 
 from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import next_steps  # noqa: E402
 
 FRAMES, SIDE, KEEP_S = 10, 620, 3 * 3600
 
@@ -79,6 +84,9 @@ def comets(data: Path, pics: Pictures) -> dict | None:
                       "chance": ev.get("expected_chance"), "flags": list(c.get("flags") or []), "group": (c.get("group") or {}).get("name"),
                       "strip": {"img": img, "n": s["n"], "tile": s["tile"], "detected": s["detected"]} if img else None})
     why = Counter(w.removeprefix("follow-up scan: ") for d in L if d["class"] == "candidate" and not d["look"] for w in d["why"] if not w.startswith("early watch"))
+    by_camera = {k: {"ok": bool(v.get("ok")), "last_frame": v.get("last_frame"), "checked": sum(1 for d in L if d.get("instrument") == k),
+                     "known": sum(1 for d in L if d.get("instrument") == k and d["class"] != "candidate"),
+                     "open": sum(1 for d in L if d.get("instrument") == k and d["class"] == "candidate" and d["look"])} for k, v in st["instruments"].items()}
     # Newest pictures of one camera. They are public at NASA and NOAA, and nothing on them is marked.
     show = next((x["camera"] for x in leads if x["camera"] in cams), None) or ("C3" if "C3" in cams else next(iter(cams), None))
     frames = []
@@ -89,6 +97,7 @@ def comets(data: Path, pics: Pictures) -> dict | None:
                 frames.append({"img": img, "t": f["t"]})
     return {"at": st["generated_at"], "cameras": len(cams), "images": sum(v.get("frames") or 0 for v in cams.values()), "days": det.get("days"), "checked": len(L),
             "ruled_out": sum(1 for d in L if d["class"] == "candidate" and not d["look"]), "reported": sum(1 for d in L if d["class"] == "reported"),
+            "known": sum(1 for d in L if d["class"] == "known"), "by_camera": by_camera,
             "reasons": [[w, n] for w, n in why.most_common(4)], "leads": leads, "show": show, "frames": frames}
 
 
@@ -136,13 +145,20 @@ def deep_sky(data: Path, pics: Pictures, slot: int) -> dict | None:
             "stars": by.get("KNOWN_VARIABLE", 0), "held": st.get("held") or 0, "uncataloged": by.get("UNCATALOGED_CANDIDATE", 0), "leads": leads, "known": out}
 
 
+def write(p: Path, doc: dict) -> None:
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(doc, separators=(",", ":"), allow_nan=False))
+    tmp.replace(p)
+
+
 def main(data: Path) -> None:
     out = data / "public"
     pics = Pictures(out / "img")
     doc = {"generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "comets": comets(data, pics), "deepsky": deep_sky(data, pics, int(time.time() // 7200))}
-    tmp = out / "stream.tmp"
-    tmp.write_text(json.dumps(doc, separators=(",", ":"), allow_nan=False))
-    tmp.replace(out / "stream.json")
+    todo = next_steps.build(data)
+    write(data / "next_steps.json", todo)
+    doc |= {"next": next_steps.public(todo), "reports": next_steps.reports()}
+    write(out / "stream.json", doc)
     pics.prune(out / "img-used.json")
     print(f"public summary: {len((doc['comets'] or {}).get('leads', []))} comet leads, {len((doc['deepsky'] or {}).get('leads', []))} deep-sky leads, {len(pics.used)} pictures")
 

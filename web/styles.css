@@ -248,4 +248,11 @@ ol.check { margin: 8px 0 0; padding-left: 18px; color: var(--mute); font-size: 1
 .sub-links { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; }
 
 /* four sections: the menu must fit a phone */
-@media (max-width: 560px) { .sitenav { order: 5; width: 100%; } .sitenav a { flex: 1; text-align: center; padding: 8px 4px; font-size: 12px; } }
+@media (max-width: 560px) { .sitenav { order: 5; width: 100%; overflow-x: auto; scrollbar-width: none; } .sitenav a { flex: 1; text-align: center; padding: 8px 4px; font-size: 12px; } }
+
+/* What to check next: one work list for all three searches */
+.lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 18px; margin-top: 12px; }
+.lanes h4 { margin: 0 0 4px; font-size: 14px; } .lanes h4 b { font: 500 13px var(--mono); color: var(--mute); margin-left: 4px; }
+.lanes .you h4 { color: var(--amber); }
+.step { display: block; padding: 10px 0; border-top: 1px solid var(--line); color: var(--ink); font-size: 13px; } a.step:hover { text-decoration: none; background: var(--panel2); }
+.step b { font-size: 14px; } .step small { display: block; font-size: 12px; } .step p { margin: 3px 0 0; } .step .why { color: var(--mute); }

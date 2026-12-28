@@ -16,6 +16,7 @@
     <span><b>Comet Hunter</b><small>All detections</small></span>
   </a>
   <nav class="seg sitenav" aria-label="Section">
+    <a href="https://live.ournightsky.us/hunt/">Dashboard</a>
     <a href="detections.html" aria-current="page">All detections</a>
     <a href="./">Coronagraphs</a>
     <a href="deepsky.html">Deep-Sky Blink</a>
@@ -25,6 +26,12 @@
 </header>
 
 <main class="all">
+  <section class="card next" id="next" hidden aria-labelledby="nextH">
+    <div class="card-h"><h3 id="nextH">What to check next</h3></div>
+    <p class="muted" id="nextSum"></p>
+    <div class="lanes" id="lanes"></div>
+  </section>
+
   <h1 id="headline">Loading detections…</h1>
   <section class="cams" id="cams" aria-label="Cameras"></section>
   <div class="bar wrap" id="filters">
@@ -57,6 +64,7 @@
   <span><a href="./">Workbench</a> · <a href="https://sungrazer.nrl.navy.mil/reports" target="_blank" rel="noopener">Sungrazer reports</a> · <a href="https://ournightsky.us" target="_blank" rel="noopener">Our Night Sky</a></span>
 </footer>
 <script type="module" src="js/detections.js"></script>
+<script type="module" src="js/next.js"></script>
 <script type="module" src="js/submitted.js"></script>
 <script type="module" src="js/support.js"></script>
 </body>

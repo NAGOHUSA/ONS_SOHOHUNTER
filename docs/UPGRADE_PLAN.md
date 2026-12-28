@@ -469,3 +469,8 @@ readable without a sign-in, for the live stream. `hunter/http.py` now also retri
 **2026-12-28, public summary for the stream.** The member login had locked out the stream's comet and Deep Sky Hunter screens. `scripts/public_summary.py`
 now writes `data/public/stream.json` and `data/public/img/` on every publish; with `planets.json` they are the only data readable without
 a sign-in (`OPEN` in `firebase/functions/lib/app.js`). A lead is listed without its time, position, id or star field; ruled-out detections only as counts.
+
+**2026-12-28, one work list and a public dashboard.** `scripts/next_steps.py` (run by `public_summary.py` on every publish) sorts everything open in the
+three searches into needs a person, with the software, waiting on the experts. Full list: `data/next_steps.json`, shown on top of `/detections`. Public
+version without ids, times or positions: `next` in `data/public/stream.json`, shown on live.ournightsky.us/hunt/ (repo ONSLIVE). Faint watched paths close
+after 24 h. Work found by hand goes in `config/open_items.json`; never put a date or position there, this repository is public.

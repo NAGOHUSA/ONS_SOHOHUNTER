@@ -21,7 +21,7 @@ def world(d: Path):
             "positions": [{"x": 685.44, "y": 625.33}], "sungrazer_lines": ["0842 685 625"], "strip": {"file": "C3-20261228-0842-0685-0625.png", "tile": 48, "n": 2, "detected": [True], "frames": [17]}}
     put("status.json", {"generated_at": "g", "instruments": {"C3": {"ok": True, "report": "reports/r.json", "frames": 30}, "C2": {"ok": False}}})
     put("reports/r.json", {"candidates": [cand, {**cand, "id": "bad", "score": 99}], "frames": [{"t": "2026-12-28T10:18:00Z", "url": "frames/C3/a.webp"}]})
-    row = {"class": "candidate", "tier": "strong", "last": "2026-12-28T10:18:00Z", "run": "reports/r.json"}
+    row = {"class": "candidate", "instrument": "C3", "n": 9, "tier": "strong", "last": "2026-12-28T10:18:00Z", "run": "reports/r.json"}
     put("detections.json", {"days": 7, "detections": [{**row, "id": cand["id"], "score": 91.2, "look": True, "why": []}, {**row, "id": "bad", "score": 99, "look": False, "why": ["streaks, like cosmic rays"]}]})
     ep = [{"mjd": 58785.25, "iso": "2019-10-29T06:02:59Z", "ra": 38.3284918, "dec": 14.4452394, "snr": 20, "mags": {"zr": 18}}, {"mjd": 58785.29, "iso": "2019-10-29T06:52:59Z", "ra": 38.32, "dec": 14.44, "snr": 21, "mags": {}}]
     strip = {"n": 2, "cell": 114, "gap": 2, "scale": 2, "grid": {"ra0": 38.339071}, "cells": [{"iso": "2019-10-29T06:02:59Z", "det": [50, 50]}, {"iso": "2019-10-29T06:52:59Z", "det": [60, 50]}]}
@@ -36,7 +36,7 @@ def test_leads_give_nothing_away(tmp_path):
     doc = json.loads((tmp_path / "public/stream.json").read_text())
     assert len(doc["comets"]["leads"]) == 1 and doc["comets"]["leads"][0]["score"] == 91        # the ruled-out 99 is only a count
     assert doc["comets"]["ruled_out"] == 1 and doc["comets"]["reasons"] == [["streaks, like cosmic rays", 1]]
-    hidden = json.dumps([doc["comets"]["leads"], doc["deepsky"]["leads"]])
+    hidden = json.dumps([doc["comets"]["leads"], doc["deepsky"]["leads"], [s for s in doc["next"]["steps"] if s["owner"] != "others"]])
     for secret in ("685", "625", "0842", "2026-12", "11.5", "77.1", "38.3", "14.4", "58785", "2019", "258.9", "0.571", "ds-lead", "C3-2026"):
         assert secret not in hidden, secret
     assert "strip" not in doc["deepsky"]["leads"][0] and "ra0" not in json.dumps(doc)
@@ -57,3 +57,31 @@ def test_old_pictures_go_after_a_while(tmp_path, monkeypatch):
     mem.write_text(json.dumps({old.name: P.time.time() - 4 * 3600}))
     P.main(tmp_path)
     assert not old.exists()
+
+
+def test_next_steps_sort_the_work(tmp_path):
+    from datetime import datetime, timezone
+    world(tmp_path)
+    now = datetime(2026, 12, 28, 14, tzinfo=timezone.utc)
+    det = json.loads((tmp_path / "detections.json").read_text())
+    a, b = det["detections"]
+    base = a
+    det["detections"] = [{**base, "followup": {"state": "passed"}}, {**base, "id": "wait", "followup": {"state": "waiting"}}, b,
+                         {**base, "id": "watch", "look": False, "early": 2}, {**base, "id": "old", "look": False, "early": 2, "last": "2026-12-27T09:45:14Z"},
+                         {**base, "id": "filed", "class": "reported"}]
+    (tmp_path / "detections.json").write_text(json.dumps(det))
+    (tmp_path / "deepsky/held.json").write_text(json.dumps({"held": [{"held": "only 3 detections, 4 needed"}, {"held": "a lone spot on one night: no motion to prove it is real"}]}))
+    (tmp_path / "planets").mkdir()
+    (tmp_path / "planets/registry.json").write_text(json.dumps({"items": [{"id": "ph-1", "class": "held", "why": "The star's size is not known"}, {"id": "ph-2", "class": "planet"}]}))
+    doc = P.next_steps.build(tmp_path, root=tmp_path, now=now)
+    got = {s.get("id", s["title"]): s["owner"] for s in doc["steps"]}
+    assert got == {a["id"]: "you", "ds-lead": "you", "wait": "auto", "watch": "auto", "2 unproven spots set aside": "auto", "1 star dip waiting for proof": "auto"}
+    assert doc["faded"] == 1 and doc["totals"] == {"you": 2, "auto": 5, "others": 0}
+    assert all(set(s) == set(P.next_steps.PUBLIC) for s in P.next_steps.public(doc)["steps"])
+
+
+def test_open_items_give_no_dates():
+    import re
+    items = json.loads((P.next_steps.ROOT / "config/open_items.json").read_text())["items"]
+    for i in items:
+        assert not re.search(r"\d{4}-\d\d|\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)", " ".join((i["title"], i["why"], i["action"])))
