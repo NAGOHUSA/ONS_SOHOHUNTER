@@ -212,6 +212,21 @@ def test_closer_look_verdicts():
     assert J("lead", look(errors=["variables"])) == "held"                       # a lead only when everything could be read
 
 
+def test_gaia_companion():
+    """TIC 49824041, 2026-12-28: passed every check but the second month. Gaia DR4: two equal stars, 6.8566 days, twice the dip's rhythm."""
+    head = "solution_type,period,semi_amplitude_primary,semi_amplitude_secondary\n"
+    ask = lambda row: catalogs.companion(SimpleNamespace(get_text=lambda u, **k: head + row), 48.06, -0.85, 3.42802)
+    pair = ask("SB2,6.856624486568363,71.1986,73.5178\n")
+    assert pair["two"] and pair["same"]
+    assert ask("") is None and ask("SB1,3.428,0.3,\n") is None                     # nothing there, or a planet's gentle pull
+    other = ask("SB1,412.0,14.2,\n")
+    look = lambda g: {"pixels": None, "variable": None, "companion": g, "errors": []}
+    J = lambda cls, g: run.judge_close(cls, "w", sig(), look(g))[0]
+    assert J("held", pair) == J("lead", pair) == J("lead", ask("SB1,3.428,40,\n")) == "double" and J("lead", other) == "held" and J("lead", None) == "lead"
+    with pytest.raises(ValueError):
+        catalogs.companion(SimpleNamespace(get_text=lambda u, **k: "<html>down</html>"), 48.06, -0.85, 3.4)
+
+
 def test_variable_star_list_and_its_copy():
     row = {"Name": "V1", "RA2000": "100.0", "Declination2000": "20.0", "VariabilityType": "RRC", "Period": "0.214948"}
     main = lambda u, **k: json.dumps({"VSXObjects": {"VSXObject": [row]}})

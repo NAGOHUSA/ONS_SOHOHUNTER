@@ -510,3 +510,5 @@ a missing star size no longer stops the other checks. Details and test numbers: 
 **2026-12-28, Team up.** Planet leads get a dated proof report that is never changed, and the Planets page has a Team up tab: last look-ups, who to ask,
 ready-written e-mails. The old advice to ask on ExoFOP is gone (closed to unpublished finds). `site-data` no longer holds `data/planets` or
 `next_steps.json`, and the `planets-run` artifact is deleted after publishing. Details: `docs/PLANET_HUNTER.md`.
+
+**2026-12-28, Planet Hunter gate 6.** The dip in Team up (TIC 49824041) is two stars, measured by Gaia DR4. Every dip that would be kept is now looked up there.

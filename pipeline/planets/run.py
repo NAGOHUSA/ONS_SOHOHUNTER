@@ -28,7 +28,7 @@ CLASSES = ("lead", "planet", "candidate", "double", "spill", "impostor", "held")
 KEEP = {"lead": 10_000, "planet": 250, "candidate": 250, "held": 300, "double": 40, "spill": 20, "impostor": 60}
 KEEP_SIGNALS = 60_000
 OTHER_SECTORS = 6
-GATE = 5                     # raise when the checks get stricter: leads and held dips from an older gate are judged again at once
+GATE = 6                     # raise when the checks get stricter: leads and held dips from an older gate are judged again at once
 ET = ZoneInfo("America/New_York")
 
 
@@ -152,7 +152,7 @@ def other_months(http, tic: int, sector: int, all_sectors: list[int], sig: dict)
 
 def closer_look(http, star: dict, sector: int, sig: dict, name: str | None = None) -> dict:
     """The two slow checks, only for a dip that would otherwise be kept: which star dips, and is that star a known variable."""
-    out: dict = {"pixels": None, "variable": None, "errors": []}
+    out: dict = {"pixels": None, "variable": None, "companion": None, "errors": []}
     try:
         name = name or tess.find_in_sector(http, star["tic"], sector)
         if name:
@@ -166,11 +166,17 @@ def closer_look(http, star: dict, sector: int, sig: dict, name: str | None = Non
     except Exception as e:                                  # noqa: BLE001
         out["errors"].append("variables")
         print("variable star list failed", type(e).__name__)
+    try:
+        if star.get("ra") is not None:
+            out["companion"] = catalogs.companion(http, star["ra"], star["dec"], sig["period"])
+    except Exception as e:                                  # noqa: BLE001
+        out["errors"].append("gaia")
+        print("Gaia lookup failed", type(e).__name__)
     return out
 
 
 def judge_close(cls: str, why: str, sig: dict, look: dict) -> tuple[str, str, dict | None]:
-    """The verdict after closer_look. A lead needs both checks to have been readable."""
+    """The verdict after closer_look. A lead needs all three checks to have been readable."""
     ck, px, v = sig["checks"], look["pixels"], look["variable"]
     if v and v["arcsec"] <= 10:
         ck["calm" if v["kind"] == "variable" else "no_second"] = [False, f"Already listed as a variable star with this rhythm ({v['name']})"]
@@ -178,6 +184,12 @@ def judge_close(cls: str, why: str, sig: dict, look: dict) -> tuple[str, str, di
     if v:
         ck["on_star"] = [False, f"{v['name']}, {v['arcsec']} arcseconds away, changes with this rhythm"]
         return "spill", f"The light of {v['name']}, {v['arcsec']} arcseconds away, is leaking in", v
+    g = look.get("companion")
+    if g and (g["two"] or g["same"]):
+        ck["no_second"] = [False, "Gaia sees two stars here" + (f", circling each other every {g['period']} days" if g["period"] else "")]
+        return "double", ck["no_second"][1], None
+    if g:
+        return "held", f"Gaia sees this star swing by {g['speed']} km/s, so it has another star beside it. That has to be understood first", None
     if px and px["off"]:
         ck["on_star"] = [False, f"The missing light is about {px['arcsec']} arcseconds from this star: a neighbor dips, not this one"]
         return "impostor", ck["on_star"][1], None

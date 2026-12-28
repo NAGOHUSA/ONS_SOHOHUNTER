@@ -127,6 +127,26 @@ def variable(http, ra: float, dec: float, period: float, arcsec: float = 60.0) -
     return {"kind": "eb" if pair else "variable", "name": best["name"], "period": best["period"], "arcsec": best["arcsec"], "rade": None}
 
 
+GAIA = "https://gea.esac.esa.int/tap-server/tap/sync?REQUEST=doQuery&LANG=ADQL&FORMAT=csv&QUERY="
+STAR_SPEED = 10.0            # km/s: a planet moves its star by 1 km/s at the very most, another star by tens
+
+
+def companion(http, ra: float, dec: float, period: float, arcsec: float = 5.0) -> dict | None:
+    """A second star measured by Gaia (DR4 orbits, from the star's speed). TIC 49824041 passed everything else; Gaia sees two equal stars
+    with twice its period. Raises if the archive cannot be read."""
+    q = ("SELECT solution_type, period, semi_amplitude_primary, semi_amplitude_secondary FROM gaiadr4.nss_two_body_orbit "
+         f"WHERE 1=CONTAINS(POINT(ra,dec),CIRCLE({ra},{dec},{arcsec / 3600:.6f}))")
+    txt = http.get_text(GAIA + urllib.parse.quote(q), max_age=day_s(30), timeout=60)
+    if not txt.lstrip().startswith("solution_type"):
+        raise ValueError("Gaia archive unreadable")
+    for r in csv.DictReader(io.StringIO(txt)):
+        k, p = _f(r["semi_amplitude_primary"]), _f(r["period"])
+        two = "SB2" in r["solution_type"]
+        if two or (k and k > STAR_SPEED):
+            return {"two": two, "speed": k and round(k), "period": p and round(p, 4), "same": bool(p and Known.same_period(period, p))}
+    return None
+
+
 def nasa_signals(http, sector: int) -> dict[int, list[float]]:
     """Periods NASA's own search flagged in this sector (threshold crossing events): star -> periods."""
     import re
