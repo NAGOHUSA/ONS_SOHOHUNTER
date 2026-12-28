@@ -1,12 +1,12 @@
 name: Firebase deploy
 
-# Deploys Firestore rules + indexes when they change, and (on request) the app shell to
-# Firebase Hosting and the optional Cloud Functions. Does nothing until the repository
+# Every push that touches the site deploys it: Firestore rules + indexes, Firebase Hosting and
+# the members function. Does nothing until the repository
 # variable FIREBASE_PROJECT_ID is set. Auth is keyless (Workload Identity Federation).
 on:
   push:
     branches: [main]
-    paths: ["firebase/firestore.rules", "firebase/firestore.indexes.json", "firebase/storage.rules"]
+    paths: ["web/**", "firebase/**", "scripts/build_members.sh"]
   workflow_dispatch:
     inputs:
       hosting:
@@ -42,15 +42,15 @@ jobs:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
       - name: Build the app shell (no data in it; pages go into the function)
-        if: inputs.hosting || inputs.functions
+        if: inputs.hosting || inputs.functions || github.event_name == 'push'
         run: bash scripts/build_members.sh
       - name: Deploy
         working-directory: firebase
         env:
           MEMBERS_ENV: ${{ vars.MEMBERS_ENV }}            # DATA_BUCKET=your-private-bucket
           PROJECT: ${{ vars.FIREBASE_PROJECT_ID }}
-          WITH_HOSTING: ${{ inputs.hosting }}
-          WITH_FUNCTIONS: ${{ inputs.functions }}
+          WITH_HOSTING: ${{ inputs.hosting || github.event_name == 'push' }}
+          WITH_FUNCTIONS: ${{ inputs.functions || github.event_name == 'push' }}
           WITH_STORAGE: ${{ inputs.storage }}
         run: |
           set -euo pipefail
