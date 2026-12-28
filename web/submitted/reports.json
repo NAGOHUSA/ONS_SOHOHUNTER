@@ -2,6 +2,46 @@
  "note": "Comets Greg has filed with the Sungrazer Project and is waiting on. Newest first. status: submitted, endorsed or confirmed. Remove an entry if its report is retracted.",
  "reports": [
   {
+   "id": "report_gh_20261228102257",
+   "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261228102257",
+   "status": "submitted",
+   "endorsed_by": [],
+   "checked": "2026-12-28",
+   "camera": "SOHO C2",
+   "group": "Meyer",
+   "first": "2026-10-06T15:12:00Z",
+   "last": "2026-10-06T17:36:00Z",
+   "frames": 13,
+   "r": [
+    7.6,
+    7.6
+   ],
+   "speed": 78,
+   "sigma": 11.9,
+   "image": "submitted/gh-20261228102257-stack.webp",
+   "track": "submitted/gh-20261228102257-track.webp"
+  },
+  {
+   "id": "report_gh_20261228102242",
+   "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261228102242",
+   "status": "submitted",
+   "endorsed_by": [],
+   "checked": "2026-12-28",
+   "camera": "SOHO C2",
+   "group": "Meyer",
+   "first": "2026-09-13T19:00:00Z",
+   "last": "2026-09-13T21:24:00Z",
+   "frames": 13,
+   "r": [
+    7.7,
+    7.4
+   ],
+   "speed": 88,
+   "sigma": 12.5,
+   "image": "submitted/gh-20261228102242-stack.webp",
+   "track": "submitted/gh-20261228102242-track.webp"
+  },
+  {
    "id": "report_gh_20261228101013",
    "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261228101013",
    "status": "submitted",
