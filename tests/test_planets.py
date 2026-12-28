@@ -216,6 +216,9 @@ def test_gaia_companion():
     """TIC 49824041, 2026-12-28: passed every check but the second month. Gaia DR4: two equal stars, 6.8566 days, twice the dip's rhythm."""
     head = "solution_type,period,semi_amplitude_primary,semi_amplitude_secondary\n"
     ask = lambda row: catalogs.companion(SimpleNamespace(get_text=lambda u, **k: head + row), 48.06, -0.85, 3.42802)
+    asked = []
+    catalogs.companion(SimpleNamespace(get_text=lambda u, **k: asked.append(u) or head), 48.06, -0.85, 3.4)
+    assert "gaia_source" in asked[0]                         # the orbit table alone has no position for this star
     pair = ask("SB2,6.856624486568363,71.1986,73.5178\n")
     assert pair["two"] and pair["same"]
     assert ask("") is None and ask("SB1,3.428,0.3,\n") is None                     # nothing there, or a planet's gentle pull

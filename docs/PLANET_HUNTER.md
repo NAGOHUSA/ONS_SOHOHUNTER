@@ -79,7 +79,8 @@ Raise `GATE` in run.py whenever the checks get stricter: older leads and held di
 ## Gate 6 (the same day): TIC 49824041, the first dip in Team up
 It passed everything except the second month. NASA's own report shows a V-shaped, grazing dip, and Gaia DR4 measured two nearly equal stars (71 and 74 km/s)
 with a period of 6.8566 days, exactly twice the dip's: two stars eclipsing each other, equal enough that both eclipses look the same. New: `catalogs.companion`
-asks Gaia DR4 for a measured orbit. Two sets of lines, or a swing over 10 km/s with the dip's rhythm, means a double star. A lead now needs this lookup too.
+asks Gaia DR4 for a measured orbit. Two sets of lines, or a swing over 10 km/s with the dip's rhythm, means a double star; another swing that fast keeps the dip waiting. A lead now needs this lookup too.
+Tested on the 3,674 stars of known transiting planets with a Gaia number: 5 are over the limit (Kepler-16, Kepler-1647, TIC 172900988, TOI-1338, TIC 437041147).
 
 ## Team up (2026-12-28)
 ExoFOP takes community candidates only after a journal has published them, so credit comes from working with a team that publishes.

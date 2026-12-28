@@ -134,8 +134,9 @@ STAR_SPEED = 10.0            # km/s: a planet moves its star by 1 km/s at the ve
 def companion(http, ra: float, dec: float, period: float, arcsec: float = 5.0) -> dict | None:
     """A second star measured by Gaia (DR4 orbits, from the star's speed). TIC 49824041 passed everything else; Gaia sees two equal stars
     with twice its period. Raises if the archive cannot be read."""
-    q = ("SELECT solution_type, period, semi_amplitude_primary, semi_amplitude_secondary FROM gaiadr4.nss_two_body_orbit "
-         f"WHERE 1=CONTAINS(POINT(ra,dec),CIRCLE({ra},{dec},{arcsec / 3600:.6f}))")
+    # by way of gaia_source: orbits measured from speed alone have no position in their own table
+    q = ("SELECT o.solution_type,o.period,o.semi_amplitude_primary,o.semi_amplitude_secondary FROM gaiadr4.gaia_source AS g JOIN gaiadr4.nss_two_body_orbit AS o "
+         f"ON o.source_id=g.source_id WHERE 1=CONTAINS(POINT(g.ra,g.dec),CIRCLE({ra},{dec},{arcsec / 3600:.6f}))")
     txt = http.get_text(GAIA + urllib.parse.quote(q), max_age=day_s(30), timeout=60)
     if not txt.lstrip().startswith("solution_type"):
         raise ValueError("Gaia archive unreadable")
