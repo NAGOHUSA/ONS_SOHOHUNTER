@@ -50,7 +50,8 @@ class ZtfAdapter(Adapter):
     def in_footprint(self, ra, dec):
         return dec > -31.0
 
-    def plan(self, ra: float, dec: float, size_arcsec: float) -> list[ExposureMeta]:
+    def search(self, ra: float, dec: float, size_arcsec: float) -> list[ExposureMeta]:
+        """Every usable exposure of this place."""
         url = f"{IBE}/search/ztf/products/sci?POS={ra:.6f},{dec:.6f}&ct=csv&COLUMNS={COLS}"
         rows = parse_csv(self.http.text(url, max_age=7 * 86400))
         metas = []
@@ -72,6 +73,10 @@ class ZtfAdapter(Adapter):
                     extra={"field": int(r["field"]), "ccd": int(r["ccdid"]), "qid": int(r["qid"]), "seeing": seeing}))
             except (KeyError, ValueError):
                 continue
+        return metas
+
+    def plan(self, ra: float, dec: float, size_arcsec: float) -> list[ExposureMeta]:
+        metas = self.search(ra, dec, size_arcsec)
         if not metas:
             return []
         nights = group_visits(metas, gap_days=0.5)

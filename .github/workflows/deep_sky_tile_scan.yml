@@ -16,6 +16,10 @@ on:
       at:
         description: "Scan only the tile containing RA,Dec in degrees (e.g. 133.79,-7.245); empty = cursor"
         default: ""
+      redraw:
+        description: "Only draw missing pictures of held leads (every scan also does this for 8 minutes)"
+        type: boolean
+        default: false
       archives:
         description: "Archives (comma list)"
         default: "NEOWISE,ZTF,PS1"
@@ -75,13 +79,14 @@ jobs:
         env:                       # inputs go through the environment, never straight into the shell line
           TILES: ${{ inputs.tiles || '4' }}
           AT: ${{ inputs.at }}
+          REDRAW: ${{ inputs.redraw && 'yes' || '' }}
           ARCHIVES: ${{ inputs.archives || 'NEOWISE,ZTF,PS1' }}
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
         run: |
           set -euo pipefail
           case "$TILES" in (*[!0-9]*|'') echo "::error::tiles must be a number"; exit 1;; esac
           python -m pipeline.deep_sky.run_tile_scan scan --data data/deepsky --run-dir _deepsky_run --cache /tmp/deepsky-cache \
-            --tiles "$TILES" --archives "$ARCHIVES" --max-minutes 32 ${AT:+--at "$AT"}
+            --tiles "$TILES" --archives "$ARCHIVES" --max-minutes 32 ${AT:+--at "$AT"} ${REDRAW:+--redraw}
 
       - name: Summary
         if: always()

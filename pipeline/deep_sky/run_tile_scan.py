@@ -31,6 +31,7 @@ from pathlib import Path
 
 from . import __version__
 from . import catalogs as catmod
+from . import redraw
 from .adapters import ADAPTERS, LegacyAdapter, SurveyError, SurveyHttp
 from .confirm import PENDING, needs_recheck, split
 from .config import ADAPTER_OPTS, for_archive, load
@@ -233,6 +234,30 @@ def recheck_held(data: Path, http: SurveyHttp, cfg: dict) -> list[dict]:
     return out
 
 
+def redraw_held(data: Path, run_dir: Path, http: SurveyHttp, deadline: float) -> None:
+    """Pictures only: the records stay as they are, merge copies the files."""
+    todo, down = redraw.lost(data), 0
+    if todo:
+        log(f"{len(todo)} held lead(s) without pictures")
+    (run_dir / "strips").mkdir(parents=True, exist_ok=True)
+    for c in todo:
+        if time.time() > deadline:
+            log("out of time, run again for the rest")
+            break
+        try:
+            (run_dir / c["strip"]["file"]).write_bytes(redraw.draw(c, http))
+            log(f"  {c['id']}: drawn")
+            down = 0
+        except SurveyError as e:
+            log(f"  {c['id']}: no answer from the archive ({str(e)[-120:]})")
+            down += 1
+            if down == 2:
+                log("the archive is down, the next run tries again")
+                break
+        except Exception as e:                             # one that can't be drawn never stops the others
+            log(f"  {c['id']}: {type(e).__name__}: {str(e)[:160]}")
+
+
 # ---------------------------------------------------------------------------- commands
 def cmd_scan(a, cfg) -> int:
     run_dir = Path(a.run_dir)
@@ -249,7 +274,9 @@ def cmd_scan(a, cfg) -> int:
         if (data / "cursor.json").exists():
             (run_dir / "cursor.json").write_text((data / "cursor.json").read_text())
         cursor = LocalCursor(run_dir / "cursor.json", cfg["tile_deg"])
-    if a.at:
+    if a.redraw:
+        tiles, positions = [], []
+    elif a.at:
         ra, dec = (float(v) for v in a.at.split(","))
         tiles = [tg.tile_at(ra, dec)]
         positions = []
@@ -270,7 +297,8 @@ def cmd_scan(a, cfg) -> int:
     http = SurveyHttp(cache_dir=Path(a.cache) if a.cache else None, max_requests=a.max_requests)
     jpl = LockedBudget(cfg["jpl_budget"])
     done, failed, summaries, cands, rejected, epochs_checked = [], [], [], [], [], 0
-    cands += recheck_held(data, http, cfg)
+    if not a.redraw:
+        cands += recheck_held(data, http, cfg)
     for t in tiles:
         if time.time() > deadline:
             log(f"time budget reached; re-queueing {t['id']}")
@@ -297,8 +325,9 @@ def cmd_scan(a, cfg) -> int:
             done.append(t)
         elif "position" in t:
             failed.append(t["position"])
+    redraw_held(data, run_dir, http, deadline if a.redraw else min(deadline, time.time() + cfg["redraw_minutes"] * 60))
     cands, held = split(cands)
-    cur = cursor.finish(done, failed, owner, epochs_checked) if not a.at else cursor.read()
+    cur = cursor.finish(done, failed, owner, epochs_checked) if not (a.at or a.redraw) else cursor.read()
     run = {"pipeline_version": __version__, "started_at": datetime.fromtimestamp(started, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
            "finished_at": now_iso(), "duration_s": round(time.time() - started, 1), "tiles_scanned": len(done),
            "tiles_failed": len(failed), "tiles": summaries, "candidates": cands, "held": held, "rejected_ids": rejected, "cursor": cur,
@@ -347,6 +376,7 @@ def main(argv=None) -> int:
     p.add_argument("--tiles", type=int, help="tiles to claim this run")
     p.add_argument("--max-minutes", type=float)
     p.add_argument("--archives", help="comma list, e.g. NEOWISE,ZTF,PS1")
+    p.add_argument("--redraw", action="store_true", help="only draw missing pictures of held leads (every scan does that for a few minutes too); no tile is scanned")
     p.add_argument("--at", help="scan the tile containing RA,Dec (deg) instead of the cursor")
     p.add_argument("--firestore", default=os.environ.get("FIREBASE_PROJECT_ID") or None, help="Firebase project id")
     p.add_argument("--bucket", default=os.environ.get("DEEPSKY_BUCKET") or None, help="Cloud Storage bucket (optional)")

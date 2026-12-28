@@ -495,3 +495,7 @@ spots are now kept (`pipeline/deep_sky/store.py`), and `deepsky.html#<id>` opens
 exist twice, in `items.js` and `scripts/next_steps.py` (menu number, live stream): change both.
 
 **2026-12-28, name.** The public name for all three searches is "Sky Hunt"; the sign-in page uses it too.
+
+**2026-12-28, missing deep-sky pictures.** Held leads found before today lost their blink pictures. `pipeline/deep_sky/redraw.py` draws them again from the
+exact exposures named in the record (a new scan of the tile may pick other nights and find other spots). Every tile scan does this for up to 8 minutes at
+the end until none are missing; the workflow input `redraw` does only that. It stops after two failures in a row (IRSA's ZTF search answered 502 that day).

@@ -44,6 +44,33 @@ def _u8(a: np.ndarray, lo: float, hi: float) -> np.ndarray:
     return (np.clip((a - lo) / max(hi - lo, 1e-9), 0, 1) * 255).astype(np.uint8)
 
 
+def paint(imgs: list[np.ndarray], diffs: list[np.ndarray], k: int) -> bytes:
+    """The strip itself: cut-outs over their differences, each pixel drawn k times as large."""
+    size = imgs[0].shape[0]
+    stack = np.concatenate([i[np.isfinite(i)] for i in imgs]) if imgs else np.zeros(1)
+    med, sig = robust_stats(stack) if stack.size > 50 else (0.0, 1.0)
+    sig = sig if np.isfinite(sig) and sig > 0 else 1.0
+    hi = np.nanpercentile(stack, 99.7) if stack.size else 1.0
+    asin = lambda a: np.arcsinh((a - med) / (2 * sig))
+    lo_a, hi_a = asin(med - 2 * sig), asin(max(hi, med + 10 * sig))
+    dstack = np.concatenate([d[np.isfinite(d)] for d in diffs]) if diffs else np.zeros(1)
+    _, dsig = robust_stats(dstack) if dstack.size > 50 else (0.0, sig)
+    dsig = dsig if np.isfinite(dsig) and dsig > 0 else sig
+    # array row 0 is the south edge of the grid; flip so north is up and east left, as on the sky
+    row1 = [_u8(asin(i), lo_a, hi_a)[::-1] for i in imgs]
+    row2 = [_u8(d, -6 * dsig, 6 * dsig)[::-1] for d in diffs]
+    n = len(imgs)
+    W, H = n * size * k + (n - 1) * 2, 2 * size * k + 2
+    canvas = Image.new("L", (W, H), 24)
+    for j in range(n):
+        for row, arr in ((0, row1[j]), (1, row2[j])):
+            im = Image.fromarray(arr).resize((size * k, size * k), Image.NEAREST)
+            canvas.paste(im, (j * (size * k + 2), row * (size * k + 2)))
+    buf = io.BytesIO()
+    canvas.save(buf, "WEBP", quality=82, method=6)
+    return buf.getvalue()
+
+
 def render_strip(c: dict, res: dict, frames: list[Frame], grid: Grid, max_cells: int = 10) -> tuple[bytes, dict]:
     """Two-row WebP strip on the common grid: aligned epochs (asinh) over differences (linear, +/-6 sigma)."""
     rd = c["_render"]
@@ -97,27 +124,7 @@ def render_strip(c: dict, res: dict, frames: list[Frame], grid: Grid, max_cells:
 
     imgs = [crop(src) for _, src, _, _ in cells_src]
     diffs = [crop(src - templates[f]) for f, src, _, _ in cells_src]
-    stack = np.concatenate([i[np.isfinite(i)] for i in imgs]) if imgs else np.zeros(1)
-    med, sig = robust_stats(stack) if stack.size > 50 else (0.0, 1.0)
-    sig = sig if np.isfinite(sig) and sig > 0 else 1.0
-    hi = np.nanpercentile(stack, 99.7) if stack.size else 1.0
-    asin = lambda a: np.arcsinh((a - med) / (2 * sig))
-    lo_a, hi_a = asin(med - 2 * sig), asin(max(hi, med + 10 * sig))
-    dstack = np.concatenate([d[np.isfinite(d)] for d in diffs]) if diffs else np.zeros(1)
-    _, dsig = robust_stats(dstack) if dstack.size > 50 else (0.0, sig)
-    dsig = dsig if np.isfinite(dsig) and dsig > 0 else sig
-    # array row 0 is the south edge of the grid; flip so north is up and east left, as on the sky
-    row1 = [_u8(asin(i), lo_a, hi_a)[::-1] for i in imgs]
-    row2 = [_u8(d, -6 * dsig, 6 * dsig)[::-1] for d in diffs]
     n = len(imgs)
-    W, H = n * size * k + (n - 1) * 2, 2 * size * k + 2
-    canvas = Image.new("L", (W, H), 24)
-    for j in range(n):
-        for row, arr in ((0, row1[j]), (1, row2[j])):
-            im = Image.fromarray(arr).resize((size * k, size * k), Image.NEAREST)
-            canvas.paste(im, (j * (size * k + 2), row * (size * k + 2)))
-    buf = io.BytesIO()
-    canvas.save(buf, "WEBP", quality=82, method=6)
     first = c["epochs"][0]
     gx, gy = grid.to_pix(first["ra"], first["dec"])
     to_cell = lambda x, y: [round((x - x0 + 0.5) * k, 1), round((y0 + size - 0.5 - y) * k, 1)]
@@ -129,7 +136,7 @@ def render_strip(c: dict, res: dict, frames: list[Frame], grid: Grid, max_cells:
         "cells": [{"mjd": round(m, 6), "iso": _iso(m), "band": b,
                    "det": (to_cell(*det_at[f]) if f in det_at else None)} for f, _, m, b in cells_src],
     }
-    return buf.getvalue(), meta
+    return paint(imgs, diffs, k), meta
 
 
 def _iso(mjd):

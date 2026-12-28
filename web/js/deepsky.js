@@ -172,12 +172,12 @@ function select(id) {
   st.sel = c; st.cell = 0; stopPlay();
   history.replaceState(null, "", `#${encodeURIComponent(id)}`);
   $$("#dsList .cand").forEach((b) => b.classList.toggle("sel", b.dataset.id === id));
-  st.img = null;
+  st.img = null; st.lost = false;
   if (c.strip?.file || c.strip?.url) {
     const im = new Image();
     im.crossOrigin = "anonymous";
     im.onload = () => { if (st.sel === c) { st.img = im; draw(); renderCells(); } };
-    im.onerror = () => { $("#dsNote").hidden = false; $("#dsNote").textContent = c.held ? "The blink pictures of this spot were not kept. It gets new ones when its part of the sky is scanned again." : "Blink strip could not be loaded."; };
+    im.onerror = () => { if (st.sel !== c) return; st.lost = true; stopPlay(); draw(); $("#dsNote").hidden = false; $("#dsNote").textContent = c.held ? "This spot has no pictures: an older version of the scanner deleted them. They are being drawn again, a few with every scan. Its measurements are below." : "Blink strip could not be loaded."; };
     im.src = c.strip.url || dataUrl(`deepsky/${c.strip.file}`);
   }
   $("#dsScrub").max = Math.max(0, (c.strip?.n || 1) - 1);
@@ -202,7 +202,7 @@ function draw() {
   g.fillStyle = "#05070b"; g.fillRect(0, 0, W, W);
   if (!c) { $("#dsStamp").textContent = "Select a candidate"; return; }
   const s = c.strip;
-  if (!s || !st.img) { $("#dsStamp").textContent = s ? "Loading…" : "No strip"; return; }
+  if (!s || !st.img) { $("#dsStamp").textContent = s && !st.lost ? "Loading…" : "No pictures"; return; }
   const k = W / s.cell;
   g.imageSmoothingEnabled = false;
   g.drawImage(st.img, ...cellRect(st.cell, st.row), 0, 0, W, W);

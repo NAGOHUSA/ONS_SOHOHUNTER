@@ -60,6 +60,7 @@ DEFAULTS: dict = {
     "near_miss_rate": 2.0,            # arcsec/h
     "recheck_max": 12,                # held leads whose missing check is retried at the start of a run ...
     "recheck_minutes": 8.0,           # ... for at most this long, so that the tiles still get scanned
+    "redraw_minutes": 8.0,            # missing pictures of held leads are drawn again at the end of a run for at most this long
     "jpl_budget": 4,                  # SB-Ident calls per run (each takes 1-3 min)
     "artifact_score": 30.0,
     # registry retention (static JSON on Pages)
