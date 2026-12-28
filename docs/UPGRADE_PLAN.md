@@ -474,3 +474,6 @@ a sign-in (`OPEN` in `firebase/functions/lib/app.js`). A lead is listed without 
 three searches into needs a person, with the software, waiting on the experts. Full list: `data/next_steps.json`, shown on top of `/detections`. Public
 version without ids, times or positions: `next` in `data/public/stream.json`, shown on live.ournightsky.us/hunt/ (repo ONSLIVE). Faint watched paths close
 after 24 h. Work found by hand goes in `config/open_items.json`; never put a date or position there, this repository is public.
+
+**2026-12-28, one link.** live.ournightsky.us is the only address Greg shares. Its `/hunt/` page now explains the hunt with examples and possible finds and
+leads to the sign-in here. The "Dashboard" menu link became "Our Night Sky live", and the welcome page warns people inside app web views, where Google blocks sign-in.
