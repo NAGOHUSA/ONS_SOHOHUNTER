@@ -28,7 +28,7 @@ CLASSES = ("lead", "planet", "candidate", "double", "spill", "impostor", "held")
 KEEP = {"lead": 10_000, "planet": 250, "candidate": 250, "held": 300, "double": 40, "spill": 20, "impostor": 60}
 KEEP_SIGNALS = 60_000
 OTHER_SECTORS = 6
-GATE = 2                     # raise when the checks get stricter: leads and held dips from an older gate are judged again at once
+GATE = 3                     # raise when the checks get stricter: leads and held dips from an older gate are judged again at once
 ET = ZoneInfo("America/New_York")
 
 
@@ -168,6 +168,10 @@ def judge(star: dict, sig: dict, known: catalogs.Known, twins: list[dict], month
     ck["lonely"] = [True, "No other star we checked dips at the same moments"]
     if bad:
         if bad == ["size"] and not sig.get("rp"):
+            if sig["depth"] > vet.MAX_DEPTH:                  # no star size needed: a planet can't hide this much of any normal star
+                ck["size"] = [False, "The dip is deeper than all of this star's light, so another star must be causing it" if sig["depth"] > 1
+                              else f"It hides {sig['depth'] * 100:.0f}% of the star's light, far more than a planet can"]
+                return "double", ck["size"][1], None
             return "held", ck["size"][1], None
         two = {"no_second", "odd_even", "size", "shape"} & set(bad)
         return ("double" if two and "calm" not in bad else "impostor"), ck[main_reason(ck) or bad[0]][1], None

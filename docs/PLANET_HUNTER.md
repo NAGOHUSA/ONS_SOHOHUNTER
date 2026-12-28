@@ -48,6 +48,10 @@ The first live run raised one lead, TIC 98802123, and it was wrong: two stars ec
 2. The main checks repeated in each other month; failing one in at least half of them ends it.
 3. Most of the light must come from the star itself (`crowd` 0.5 or more), or the dip is held.
 
+## Gate 3 (2026-12-28)
+A dip of more than 25% (`MAX_DEPTH`) is ruled out even when the star's size is unknown. Before, such dips stayed under "Waiting"
+(TIC 779404448 at 133%, TIC 782463249 at 86%). Known planets are matched first and are not affected.
+
 Raise `GATE` in run.py whenever the checks get stricter: older leads and held dips are then judged again in the next run.
 
 ## What it cannot do

@@ -10,6 +10,7 @@ from . import search as S
 R_EARTH = 0.009168           # solar radii
 MIN_SNR, MIN_SDE = 9.0, 6.5
 MAX_RE = 20.0                # bigger than this is a star, not a planet
+MAX_DEPTH = 0.25             # share of the light. Used when the star's size is unknown: giant planets of the smallest stars stay below this
 
 CHECKS = {
     "strong": "Clear signal", "repeats": "At least three dips", "even": "Every dip matches", "odd_even": "Odd and even dips match",

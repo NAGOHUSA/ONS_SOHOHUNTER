@@ -79,6 +79,14 @@ def test_judge():
     assert run.judge(far, sig(), catalogs.Known(K.rows, ["TOI: down"]), [], ok)[0] == "held"     # never a lead on half a catalogue
 
 
+def test_far_too_deep_is_never_held():
+    K, star = catalogs.Known([]), STAR | {"rad": None}
+    def cls(depth, **more):
+        return run.judge(star, sig() | {"depth": depth, "rp": None, "checks": {"size": [False, "The star's size is not known"], **more}}, K, [], None)
+    assert cls(1.33)[0] == cls(0.86)[0] == "double" and "another star" in cls(1.33)[1] and "86%" in cls(0.86)[1]
+    assert cls(0.17)[0] == cls(0.035)[0] == "held"           # a giant planet of a very small star can hide this much
+
+
 def test_merge_counts_once_and_hides_lead_stars(tmp_path):
     def it(i, cls, tic, match=None):
         return {"id": i, "class": cls, "why": "w", "match": match, "sector": 5, "star": STAR | {"tic": tic}, "period": 3.3, "t0": 1.0, "dur_h": 2.0, "depth_ppm": 900, "snr": 20.0,
