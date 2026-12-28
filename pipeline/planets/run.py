@@ -21,14 +21,14 @@ import numpy as np
 
 from hunter.http import HttpClient, HttpError
 
-from . import catalogs, search, tess, vet
+from . import catalogs, locate, search, tess, vet
 
 UA = "ONS-PlanetHunter/1.0 (+https://comets.ournightsky.us)"
 CLASSES = ("lead", "planet", "candidate", "double", "spill", "impostor", "held")
 KEEP = {"lead": 10_000, "planet": 250, "candidate": 250, "held": 300, "double": 40, "spill": 20, "impostor": 60}
 KEEP_SIGNALS = 60_000
 OTHER_SECTORS = 6
-GATE = 4                     # raise when the checks get stricter: leads and held dips from an older gate are judged again at once
+GATE = 5                     # raise when the checks get stricter: leads and held dips from an older gate are judged again at once
 ET = ZoneInfo("America/New_York")
 
 
@@ -150,6 +150,44 @@ def other_months(http, tic: int, sector: int, all_sectors: list[int], sig: dict)
     return {"months": len(found), "tested": done, "ok": len(ok), "missed": len(clear), "errors": errors, "second": second, "against": against, "at": now_iso()}
 
 
+def closer_look(http, star: dict, sector: int, sig: dict, name: str | None = None) -> dict:
+    """The two slow checks, only for a dip that would otherwise be kept: which star dips, and is that star a known variable."""
+    out: dict = {"pixels": None, "variable": None, "errors": []}
+    try:
+        name = name or tess.find_in_sector(http, star["tic"], sector)
+        if name:
+            out["pixels"] = locate.check(http, name, star, sig["period"], sig["t0"], sig["dur_h"] / 24)
+    except Exception as e:                                  # noqa: BLE001  one odd file must never stop a scan
+        out["errors"].append("pixels")
+        print("pixel check failed", type(e).__name__)
+    try:
+        if star.get("ra") is not None:
+            out["variable"] = catalogs.variable(http, star["ra"], star["dec"], sig["period"])
+    except Exception as e:                                  # noqa: BLE001
+        out["errors"].append("variables")
+        print("variable star list failed", type(e).__name__)
+    return out
+
+
+def judge_close(cls: str, why: str, sig: dict, look: dict) -> tuple[str, str, dict | None]:
+    """The verdict after closer_look. A lead needs both checks to have been readable."""
+    ck, px, v = sig["checks"], look["pixels"], look["variable"]
+    if v and v["arcsec"] <= 10:
+        ck["calm" if v["kind"] == "variable" else "no_second"] = [False, f"Already listed as a variable star with this rhythm ({v['name']})"]
+        return ("double", "A known pair of stars eclipsing each other", v) if v["kind"] == "eb" else ("impostor", "Already known as a star that changes by itself", v)
+    if v:
+        ck["on_star"] = [False, f"{v['name']}, {v['arcsec']} arcseconds away, changes with this rhythm"]
+        return "spill", f"The light of {v['name']}, {v['arcsec']} arcseconds away, is leaking in", v
+    if px and px["off"]:
+        ck["on_star"] = [False, f"The missing light is about {px['arcsec']} arcseconds from this star: a neighbor dips, not this one"]
+        return "impostor", ck["on_star"][1], None
+    if px and ck.get("on_star", [True])[0]:
+        ck["on_star"] = [True, "The missing light sits right on this star"]
+    if cls == "lead" and look["errors"]:
+        return "held", "One of the last checks could not be read today; will be tried again", None
+    return cls, why, None
+
+
 def judge(star: dict, sig: dict, known: catalogs.Known, twins: list[dict], months: dict | None) -> tuple[str, str, dict | None]:
     """class, reason in plain words, catalogue match"""
     m = known.match(star["tic"], sig["period"])
@@ -173,7 +211,7 @@ def judge(star: dict, sig: dict, known: catalogs.Known, twins: list[dict], month
                 ck["size"] = [False, "The dip is deeper than all of this star's light, so another star must be causing it" if sig["depth"] > 1
                               else f"It hides {sig['depth'] * 100:.0f}% of the star's light, far more than a planet can"]
                 return "double", ck["size"][1], None
-            return "held", ck["size"][1], None
+            return _months_verdict(star, sig, months, ck) or ("held", ck["size"][1], None)     # no size, but the other months may still settle it
         two = {"no_second", "odd_even", "size", "shape"} & set(bad)
         return ("double" if two and "calm" not in bad else "impostor"), ck[main_reason(ck) or bad[0]][1], None
     if known.errors:
@@ -183,21 +221,33 @@ def judge(star: dict, sig: dict, known: catalogs.Known, twins: list[dict], month
     if not months["tested"]:
         ck["again"] = [False, "TESS has watched this star for only one month so far"]
         return "held", ck["again"][1], None
-    if months.get("second"):
+    out = _months_verdict(star, sig, months, ck)
+    if out:
+        return out
+    ck["again"] = [True, f"The same dip is there in {months['ok']} of {len(months['tested'])} other months"]
+    return "lead", "Passed every check", None
+
+
+def _months_verdict(star: dict, sig: dict, months: dict | None, ck: dict) -> tuple[str, str, None] | None:
+    """What the other months say against a dip. None: nothing."""
+    if not months or not months["tested"]:
+        return None
+    against = months.get("against") or []
+    wave = next((s for k, s in against if k == "calm"), None)          # a pulsing star also shows "second dips": name the real cause
+    if months.get("second") and wave is None:
         ck["no_second"] = [False, f"All months together show a second, smaller dip ({months['second'][0]:,} parts per million): two stars eclipsing each other"]
         return "double", ck["no_second"][1], None
-    if months.get("against"):
-        k, s = months["against"][0]
+    if against:
+        k, s = ("calm", wave) if wave is not None else against[0]
         ck[k] = [False, f"This check fails in another month (sector {s})"]
-        return ("double" if k in ("no_second", "odd_even") else "impostor"), f"{vet.CHECKS[k]}: fails in another month of data", None
+        return ("double" if k in ("no_second", "odd_even") else "impostor"), ("The star brightens and fades by itself, and that makes the dips" if k == "calm" else f"{vet.CHECKS[k]}: fails in another month of data"), None
     if (star.get("crowd") or 1.0) < 0.5:
         ck["on_star"] = [False, "Most of the light in this spot comes from other stars, so we can't tell which one dips"]
         return "held", ck["on_star"][1], None
     if months["ok"] == 0 or months["missed"] > months["ok"]:
         ck["again"] = [False, f"Not there in {len(months['tested']) - months['ok']} of {len(months['tested'])} other months"]
         return "impostor", ck["again"][1], None
-    ck["again"] = [True, f"The same dip is there in {months['ok']} of {len(months['tested'])} other months"]
-    return "lead", "Passed every check", None
+    return None
 
 
 REASONS = ("calm", "no_second", "odd_even", "on_star", "lonely", "not_jolt", "size", "shape", "length", "raw", "even", "repeats", "again")
@@ -296,6 +346,8 @@ def scan(a) -> None:
         if cls == "held" and not known.errors:
             months = other_months(http, rec["tic"], rec["sector"], cur["sectors"], sig)
             cls, why, m = judge(rec["star"], sig, known, [], months)
+            if cls in ("lead", "held"):
+                cls, why, m = judge_close(cls, why, sig, closer_look(http, rec["star"], rec["sector"], sig, rec["name"]))
         items.append(item(rec, sig, cls, why, m, months, nasa))
 
     for r in recs:
@@ -311,6 +363,8 @@ def scan(a) -> None:
                    "checks": {k: v for k, v in it_["checks"].items()  if k != "again"}}
             months = other_months(http, it_["star"]["tic"], it_["sector"], cur["sectors"], sig)
             cls, why, m = judge(it_["star"], sig, known, [], months)
+            if cls in ("lead", "held"):
+                cls, why, m = judge_close(cls, why, sig, closer_look(http, it_["star"], it_["sector"], sig))
             rechecked.append({**it_, "class": cls, "why": why, "match": slim(m), "checks": sig["checks"], "months": trim(months), "checked": now_iso(), "gate": GATE})
 
     out = {"id": f"{datetime.now(timezone.utc):%Y%m%d%H%M%S}", "at": now_iso(), "sector": cur["sector"], "index": cur["index"], "next": cur["index"] + finished,
@@ -323,7 +377,7 @@ def scan(a) -> None:
 
 
 def slim(m):
-    return {k: m.get(k) for k in ("kind", "name", "period", "rade", "arcmin") if m.get(k) is not None} if m else None
+    return {k: m.get(k) for k in ("kind", "name", "period", "rade", "arcmin", "arcsec") if m.get(k) is not None} if m else None
 
 
 def trim(months):
