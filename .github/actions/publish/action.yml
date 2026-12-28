@@ -54,6 +54,7 @@ runs:
         rm -rf _site && mkdir -p _site
         cp -r web/. _site/
         mkdir -p data && cp -r data _site/data
+        rm -rf _site/data/planets _site/data/next_steps.json      # they name the stars; this copy is public
         size_mb=$(du -sm _site | cut -f1)
         echo "Site size: ${size_mb} MB (GitHub Pages hard limit: 1024 MB)" | tee -a "$GITHUB_STEP_SUMMARY"
         # Guardrail: refuse to publish something that is on its way to the Pages limit.
