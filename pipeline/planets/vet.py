@@ -215,6 +215,34 @@ def _wave_vs_box(t, f, P, t0, dur, med) -> float:
     return (tot - float(((f - w) ** 2).sum())) / max(1e-30, tot - float(((f - box) ** 2).sum()))
 
 
+def second_dips(lc: dict, period: float, t0: float, dur: float) -> np.ndarray:
+    """Depth and error of whatever happens at every other point of the orbit (steps of a third of a dip), for stacking."""
+    t = lc["t"]
+    tb, fb = S.rebin(t, S.flatten(t, lc["f"], mask=S.in_transit(t, period, t0, dur, 1.6) | S.in_transit(t, period, t0 + period / 2, dur, 1.6)))
+    n = max(6, int(round(3 * period / dur)))
+    med = float(np.median(fb[~S.in_transit(tb, period, t0, dur, 2.0)]))
+    base = pink_sigma(tb, fb, period, t0, dur)
+    out = np.zeros((n, 2))
+    for i in range(n):
+        m = S.in_transit(tb, period, t0 + period * i / n, dur)
+        k = len(np.unique(np.round((tb[m] - t0 - period * i / n) / period)))
+        out[i] = (med - float(np.mean(fb[m])), base / math.sqrt(k)) if k >= 2 and m.sum() > 5 else (0.0, 1e9)
+    return out
+
+
+def hidden_second(profiles: list[np.ndarray], dur: float, period: float) -> tuple[float, float, float]:
+    """All months together: depth, S/N and place (0 to 1) of the strongest second dip. One noisy month hides what five show."""
+    n = min(len(p) for p in profiles)
+    a = np.array([p for p in profiles if len(p) == n])
+    w = 1 / a[:, :, 1] ** 2
+    d = (a[:, :, 0] * w).sum(0) / w.sum(0)
+    z = d * np.sqrt(w.sum(0))
+    x = np.arange(n) / n
+    z[np.minimum(x, 1 - x) * period < 1.5 * dur] = 0
+    i = int(np.argmax(z))
+    return float(d[i]), float(z[i]), float(x[i])
+
+
 def repeat_in(lc: dict, sig: dict) -> dict | None:
     """Look for the same dip in another month. Searches every phase at the found period (small period error adds up over years)."""
     P, dur = sig["period"], sig["dur_h"] / 24

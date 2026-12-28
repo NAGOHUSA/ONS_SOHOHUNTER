@@ -111,3 +111,30 @@ def test_one_bad_file_never_stops_a_scan(monkeypatch):
     monkeypatch.setattr("hunter.http.HttpClient.get", cut)
     r = run.look("tess2026277215959-s0109-0000000000595279-0311-s_lc.fits")
     assert r["signals"] == [] and "IncompleteRead" in r["error"]
+
+
+def test_second_dip_hidden_in_one_month_shows_in_five():
+    """TIC 98802123, 2026-12-28: a pair of stars passed as the first lead, because no single month showed its shallow dip clearly."""
+    kw = dict(depth=0.0022, dur_h=2.0, noise=0.0032)
+    months = lambda second: [vet.second_dips(light(second=second, seed=20 + k, t_off=0.0, **kw), 3.3, 1001.1, 2 / 24) for k in range(5)]
+    d, z, x = vet.hidden_second(months(0.0008), 2 / 24, 3.3)
+    assert z > 3.8 and x == pytest.approx(0.5, abs=0.02) and d == pytest.approx(0.0008, rel=0.35)
+    assert vet.hidden_second(months(0.0), 2 / 24, 3.3)[1] < 3.8
+    far, K = STAR | {"ra": 50.0}, catalogs.Known([])
+    good = {"tested": [{"ok": True}], "ok": 1, "missed": 0, "errors": 0}
+    assert run.judge(far, sig(), K, [], good | {"second": [800, 5.0, 0.5]})[0] == "double"
+    assert run.judge(far, sig(), K, [], good | {"against": [("on_star", 40)]})[0] == "impostor"
+    assert run.judge(far | {"crowd": 0.1}, sig(), K, [], good)[0] == "held"
+
+
+def test_withdrawn_lead_leaves_the_counts(tmp_path):
+    old = {"id": "ph-1", "class": "lead", "found": "2026-12-28T03:54:38Z", "match": None, "checks": {}, "snr": 9, "star": STAR}
+    d = tmp_path / "d"
+    run.dump(d / "registry.json", {"items": [old]})
+    run.dump(d / "status.json", {"runs": [], "days": {"2026-12-27": run.blank_day() | {"lead": 1}}, "totals": run.blank_day() | {"lead": 1}, "since": old["found"], "impostors": {}})
+    r = {"id": "2", "at": "2026-12-28T04:30:00Z", "sector": 5, "index": 0, "next": 1, "sector_stars": 9, "sectors": 9, "fixed": False, "stars": 1, "signals": [], "known_errors": [], "items": [],
+         "rechecked": [old | {"class": "double", "why": "two stars"}]}
+    run.dump(tmp_path / "run/run.json", r)
+    run.merge(SimpleNamespace(data=str(d), run_dir=str(tmp_path / "run"), public=str(tmp_path / "p.json")))
+    st = json.loads((d / "status.json").read_text())
+    assert (st["totals"]["lead"], st["totals"]["double"], st["now"]["lead"], st["days"]["2026-12-27"]["lead"]) == (0, 1, 0, 0)

@@ -39,7 +39,16 @@ The GitHub `site-data` and `planets-run` artifacts do hold it, and anyone with a
 | 2,500 stars of sector 108, blind | 14 confirmed planets and 33 candidates re-found, 0 leads, 0 held |
 | First 1,500 of them: known worlds with periods 0.6 to 9 days | 25 of 35 re-found; the misses are mostly small or shallow |
 | Those 25 against the checks | 17 pass every check; the rest mostly lack a star size, have uneven dips or look like two stars |
-| Those 17 treated as unknown, checked in other months | 17 of 17 confirmed |
+| Known worlds from 3,700 stars that pass every check, treated as unknown (gate 2) | all 22 confirmed planets and 24 of 28 candidates kept |
+
+## Gate 2 (the same night)
+The first live run raised one lead, TIC 98802123, and it was wrong: two stars eclipsing each other. The smaller dip (about
+600 ppm against 2,000) is there in all five months but clear in none of them. So a lead must now also pass:
+1. **All months stacked** (`second_dips`, `hidden_second`): no second dip anywhere in the orbit.
+2. The main checks repeated in each other month; failing one in at least half of them ends it.
+3. Most of the light must come from the star itself (`crowd` 0.5 or more), or the dip is held.
+
+Raise `GATE` in run.py whenever the checks get stricter: older leads and held dips are then judged again in the next run.
 
 ## What it cannot do
 * Planets about Earth's size around Sun-like stars, and periods over about 9 days (three dips must fit in one month).

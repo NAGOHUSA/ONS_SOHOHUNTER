@@ -27,7 +27,8 @@ UA = "ONS-PlanetHunter/1.0 (+https://comets.ournightsky.us)"
 CLASSES = ("lead", "planet", "candidate", "double", "spill", "impostor", "held")
 KEEP = {"lead": 10_000, "planet": 250, "candidate": 250, "held": 300, "double": 40, "spill": 20, "impostor": 60}
 KEEP_SIGNALS = 60_000
-OTHER_SECTORS = 4
+OTHER_SECTORS = 6
+GATE = 2                     # raise when the checks get stricter: leads and held dips from an older gate are judged again at once
 ET = ZoneInfo("America/New_York")
 
 
@@ -92,8 +93,8 @@ def _look(name: str) -> dict:
         if not hit or hit["sde"] < vet.MIN_SDE:
             break
         v = vet.vet(lc, hit)
-        if not v["checks"].get("strong", [False])[0]:
-            break
+        if not v["checks"].get("strong", [False])[0] or any(catalogs.Known.same_period(v["period"], o["period"]) for o in out["signals"]):
+            break                                           # too weak, or the leftovers of the dip already taken out
         flat = v.pop("flat")
         v["curves"] = curves(*flat, v) if "mids" in v else None
         out["signals"].append(v)
@@ -113,22 +114,39 @@ def _warm(_=None):
 # ---------------------------------------------------------------- the second month
 def other_months(http, tic: int, sector: int, all_sectors: list[int], sig: dict) -> dict:
     """The strictest check: the same dip must be there again in data from another month."""
-    rest = [s for s in all_sectors if s != sector]
     with ThreadPoolExecutor(8) as ex:
-        found = [(s, n) for s, n in zip(rest, ex.map(lambda s: tess.find_in_sector(http, tic, s), rest)) if n]
-    done, errors = [], 0
-    for s, n in sorted(found, reverse=True)[:OTHER_SECTORS]:
+        names = {s: n for s, n in zip(all_sectors, ex.map(lambda s: tess.find_in_sector(http, tic, s), all_sectors)) if n}
+    found = [(s, n) for s, n in names.items() if s != sector]
+    done, errors, stack, against = [], 0, [], []
+    dur = sig["dur_h"] / 24
+    for s, n in ([(sector, names[sector])] if sector in names else []) + sorted(found, reverse=True)[:OTHER_SECTORS]:
         try:
-            r = vet.repeat_in(tess.read(http.get(tess.url_of(n))), sig)
-            if r:
-                done.append(r)
+            lc = tess.read(http.get(tess.url_of(n)))
+            if s == sector:
+                stack.append(vet.second_dips(lc, sig["period"], sig["t0"], dur))
+                continue
+            r = vet.repeat_in(lc, sig)
+            if not r:
+                continue
+            done.append(r)
+            if r["ok"]:
+                stack.append(vet.second_dips(lc, sig["period"], r["t0"], dur))
+                v = vet.vet(lc, {"period": r["period"], "t0": r["t0"], "dur": dur, "sde": 99.0})
+                against += [(k, s) for k in ("no_second", "odd_even", "on_star", "calm", "raw") if not v["checks"].get(k, [True])[0]]
         except (HttpError, OSError, ValueError) as e:
             errors += 1
             print("repeat check failed", n, e)
     ok = [r for r in done if r["ok"]]
     # a month in which this dip should have stood out clearly, and did not
     clear = [r for r in done if not r["ok"] and sig["depth"] / max(r["err"], 1e-9) > 8]
-    return {"months": len(found), "tested": done, "ok": len(ok), "missed": len(clear), "errors": errors, "at": now_iso()}
+    # one noisy month can fail a real planet (TOI-431 d did); a real impostor fails in at least half of them
+    against = [(k, s) for k, s in against if sum(1 for q, _ in against if q == k) >= max(1, 0.5 * len(ok))]
+    second = None
+    if stack:
+        d, z, x = vet.hidden_second(stack, dur, sig["period"])
+        if z > (3.8 if abs(x - 0.5) < 0.03 else 5.0) and d > 0.1 * sig["depth"]:
+            second = [round(d * 1e6), round(z, 1), round(x, 2)]
+    return {"months": len(found), "tested": done, "ok": len(ok), "missed": len(clear), "errors": errors, "second": second, "against": against, "at": now_iso()}
 
 
 def judge(star: dict, sig: dict, known: catalogs.Known, twins: list[dict], months: dict | None) -> tuple[str, str, dict | None]:
@@ -160,6 +178,16 @@ def judge(star: dict, sig: dict, known: catalogs.Known, twins: list[dict], month
     if not months["tested"]:
         ck["again"] = [False, "TESS has watched this star for only one month so far"]
         return "held", ck["again"][1], None
+    if months.get("second"):
+        ck["no_second"] = [False, f"All months together show a second, smaller dip ({months['second'][0]:,} parts per million): two stars eclipsing each other"]
+        return "double", ck["no_second"][1], None
+    if months.get("against"):
+        k, s = months["against"][0]
+        ck[k] = [False, f"This check fails in another month (sector {s})"]
+        return ("double" if k in ("no_second", "odd_even") else "impostor"), f"{vet.CHECKS[k]}: fails in another month of data", None
+    if (star.get("crowd") or 1.0) < 0.5:
+        ck["on_star"] = [False, "Most of the light in this spot comes from other stars, so we can't tell which one dips"]
+        return "held", ck["on_star"][1], None
     if months["ok"] == 0 or months["missed"] > months["ok"]:
         ck["again"] = [False, f"Not there in {len(months['tested']) - months['ok']} of {len(months['tested'])} other months"]
         return "impostor", ck["again"][1], None
@@ -273,12 +301,12 @@ def scan(a) -> None:
     rechecked = []
     week = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
     for it_ in load(data / "registry.json", {}).get("items", []):
-        if it_["class"] == "held" and it_.get("checked", "") < week and len(rechecked) < 12 and time.time() < limit + 300:
+        if (it_["class"] in ("held", "lead") and (it_.get("checked", "") < week or it_.get("gate", 1) < GATE)) and len(rechecked) < 20 and time.time() < limit + 300:
             sig = {"period": it_["period"], "t0": it_["t0"], "dur_h": it_["dur_h"], "depth": it_["depth_ppm"] / 1e6, "snr": it_["snr"], "rp": it_["rp"],
                    "checks": {k: v for k, v in it_["checks"].items()  if k != "again"}}
             months = other_months(http, it_["star"]["tic"], it_["sector"], cur["sectors"], sig)
             cls, why, m = judge(it_["star"], sig, known, [], months)
-            rechecked.append({**it_, "class": cls, "why": why, "match": slim(m), "checks": sig["checks"], "months": trim(months), "checked": now_iso()})
+            rechecked.append({**it_, "class": cls, "why": why, "match": slim(m), "checks": sig["checks"], "months": trim(months), "checked": now_iso(), "gate": GATE})
 
     out = {"id": f"{datetime.now(timezone.utc):%Y%m%d%H%M%S}", "at": now_iso(), "sector": cur["sector"], "index": cur["index"], "next": cur["index"] + finished,
            "sector_stars": cur["sector_stars"], "sectors": len(cur["sectors"]), "fixed": bool(cur.get("fixed")), "stars": sum(1 for r in recs if not r.get("error")),
@@ -294,7 +322,7 @@ def slim(m):
 
 
 def trim(months):
-    return months and {"months": months["months"], "ok": months["ok"],
+    return months and {"months": months["months"], "ok": months["ok"], "second": months.get("second"),
                        "tested": [{"sector": r["sector"], "n": r["n"], "depth_ppm": round(r["depth"] * 1e6), "snr": round(r["snr"], 1), "ok": r["ok"]} for r in months["tested"]]}
 
 
@@ -306,10 +334,14 @@ def item(rec, sig, cls, why, m, months, nasa) -> dict:
             "star": {k: (round(v, 5) if isinstance(v, float) else v) for k, v in s.items()}, "period": round(sig["period"], 5), "t0": round(sig["t0"], 4),
             "dur_h": round(sig["dur_h"], 2), "depth_ppm": round(sig["depth"] * 1e6), "snr": round(sig["snr"], 1), "sde": sig["sde"],
             "rp": round(sig["rp"], 1) if sig.get("rp") else None, "dips": sig["n"], "each": sig.get("each"), "checks": {k: [bool(a), b] for k, (a, b) in sig["checks"].items()},
-            "months": trim(months), "nasa": flagged if nasa else None, "found": now_iso(), "checked": now_iso(), "curves": sig.get("curves")}
+            "months": trim(months), "nasa": flagged if nasa else None, "found": now_iso(), "checked": now_iso(), "gate": GATE, "curves": sig.get("curves")}
 
 
 # ---------------------------------------------------------------- merge
+def et_day(iso: str) -> str:
+    return datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).astimezone(ET).strftime("%Y-%m-%d")
+
+
 def blank_day() -> dict:
     return {"stars": 0, **{c: 0 for c in CLASSES}}
 
@@ -321,7 +353,7 @@ def merge(a) -> None:
         print("already merged")
         return
     reg = {i["id"]: i for i in load(data / "registry.json", {}).get("items", [])}
-    day = datetime.strptime(r["at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).astimezone(ET).strftime("%Y-%m-%d")
+    day = et_day(r["at"])
     today = st["days"].setdefault(day, blank_day())
     for box in (today, st["totals"]):
         box["stars"] += r["stars"]
@@ -332,7 +364,7 @@ def merge(a) -> None:
         prev = reg.get(it["id"])
         if prev:                                             # seen before in another month: keep the first date, count it once
             it["found"] = prev["found"]
-            if prev["class"] == "lead" and it["class"] == "held":
+            if prev["class"] == "lead" and it["class"] == "held" and prev.get("gate", 1) >= GATE:
                 it = prev
         else:
             for box in (today, st["totals"]):
@@ -342,9 +374,12 @@ def merge(a) -> None:
                 st["impostors"][first] = st["impostors"].get(first, 0) + 1
         reg[it["id"]] = it
     for it in r["rechecked"]:
-        if it["class"] != "held" and reg.get(it["id"], {}).get("class") == "held":
+        was = reg.get(it["id"], {}).get("class")
+        if was and it["class"] != was:                       # the count moves with the verdict, so a withdrawn lead is not counted as one
             for box in (today, st["totals"]):
                 box[it["class"]] += 1
+            for box in (st["days"].get(et_day(it["found"]), {}), st["totals"]):
+                box[was] = max(0, box.get(was, 0) - 1)
         reg[it["id"]] = it
     items = []
     for c in CLASSES:
