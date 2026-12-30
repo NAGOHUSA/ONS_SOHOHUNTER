@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>One-click Sungrazer reports · Comet Hunter</title>
+<title>One-click Sungrazer reports · Sky Hunt</title>
 <link rel="stylesheet" href="styles.css">
 <style>
   .doc { max-width: 760px; margin: 0 auto; padding: 24px 18px 48px; }
@@ -14,7 +14,21 @@
 </style>
 </head>
 <body>
-<header class="top"><a class="brand" href="./"><span><b>Comet Hunter</b><small>One-click Sungrazer reports</small></span></a></header>
+<header class="top">
+  <a class="live" href="https://live.ournightsky.us/" title="Back to the Our Night Sky live stream">‹ <span>Our Night Sky</span></a>
+  <a class="brand" href="detections.html" aria-label="Sky Hunt overview"><svg viewBox="0 0 64 64" width="24" height="24" aria-hidden="true"><circle cx="40" cy="24" r="8" fill="#ffb347"/><path d="M35 30 10 56" stroke="#ffb347" stroke-width="6" stroke-linecap="round" opacity=".5"/></svg><b>Sky Hunt</b></a>
+  <nav class="sitenav" aria-label="Tools">
+    <a href="detections.html">Overview</a>
+    <a href="./" aria-current="page">Comets</a>
+    <a href="planets.html">Planets</a>
+    <a href="deepsky.html">Deep sky</a>
+  </nav>
+  <nav class="me" aria-label="Your account">
+    <a class="btn" data-for="free" href="account#plans">Upgrade</a>
+    <a data-for="admin" href="admin">Admin</a>
+    <a href="account">Account</a>
+  </nav>
+</header>
 <main class="doc">
   <h1>File a Sungrazer report in under a minute</h1>
   <p>On a candidate (or your own measurements) press <b>Report to Sungrazer</b>. The official
@@ -31,9 +45,9 @@
     <ol>
       <li>Show your bookmarks bar (Ctrl+Shift+B, or Cmd+Shift+B on a Mac), then drag this button onto it:
         <a class="bm" id="bm" href="#">Fill Sungrazer</a></li>
-      <li>When the form opens from the Comet Hunter, click that bookmark once. Every field fills in within a few seconds.</li>
+      <li>When the form opens from Sky Hunt, click that bookmark once. Every field fills in within a few seconds.</li>
     </ol>
-    <p class="muted">The same button is in the Comet Hunter's report dialog. No extension or permissions needed.</p>
+    <p class="muted">The same button is in the Comets report window. No extension or permissions needed.</p>
   </div>
   <div class="card" style="margin-top:10px">
     <h3>B. Fully automatic: userscript</h3>
@@ -48,7 +62,7 @@
   <h2>First report ever?</h2>
   <p>The form credits discoveries to names on its contributor list. Until you are on it, the filler picks <b>NEW USER</b>.
   Submit the <a href="https://sungrazer.nrl.navy.mil/contributors/request_form" target="_blank" rel="noopener">Contributor Request Form</a>
-  once, then enter your name exactly as it appears on their list in the Comet Hunter's report dialog.</p>
+  once, then enter your name exactly as it appears on their list in the report window.</p>
 
   <h2>What the Sungrazer Project asks for</h2>
   <ul>
@@ -56,8 +70,12 @@
     <li>Report the date of the first image, frame times in UT, and pixel positions on the 1024×1024 image with (0,0) at the upper left.</li>
     <li>Use “Additional Observations” to add positions to an existing report, referencing that report's date and time.</li>
   </ul>
-  <p><a href="./">← Back to the Comet Hunter</a></p>
+  <p><a href="./">← Back to Comets</a></p>
 </main>
+<footer class="foot">
+  <span>A candidate is a lead, not a discovery. Official programs confirm what is real.</span>
+  <span><a href="https://live.ournightsky.us/hunt/">What is Sky Hunt?</a> · <a href="https://buymeacoffee.com/ournightsky" target="_blank" rel="noopener">Buy Greg a coffee</a> · <a href="privacy">Privacy</a> · <a href="terms">Terms</a></span>
+</footer>
 <script>
   document.getElementById("bm").href = "javascript:(function(){var s=document.createElement('script');s.src='" +
     new URL("js/sungrazer-fill.js", location.href).href + "?v='+Date.now();document.head.appendChild(s);})();";

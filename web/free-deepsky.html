@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Deep sky · Sky Hunt</title>
+<meta name="description" content="Flip between pictures of the same stars and find the dot that moves.">
+<meta name="theme-color" content="#070b12">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23070b12'/%3E%3Ccircle cx='40' cy='24' r='7' fill='%23ffb347'/%3E%3Cpath d='M36 29 12 54' stroke='%23ffb347' stroke-width='5' stroke-linecap='round' opacity='.55'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <a class="live" href="https://live.ournightsky.us/" title="Back to the Our Night Sky live stream">‹ <span>Our Night Sky</span></a>
+  <a class="brand" href="detections.html" aria-label="Sky Hunt overview"><svg viewBox="0 0 64 64" width="24" height="24" aria-hidden="true"><circle cx="40" cy="24" r="8" fill="#ffb347"/><path d="M35 30 10 56" stroke="#ffb347" stroke-width="6" stroke-linecap="round" opacity=".5"/></svg><b>Sky Hunt</b></a>
+  <nav class="sitenav" aria-label="Tools">
+    <a href="detections.html">Overview</a>
+    <a href="./">Comets</a>
+    <a href="planets.html">Planets</a>
+    <a href="deepsky.html" aria-current="page">Deep sky</a>
+  </nav>
+  <nav class="me" aria-label="Your account">
+    <a class="btn" data-for="free" href="account#plans">Upgrade</a>
+    <a data-for="admin" href="admin">Admin</a>
+    <a href="account">Account</a>
+  </nav>
+</header>
+
+<main class="tool free">
+  <div class="tool-h">
+    <div><h1>Deep sky</h1><p>The search compares survey pictures of the same place, taken years apart, and looks for something that moved.</p></div>
+    <span class="muted" id="when" role="status"></span>
+  </div>
+
+  <section class="block" id="try" aria-labelledby="tryT">
+    <h2 id="tryT">Find the dot that moves</h2>
+    <div class="card demo2" data-demo="sky"></div>
+  </section>
+
+  <section class="block" aria-labelledby="numT">
+    <h2 id="numT">What the search did</h2>
+    <div class="funnels one" id="numbers" data-kind="deepsky"><p class="muted">Loading…</p></div>
+    <p class="say">Supporters flip through the real survey pictures, see the motion drawn in, and read why each spot was kept or ruled out. A spot nobody knows must be seen at least four times, in three places on one line, before it counts as a lead.</p>
+  </section>
+
+  <section class="block" id="offer" aria-labelledby="offerT">
+    <h2 id="offerT">Free or supporter?</h2>
+    <div class="card offer" data-demo="offer"><p class="muted">Loading…</p></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span>Pictures and data: NASA/IPAC IRSA (WISE/NEOWISE, ZTF), STScI (Pan-STARRS1), Legacy Surveys, Gaia, JPL.</span>
+  <span>A candidate is a lead, not a discovery. Official programs confirm what is real.</span>
+  <span><a href="https://live.ournightsky.us/hunt/">What is Sky Hunt?</a> · <a href="https://buymeacoffee.com/ournightsky" target="_blank" rel="noopener">Buy Greg a coffee</a> · <a href="privacy">Privacy</a> · <a href="terms">Terms</a></span>
+</footer>
+<script type="module" src="js/free.js"></script>
+</body>
+</html>

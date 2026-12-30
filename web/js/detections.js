@@ -1,15 +1,15 @@
 // The dashboard: every detection from all three searches in one list (js/items.js sorts them).
 // The chosen view is kept in the address (#watch/planets), so Back returns to it and it can be bookmarked.
 import { CONFIG } from "../config.js";
-import { dataUrl, fmtAge, hhmm, loadDetections, loadReviews, loadStatus } from "./data.js";
-import { ReviewStore } from "./reviews.js";
+import { OWNER, dataUrl, fmtAge, hhmm, loadDetections, loadReviews, loadStatus } from "./data.js";
+import { ReviewStore, markName } from "./reviews.js";
 import { CAMS, OPEN, buildItems, pick, tone, total } from "./items.js";
 import { badge, scans, skyVerdicts } from "./next.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const PAGE = 30, KEY = "ons-hunter-all-v2";
-const STATES = [["you", "Needs you"], ["watch", "Watching"], ["filed", "Reported"], ["known", "Known"], ["out", "Ruled out"], ["all", "All"]];
+const STATES = [["you", OWNER ? "Needs you" : "Worth a look"], ["watch", "Watching"], ["filed", "Reported"], ["known", "Known"], ["out", "Ruled out"], ["all", "All"]];
 const PROGRAMS = [["all", "Everything"], ["comets", "Comets"], ["planets", "Planets"], ["deepsky", "Deep sky"]];
 const PROGRAM = Object.fromEntries(PROGRAMS), LABEL = Object.fromEntries(STATES);
 const ABOUT = {
@@ -49,9 +49,9 @@ function card(i) {
   a.className = `det ${tone(i)}`;
   if (i.href) a.href = i.href;
   if (i.ext) { a.target = "_blank"; a.rel = "noopener"; }
-  const tags = i.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("") + (i.verdict ? `<span class="tag ${esc(i.verdict)}">${esc(i.verdict)}</span>` : "");
+  const tags = i.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("") + (i.verdict ? `<span class="tag ${esc(i.verdict)}">${esc(markName(i.verdict))}</span>` : "");
   a.innerHTML = `<span class="dot"><small>no picture</small><i ${picture(i.pic)}></i></span>
-    <span class="txt"><span class="l0"><i class="flag">${i.fresh ? "Look now" : i.state === "you" ? "To do" : LABEL[i.state]}</i>${PROGRAM[i.program]}${i.score != null ? `<span class="sc" title="Score out of 100">${i.score}</span>` : ""}</span>
+    <span class="txt"><span class="l0"><i class="flag">${i.fresh ? (OWNER ? "Look now" : LABEL.you) : i.state === "you" ? (OWNER ? "To do" : LABEL.you) : LABEL[i.state]}</i>${PROGRAM[i.program]}${i.score != null ? `<span class="sc" title="Score out of 100">${i.score}</span>` : ""}</span>
     <span class="l1"><b>${esc(i.title)}</b>${tags}</span>
     <span class="l2">${esc([when(i), i.line].filter(Boolean).join(" · "))}</span>
     <span class="l3">${esc(i.note)}</span></span>`;
@@ -78,14 +78,14 @@ function render() {
   const sky = skyVerdicts();
   S.items = buildItems(S.src, { verdictOf: (id) => reviews.get(id)?.status, skyVerdictOf: (id) => sky[id]?.status });
   const you = S.items.filter((i) => i.state === "you"), n = total(you), urgent = you.some((i) => i.fresh), w = total(S.items.filter((i) => i.state === "watch")), f = total(S.items.filter((i) => i.state === "filed"));
-  S.state ||= n ? "you" : "watch";
+  S.state ||= n ? "you" : OWNER || !f ? "watch" : "filed";
   const v = { state: S.state, program: S.program, cam: S.cam, days: S.days }, L = pick(S.items, v);
-  $("#headline").textContent = n ? `${n} ${n === 1 ? "detection needs" : "detections need"} you` : "Nothing needs you right now";
+  $("#headline").textContent = OWNER ? (n ? `${n} ${n === 1 ? "result needs" : "results need"} you` : "Nothing needs you right now") : n ? `${n} ${n === 1 ? "result is" : "results are"} worth a look` : "No new find right now, and that is normal";
   $("#head").dataset.state = urgent ? "now" : n ? "todo" : "clear";
-  $("#sub").textContent = `${w} pending, ${f} reported and waiting for the experts.`;
-  badge(n, urgent);
+  $("#sub").textContent = OWNER ? `${w} pending, ${f} reported and waiting for the experts.` : `${f} ${f === 1 ? "report is" : "reports are"} waiting for the experts. ${total(pick(S.items, { state: "known", program: "all", cam: "", days: S.days })).toLocaleString()} known objects were found again lately, which shows the search works.`;
+  if (OWNER) badge(n, urgent);
   $("#states").classList.toggle("urgent", urgent);
-  seg($("#states"), STATES, S.state, (k) => total(pick(S.items, { ...v, state: k })));
+  seg($("#states"), OWNER ? STATES : STATES.filter(([k]) => !["you", "watch"].includes(k) || k === S.state || total(S.items.filter((i) => i.state === k))), S.state, (k) => total(pick(S.items, { ...v, state: k })));
   seg($("#programs"), PROGRAMS, S.program, (k) => total(pick(S.items, { ...v, program: k })));
   $("#cam").value = S.cam; $("#days").value = S.days;
   $("#cam").hidden = S.program !== "all" && S.program !== "comets";
@@ -126,5 +126,5 @@ $("#more").onclick = () => { S.shown += PAGE; render(); };
 addEventListener("hashchange", () => { fromHash(); S.shown = PAGE; render(); });
 addEventListener("pageshow", (e) => { if (e.persisted) { reviews.reload(); render(); } });       // back from the workbench with a new verdict
 fromHash();
-refresh().catch(() => { $("#headline").textContent = "The detections could not be loaded"; $("#sub").textContent = "Reload the page to try again."; });
+refresh().catch(() => { $("#headline").textContent = "The results could not be loaded"; $("#sub").textContent = "Reload the page to try again."; });
 setInterval(() => { if (!document.hidden) refresh().catch(() => {}); }, Math.max(CONFIG.refreshMinutes, 2) * 60e3);

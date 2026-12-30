@@ -2,7 +2,7 @@
 // data/deepsky/ (zero database reads for visitors); review state is kept in this browser and, for signed-in
 // reviewers, in Firestore deep_sky_candidates/{id}.review.
 import { CONFIG } from "../config.js";
-import { dataUrl, fmtAge } from "./data.js";
+import { dataUrl, pill } from "./data.js";
 import { buildAdes, buildMpc, pmReport, sexa, bestMag } from "./deepsky-report.js";
 import { download } from "./reviews.js";
 import * as fb from "./firebase.js";
@@ -15,16 +15,16 @@ const REVIEW_KEY = "ons-deepsky-reviews-v1";
 const PREF_KEY = "ons-deepsky-prefs-v1";
 
 export const REVIEW = [
-  { id: "unreviewed", label: "Unreviewed" },
-  { id: "followup", label: "High-Priority Follow-Up" },
-  { id: "submitted", label: "Submitted to MPC / Backyard Worlds" },
-  { id: "known", label: "Known Body" },
-  { id: "artifact", label: "Artifact" },
+  { id: "unreviewed", label: "Not looked at" },
+  { id: "followup", label: "Follow up" },
+  { id: "submitted", label: "Reported" },
+  { id: "known", label: "Known" },
+  { id: "artifact", label: "Not real" },
 ];
-const REGIME = { slow: "Slow / Outer-System", fast: "Fast / Near-Earth", stationary: "Stationary Transient" };
+const REGIME = { slow: "Slow (far away)", fast: "Fast (solar system)", stationary: "Not moving" };
 const CLASS = {
-  UNCATALOGED_CANDIDATE: ["Uncataloged", "strong"], KNOWN_SOLAR_SYSTEM_BODY: ["Known solar-system body", "known"],
-  KNOWN_HIGH_PM_STAR: ["Known high-PM star", "known"], KNOWN_VARIABLE: ["Known variable", "known"], ARTIFACT_SUSPECT: ["Artifact suspect", "artifact"],
+  UNCATALOGED_CANDIDATE: ["On no list", "strong"], KNOWN_SOLAR_SYSTEM_BODY: ["Known asteroid or comet", "known"],
+  KNOWN_HIGH_PM_STAR: ["Known fast star", "known"], KNOWN_VARIABLE: ["Known variable star", "known"], ARTIFACT_SUSPECT: ["Probably not real", "artifact"],
 };
 const ARCH = { NEOWISE: "NEOWISE", ZTF: "ZTF", PS1: "Pan-STARRS", LEGACY: "Legacy" };
 
@@ -84,9 +84,8 @@ function cronNext(expr) {
 
 function renderTelemetry() {
   const s = st.status;
-  const h = $("#health");
   if (!s) {
-    h.dataset.level = "warn"; $("#healthText").textContent = "Waiting for first scan";
+    pill(null);
     $("#tmArea").textContent = "0 sq°"; return;
   }
   const c = s.cursor || {};
@@ -101,11 +100,7 @@ function renderTelemetry() {
   } else $("#tmBrick").textContent = "—";
   $("#tmEpochs").textContent = (c.epoch_windows_checked || 0).toLocaleString();
   $("#tmArchives").innerHTML = (s.archives || []).map((a) => `<span class="tag">${esc(ARCH[a] || a)}</span>`).join(" ");
-  const lastRun = c.last_run_at ? (Date.now() - Date.parse(c.last_run_at)) / 60000 : Infinity;
-  if (lastRun > 24 * 60) { h.dataset.level = "down"; $("#healthText").textContent = "Scanner stalled"; }
-  else if (lastRun > 8 * 60) { h.dataset.level = "warn"; $("#healthText").textContent = "Scan overdue"; }
-  else { h.dataset.level = "ok"; $("#healthText").textContent = `Scanning · last ${fmtAge(lastRun)} ago`; }
-  h.title = `Last run ${c.last_run_at || "never"} · cursor ${s.cursor_backend} · ${s.data_mb} MB published`;
+  pill(c.last_run_at ? (Date.now() - Date.parse(c.last_run_at)) / 6e4 : null, 480, 1440, `Last run ${c.last_run_at || "never"} · cursor ${s.cursor_backend} · ${s.data_mb} MB published`);
 }
 
 function tickCountdown() {
@@ -144,11 +139,11 @@ function renderList() {
   $("#dsCount").textContent = items.length || "";
   const box = $("#dsList");
   if (!st.registry.length) {
-    box.innerHTML = `<div class="empty">No candidates published yet.<br><small>The scanner runs every 3 hours; the first tiles appear after its first run.</small></div>`;
+    box.innerHTML = `<div class="empty">No results yet.<br><small>The scanner runs every 3 hours; the first tiles appear after its first run.</small></div>`;
     return;
   }
   if (!items.length) {
-    box.innerHTML = `<div class="empty">Nothing matches these filters.<br><small>${st.registry.length} candidate(s) in the registry, mostly known objects.${st.status?.held ? ` ${st.status.held} unproven lead(s) are under “Waiting for proof”.` : ""}</small><br><button class="chip" id="showAll" style="margin-top:8px">Show all statuses</button></div>`;
+    box.innerHTML = `<div class="empty">Nothing matches these filters.<br><small>${st.registry.length} results in all, mostly known objects.${st.status?.held ? ` ${st.status.held} unproven ones are under “Waiting for proof”.` : ""}</small><br><button class="chip" id="showAll" style="margin-top:8px">Show all statuses</button></div>`;
     $("#showAll").onclick = () => { $("#fReview").value = ""; st.prefs["#fReview"] = ""; writeJson(PREF_KEY, st.prefs); renderList(); const f = filtered()[0]; if (f && !st.sel) select(f.id); };
     return;
   }
@@ -160,7 +155,7 @@ function renderList() {
       <div class="score" style="--v:${c.score}"><span>${Math.round(c.score)}</span></div>
       <div><div class="l1"><span class="tag">${esc(ARCH[c.archive] || c.archive)}</span><span class="tag">${esc(cl)}</span>
         <span class="tag">${esc(REGIME[c.regime] || c.regime)}</span>${rv !== "unreviewed" ? `<span class="flag">${esc(LAB[rv] || (REVIEW.find((r) => r.id === rv) || {}).label)}</span>` : ""}</div>
-        <div class="l2">${esc(motionText(c))} · ${c.epochs.length} epochs · ${esc(mag.mag != null ? `${mag.band} ${mag.mag}` : c.bands.join("+"))}${c.match ? ` · ${esc(c.match.designation)}` : ""}</div>
+        <div class="l2">${esc(motionText(c))} · ${c.epochs.length} pictures · ${esc(mag.mag != null ? `${mag.band} ${mag.mag}` : c.bands.join("+"))}${c.match ? ` · ${esc(c.match.designation)}` : ""}</div>
         <div class="id">${esc(c.id)} · ${esc(c.tile?.id || "")}</div></div></button>`;
   }).join("");
 }
@@ -202,7 +197,7 @@ function draw() {
   $("#dsStage").style.height = `${W}px`;
   const g = canvas.getContext("2d");
   g.fillStyle = "#05070b"; g.fillRect(0, 0, W, W);
-  if (!c) { $("#dsStamp").textContent = "Select a candidate"; return; }
+  if (!c) { $("#dsStamp").textContent = "Pick a result"; return; }
   const s = c.strip;
   if (!s || !st.img) { $("#dsStamp").textContent = s && !st.lost ? "Loading…" : "No pictures"; return; }
   const k = W / s.cell;
@@ -287,7 +282,7 @@ function skyAt(px, py) {
 // ---------------------------------------------------------------- detail
 function bars(br) {
   const max = { signal: 25, points: 20, path_fit: 20, psf_consistency: 15, environment: 10, physics: 10 };
-  const lab = { signal: "Signal", points: "Epochs", path_fit: "Path fit", psf_consistency: "PSF & flux", environment: "Clean field", physics: "Physics" };
+  const lab = { signal: "Signal", points: "Pictures", path_fit: "Path fit", psf_consistency: "Shape and light", environment: "Clean field", physics: "Physics" };
   return `<div class="bars">${Object.entries(br || {}).map(([k, v]) => `<span class="t">${lab[k] || k}</span><span class="b"><i style="width:${(v / (max[k] || 25)) * 100}%"></i></span><span class="v">${v}</span>`).join("")}</div>`;
 }
 
@@ -307,7 +302,7 @@ function links(c) {
 function renderDetail() {
   const c = st.sel, box = $("#dsDetail");
   if (!c) {
-    box.innerHTML = `<div class="card"><h3>Blink workbench</h3><p class="muted">Pick a candidate on the right. Epochs auto-blink on a common WCS grid; the blue crosshair marks the same sky position in every epoch, amber circles the detection, pink shows the measured motion.</p></div>`;
+    box.innerHTML = `<div class="card"><h3>Pictures</h3><p class="muted">Pick a result. Its pictures play one after the other, lined up on the sky. The blue cross marks the same spot in every picture, the orange circle is what was found, and the pink arrow is how it moved.</p></div>`;
     return;
   }
   const e0 = c.epochs[0], m = c.motion || {};
@@ -318,6 +313,7 @@ function renderDetail() {
   const desig = st.prefs.desigPrefix ? `${st.prefs.desigPrefix}${c.id.slice(-4).toUpperCase()}`.slice(0, 7) : `ONS${c.id.slice(-4).toUpperCase()}`;
   box.innerHTML = `<div class="card detail ${toneOf(c)}">
     <div class="card-h"><h2>${esc(c.id)}</h2><span class="grow"></span><span class="tag ${(CLASS[c.class] || [])[1] || ""}">${esc(cl)}</span><span class="tag">${esc(REGIME[c.regime] || c.regime)}</span></div>
+    <div class="actions"${c.held ? " hidden" : ""}><button class="btn" id="goReport">${mpcOk ? "Prepare a report" : "Prepare a summary"}</button><button class="btn ghost" id="goPlay">Play</button></div>
     ${c.match ? `<div class="callout">${esc(c.match.catalog)}: <b>${esc(c.match.designation)}</b>${c.match.sep_arcsec != null ? ` at ${c.match.sep_arcsec}″` : ""}${c.match.sbdb?.orbit_class ? ` · ${esc(c.match.sbdb.orbit_class)}${c.match.sbdb.H ? `, H ${esc(c.match.sbdb.H)}` : ""}` : ""}${c.match.catalog_pm ? ` · catalogue μ ${c.match.catalog_pm.join(", ")} ″/yr` : ""}</div>` : ""}
     ${c.held ? `<div class="callout warn"><b>Unproven, do not report.</b> ${esc(c.held)}. It comes back as a lead only if a new scan finds the missing proof.</div>` : ""}
     ${c.flags?.length ? `<div class="callout warn">${c.flags.map(esc).join(" · ")}</div>` : ""}
@@ -329,21 +325,21 @@ function renderDetail() {
       <div><dt>μ_Dec</dt><dd>${m.mu_dec ?? "—"}</dd></div>
       <div><dt>Rate · PA</dt><dd>${m.rate ?? 0} · ${m.pa ?? "—"}°</dd></div>
       <div><dt>Colour</dt><dd>${c.colour ? Object.entries(c.colour).map(([k, v]) => `${esc(k)} ${v}`).join(" ") : "—"}</dd></div>
-      <div><dt>Epochs</dt><dd>${c.epochs.length} · ${esc(c.archive)} ${esc(c.obs_code)}</dd></div>
+      <div><dt>Pictures</dt><dd>${c.epochs.length} · ${esc(c.archive)} ${esc(c.obs_code)}</dd></div>
       <div><dt>Ecliptic β</dt><dd>${c.ecliptic_lat}°</dd></div>
     </dl>
     ${bars(c.breakdown)}
-    <h3>Exclusion log (catalogues, JPL Horizons / SB-Ident)</h3>
+    <h3>What it was checked against</h3>
     <ol class="check">${(c.vetting_log || []).map((l) => `<li>${esc(l)}</li>`).join("") || "<li>No checks recorded</li>"}</ol>
-    <h3 style="margin-top:12px">Astrometry</h3>
+    <h3 style="margin-top:12px">Positions</h3>
     <table class="t"><tr><th>UTC</th><th>RA</th><th>Dec</th><th>±″</th><th>S/N</th><th>mag</th></tr>
       ${c.epochs.map((e) => { const s = sexa(e.ra, e.dec); const b = bestMag(e); return `<tr><td>${esc(e.iso.slice(0, 19).replace("T", " "))}</td><td>${s.ra}</td><td>${s.dec}</td><td>${e.sigma_arcsec}</td><td>${e.snr}</td><td>${b.mag != null ? `${esc(b.band)} ${b.mag}` : "—"}</td></tr>`; }).join("")}
     </table>
     <div class="row" style="margin-top:10px">${links(c)}</div>
-    <h3 style="margin-top:14px">Review status</h3>
+    <h3 style="margin-top:14px">Your mark</h3>
     <div class="verdict ds-verdict">${REVIEW.map((r) => `<button data-rv="${r.id}" class="${rv === r.id ? "on" : ""}">${esc(r.label)}</button>`).join("")}</div>
   </div>
-  <div class="card"${c.held ? " hidden" : ""}>
+  <div class="card" id="reportCard"${c.held ? " hidden" : ""}>
     <div class="card-h"><h3>${mpcOk ? "MPC 80-column / ADES report" : "Proper-motion report"}</h3><span class="grow"></span>
       ${mpcOk ? `<div class="seg sm" id="repFmt"><button data-f="mpc" class="${st.prefs.fmt !== "ades" ? "on" : ""}">MPC 80-col</button><button data-f="ades" class="${st.prefs.fmt === "ades" ? "on" : ""}">ADES PSV</button></div>` : ""}</div>
     ${mpcOk ? `<div class="form">
@@ -357,6 +353,8 @@ function renderDetail() {
       ${mpcOk ? `<a class="chip" href="https://minorplanetcenter.net/submit_psv" target="_blank" rel="noopener">MPC submission ↗</a>` : `<a class="chip" href="https://www.zooniverse.org/projects/marckuchner/backyard-worlds-planet-9/talk" target="_blank" rel="noopener">Backyard Worlds Talk ↗</a>`}</div>
     <p class="muted">${mpcOk ? "Positions are the archive's WCS re-measured on the pipeline's common grid. Check the lines with the MPC's own validation before sending, and make sure the object is not already known (MPChecker)." + (c.obs_code === "C51" ? " WISE observations carry a second line with the spacecraft's geocentric position from JPL Horizons." : "") : ""}</p>
   </div>`;
+  $("#goReport").onclick = () => $("#reportCard").scrollIntoView({ behavior: "smooth", block: "center" });
+  $("#goPlay").onclick = () => { startPlay(); $("#dsStage").scrollIntoView({ behavior: "smooth", block: "nearest" }); };
   $$("#dsDetail [data-rv]").forEach((b) => (b.onclick = () => setReview(c, b.dataset.rv)));
   $$("#repFmt button").forEach((b) => (b.onclick = () => { st.prefs.fmt = b.dataset.f; writeJson(PREF_KEY, st.prefs); $$("#repFmt button").forEach((x) => x.classList.toggle("on", x === b)); updateReport(); }));
   ["#repDesig", "#repName", "#repCat", "#repDisc"].forEach((s) => { const el = $(s); if (el) el.oninput = el.onchange = updateReport; });
@@ -382,8 +380,8 @@ function updateReport() {
 
 function renderTiles() {
   const box = $("#dsTiles");
-  if (!st.tiles.length) { box.innerHTML = `<div class="empty">No tiles scanned yet.</div>`; return; }
-  box.innerHTML = `<table class="t"><tr><th>Tile</th><th>RA, Dec</th><th>Archives</th><th>Cand.</th><th>When</th></tr>${st.tiles.slice(0, 200).map((t) => {
+  if (!st.tiles.length) { box.innerHTML = `<div class="empty">No areas scanned yet.</div>`; return; }
+  box.innerHTML = `<table class="t"><tr><th>Area</th><th>RA, Dec</th><th>Archives</th><th>Found</th><th>When</th></tr>${st.tiles.slice(0, 200).map((t) => {
     const arch = Object.entries(t.archives || {}).map(([a, i]) => `${ARCH[a] || a} ${i.frames ?? 0}f/${(i.epochs || []).length}e${i.errors?.length ? "⚠" : ""}`).join(", ");
     return `<tr title="${esc((t.errors || []).join(" | "))}"><td>${esc(t.id)}</td><td>${t.ra?.toFixed(3)}, ${t.dec?.toFixed(3)}</td><td>${esc(arch) || "—"}</td><td>${t.candidates ?? 0}${t.uncataloged ? ` (${t.uncataloged})` : ""}</td><td>${esc((t.scanned_at || "").slice(0, 16).replace("T", " "))}</td></tr>`;
   }).join("")}</table>`;
@@ -391,7 +389,6 @@ function renderTiles() {
 
 // ---------------------------------------------------------------- wiring
 function wire() {
-  $("#repoLink").href = `https://github.com/${CONFIG.repo}`;
   $("#docLink").href = `https://github.com/${CONFIG.repo}/blob/main/docs/DEEP_SKY_PIPELINE.md`;
   for (const id of ["#fArchive", "#fRegime", "#fReview"]) $(id).onchange = () => { st.prefs[id] = $(id).value; writeJson(PREF_KEY, st.prefs); renderList(); };
   $("#fScore").oninput = () => { $("#fScoreV").textContent = $("#fScore").value; renderList(); };
@@ -406,11 +403,10 @@ function wire() {
   $$("#rowSeg button").forEach((b) => (b.onclick = () => { st.row = Number(b.dataset.row); $$("#rowSeg button").forEach((x) => x.classList.toggle("on", x === b)); renderCells(); }));
   $$("#rowSeg button")[0].classList.add("on");
   $$("[data-ov]").forEach((b) => (b.onclick = () => { st.ov[b.dataset.ov] = !st.ov[b.dataset.ov]; b.setAttribute("aria-pressed", st.ov[b.dataset.ov]); draw(); }));
-  $$("#dsTabs button").forEach((b) => (b.onclick = () => {
-    $$("#dsTabs button").forEach((x) => x.setAttribute("aria-selected", x === b));
-    $$(".side .pane").forEach((p) => (p.hidden = p.id !== `pane-${b.dataset.tab}`));
-  }));
-  $$("#dsTabs button")[0].setAttribute("aria-selected", "true");
+  const tab = (t) => { $$("#dsTabs button").forEach((x) => x.setAttribute("aria-selected", x.dataset.tab === t)); $$(".side .pane").forEach((p) => (p.hidden = p.id !== `pane-${t}`)); $("#work").dataset.tab = t; if (t === "registry") draw(); };
+  $$("#dsTabs button").forEach((b) => (b.onclick = () => tab(b.dataset.tab)));
+  $("#health").onclick = () => tab("tiles");
+  tab("registry");
   cv().addEventListener("mousemove", (ev) => {
     if (!st.sel?.strip) return;
     const r = cv().getBoundingClientRect();
@@ -429,9 +425,7 @@ function wire() {
   window.addEventListener("resize", () => draw());
   window.addEventListener("hashchange", () => { const c = st.registry.find((x) => x.id === decodeURIComponent(location.hash.slice(1))); if (c && c !== st.sel) open(c); });
   if (fb.firebaseEnabled()) {
-    $("#authBtn").hidden = false;
-    fb.initAuth(({ user }) => { $("#authBtn").textContent = user ? "Sign out" : "Sign in"; });
-    $("#authBtn").onclick = () => (fb.currentUser() ? fb.signOutUser() : fb.signIn());
+    fb.initAuth(() => {});
   }
 }
 
@@ -455,13 +449,18 @@ async function load() {
   const hit = st.registry.find((c) => c.id === want);
   if (hit && st.sel?.id === want) return;                    // a refresh leaves the open one alone
   if (hit) open(hit);
-  else if (!st.sel) { const first = filtered()[0]; if (first) select(first.id); else renderDetail(); }
+  else if (!st.sel) {
+    // Never open on an empty screen: with nothing open, show the known objects the search found again.
+    if (!filtered().length && st.registry.length) { $("#fReview").value = ""; renderList(); }
+    const L = filtered(), first = L.find((c) => c.strip?.file) || L[0];
+    if (first) select(first.id); else renderDetail();
+  }
 }
 
 wire();
 renderDetail();
 draw();
-load().catch((e) => { $("#healthText").textContent = "Could not load data"; $("#health").dataset.level = "down"; console.error(e); });
+load().catch((e) => { pill(null); console.error(e); });
 setInterval(tickCountdown, 1000);
 tickCountdown();
 setInterval(() => { if (!document.hidden) load().catch(() => {}); }, (CONFIG.refreshMinutes || 10) * 60000);

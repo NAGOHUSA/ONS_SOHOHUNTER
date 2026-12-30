@@ -1,7 +1,8 @@
 // Planet Hunter page. Reads data/planets/{status,registry}.json and one curves/<id>.json per dip that is opened.
-import { dataUrl, fmtAge } from "./data.js";
+import { OWNER, dataUrl, pill } from "./data.js";
 import { planet, tone } from "./items.js";
 import { choices, renderTeam, stage } from "./teamup.js";
+import { transit } from "./transit.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -98,10 +99,7 @@ function renderTop() {
   $("#today").textContent = `${when} we checked the light of ${plural(D.stars, "star")}${found.length ? `, ${found.join(" and ")}` : ""}${bad ? `. ${plural(bad, "dip")} looked like a planet at first but did not hold up` : ""}. ${D.lead ? "" : "No new lead so far, which is normal: they are very rare."}`;
   $("#nums").innerHTML = [[T.stars, `stars checked since ${new Date(s.since).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`], [T.planet, "planets re-found"], [T.double + T.impostor + T.spill, "impostors caught"],
     [s.now.lead, s.now.lead === 1 ? "new lead" : "new leads"], [s.now.held, "waiting for proof"]].map(([a, b]) => `<span><b>${n0(a)}</b>${b}</span>`).join("");
-  const age = (Date.now() - Date.parse(s.last_scan)) / 6e4, h = $("#health");
-  h.dataset.level = age > 30 * 60 ? "down" : age > 14 * 60 ? "warn" : "ok";
-  $("#healthText").textContent = `Last scan ${fmtAge(age)} ago`;
-  h.title = `Sector ${s.sector.n}: ${n0(s.sector.done)} of ${n0(s.sector.stars)} stars; ${s.sector.searched} of ${s.sector.of} sectors finished`;
+  pill((Date.now() - Date.parse(s.last_scan)) / 6e4, 14 * 60, 30 * 60, `Sector ${s.sector.n}: ${n0(s.sector.done)} of ${n0(s.sector.stars)} stars; ${s.sector.searched} of ${s.sector.of} sectors finished`);
 }
 
 // cleanest first: fewest failed checks, then newest
@@ -124,7 +122,9 @@ async function select(id) {
   st.sel = id; history.replaceState(null, "", `#${id}`);
   document.querySelectorAll(".pl").forEach((b) => b.setAttribute("aria-current", b.dataset.id === id));
   const t = i.star, mon = i.months, lead = i.class === "lead" || i.class === "held";
-  $("#detail").innerHTML = `<div><h3>${esc(nameOf(i))}</h3><p class="say" style="margin-top:6px">${esc(story(i))}</p></div>
+  $("#detail").innerHTML = `<div><h3>${esc(nameOf(i))}</h3>
+      <div class="actions">${stage(i) ? `<a class="btn" href="#team:${esc(id)}">Find a partner for this one</a>` : ""}<button class="btn ghost" id="csv">Download the light curve</button></div>
+      <p class="say" style="margin-top:6px">${esc(story(i))}</p></div>
     <div class="two"><div><h4>All the dips stacked on top of each other</h4><div class="chart" id="cFold"></div><div class="key"><span><i style="background:#8ab4ff"></i>ten minutes of starlight</span><span><i class="l" style="background:#ffb347"></i>average</span></div></div>
     <div><h4>The whole month</h4><div class="chart" id="cMonth"></div><div class="key"><span><b style="color:#8ab4ff">▲</b> &nbsp;each time it dipped</span></div></div></div>
     <div class="scale">${scaleSvg(i)}<div><h4>Drawn to scale</h4><p class="muted" style="font-size:14px">The black dot is what would have to cross the star to block this much light.${t.rad ? ` The star is ${t.rad.toFixed(2)} times as wide as our Sun.` : ""}</p></div></div>
@@ -133,11 +133,10 @@ async function select(id) {
       ${i.class === "planet" || i.class === "candidate" ? `<p class="muted">Known objects are listed even when a check fails. It shows where our checks are stricter than nature.</p>` : ""}</div>
     ${mon?.tested?.length ? `<div><h4>Other months</h4><p class="muted">${mon.tested.map((m) => `Sector ${m.sector}: ${m.ok ? "same dip found" : "not clearly there"} (${(m.depth_ppm / 1e4).toFixed(3)}%)`).join(" · ")}</p></div>` : ""}
     ${i.class === "lead" ? `<div class="callout warn">This is a lead, not a discovery. ${i.nasa ? "NASA's own search flagged this dip too, but it is not on the public candidate list, so experts may already have turned it down." : ""} An astronomer has to confirm it.</div>` : ""}
-    ${stage(i) ? `<div class="row"><a class="btn" href="#team:${esc(id)}">Find a partner for this one</a></div>` : ""}
     <details><summary>All the numbers</summary><table class="t"><tr><th>Time between dips</th><td>${i.period} days</td></tr><tr><th>First dip in this data</th><td>BJD ${(i.t0 + 2457000).toFixed(4)}</td></tr><tr><th>Dip length</th><td>${i.dur_h} hours</td></tr><tr><th>Depth</th><td>${n0(i.depth_ppm)} ppm</td></tr>
       <tr><th>Signal to noise</th><td>${i.snr} (${i.dips} dips)</td></tr><tr><th>Width, our estimate</th><td>${i.rp ? i.rp + " Earths" : "unknown"}</td></tr>${i.match?.rade ? `<tr><th>Width, published</th><td>${i.match.rade.toFixed(1)} Earths</td></tr>` : ""}
       <tr><th>Star</th><td>TIC ${t.tic} · mag ${t.tmag ?? "?"} · RA ${t.ra} Dec ${t.dec}</td></tr><tr><th>TESS sector</th><td>${i.sector}</td></tr></table></details>
-    <div class="row"><button class="chip" id="csv">Download CSV</button><a class="chip" href="https://exofop.ipac.caltech.edu/tess/target.php?id=${t.tic}" target="_blank" rel="noopener">ExoFOP ↗</a>
+    <div class="row"><a class="chip" href="https://exofop.ipac.caltech.edu/tess/target.php?id=${t.tic}" target="_blank" rel="noopener">ExoFOP ↗</a>
       ${i.class === "planet" ? `<a class="chip" href="https://exoplanetarchive.ipac.caltech.edu/overview/${encodeURIComponent(i.match.name)}" target="_blank" rel="noopener">NASA Exoplanet Archive ↗</a>` : ""}
       ${t.ra != null ? `<a class="chip" href="https://simbad.cds.unistra.fr/simbad/sim-coo?Coord=${t.ra}%20${t.dec}&Radius=40&Radius.unit=arcsec" target="_blank" rel="noopener">SIMBAD ↗</a>` : ""}</div>`;
   try {
@@ -162,29 +161,7 @@ function renderLog() {
     D.slice(-14).reverse().map(([k, d]) => `<tr><td>${lab(k)}</td><td>${n0(d.stars)}</td><td>${d.planet}</td><td>${d.candidate}</td><td>${d.double + d.impostor + d.spill}</td><td>${d.held}</td><td>${d.lead}</td></tr>`).join("");
 }
 
-// ---------------------------------------------------------------- the diagram: planet and graph move together
-(function demo() {
-  const R = 74, cx = 220, cy = 92, py = 104, x0 = 50, x1 = 390, gy = 226, planet = $("#dPlanet"), size = $("#dSize"), play = $("#dPlay");
-  const cover = (x, r) => {                                  // hidden part of the star's disk (0 to 1)
-    const d = Math.hypot(x - cx, py - cy);
-    if (d >= R + r) return 0; if (d <= R - r) return (r / R) ** 2;
-    const a = Math.acos((d * d + r * r - R * R) / (2 * d * r)), b = Math.acos((d * d + R * R - r * r) / (2 * d * R));
-    return (r * r * (a - Math.sin(2 * a) / 2) + R * R * (b - Math.sin(2 * b) / 2)) / (Math.PI * R * R);
-  };
-  let t = 0.15, last = 0, on = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const pathTo = (u, r) => { let s = ""; for (let i = 0; i <= 120 * u; i++) { const x = x0 + (x1 - x0) * i / 120; s += `${i ? "L" : "M"}${x.toFixed(1)} ${(gy + cover(x, r) * 620).toFixed(1)}`; } return s; };
-  const draw = () => {
-    const r = +size.value, x = x0 + (x1 - x0) * t;
-    planet.setAttribute("cx", x); planet.setAttribute("r", r); $("#dGhost").setAttribute("d", pathTo(1, r)); $("#dLine").setAttribute("d", pathTo(t, r));
-    $("#dDot").setAttribute("cx", x); $("#dDot").setAttribute("cy", gy + cover(x, r) * 620);
-  };
-  const label = () => { play.textContent = on ? "Pause" : "Play"; play.setAttribute("aria-pressed", on); };
-  const tick = (now) => { if (on) { t += Math.min(50, now - last) / 7000; if (t > 1) t = 0; draw(); requestAnimationFrame(tick); } last = now; };
-  play.onclick = () => { on = !on; label(); if (on) requestAnimationFrame((n) => { last = n; tick(n); }); };
-  size.oninput = draw;
-  if (!on) t = 0.62;
-  label(); draw(); if (on) requestAnimationFrame((n) => { last = n; tick(n); });
-})();
+transit($("#transit"));
 
 // ---------------------------------------------------------------- tabs
 function openTab(t) {
@@ -193,6 +170,7 @@ function openTab(t) {
   if (t === "team" && st.items.length && !st.teamed) team();
   if (t === "log" && st.status) renderLog();                 // its chart needs the width of a visible page
 }
+$("#health").onclick = () => openTab("log");
 $("#phTabs").onclick = (e) => { const t = e.target.closest("[data-tab]")?.dataset.tab; if (t) openTab(t); };
 const team = (id) => { st.teamed = true; return renderTeam($("#team"), { items: st.items, id, getJson, getText, chart, nameOf, checks: CHECKS, csv: csvOf, open: (x) => { history.replaceState(null, "", `#team:${x}`); team(x); } }); };
 const hash = () => decodeURIComponent(location.hash.slice(1));
@@ -206,7 +184,7 @@ $("#list").onclick = (e) => { const b = e.target.closest("[data-id]"); if (b) { 
 try {
   const [status, reg] = await Promise.all([getJson("planets/status.json"), getJson("planets/registry.json")]);
   st.status = status; st.items = reg.items;
-  renderTop(); $("#teamN").textContent = choices(st.items).length || "";
+  renderTop(); const picks = choices(st.items).length; $("#teamN").textContent = picks || ""; $("#teamTab").hidden = !picks && !OWNER;
   const want = wanted();
   if (want) show(want);                                      // came from the dashboard or an alert
   else {
@@ -217,5 +195,5 @@ try {
   }
 } catch {
   $("#today").textContent = "The first scan has not finished yet. Check back in about an hour.";
-  $("#healthText").textContent = "Waiting for first scan"; $("#health").dataset.level = "warn"; $("#detail").innerHTML = `<p class="muted">Nothing to show yet.</p>`;
+  pill(null); $("#detail").innerHTML = `<p class="muted">Nothing to show yet.</p>`;
 }
