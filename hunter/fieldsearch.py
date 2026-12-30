@@ -204,12 +204,8 @@ def field_search(stack: FrameStack, corridors: Sequence[G.Corridor], cam: G.Came
     full-resolution frames it needs are not there. ``sky`` (from
     ``freefall.star_free_sky``) replaces the frames read here."""
     if sky is None:
-<<<<<<< HEAD
-        cube, wt = _clean_cube(stack, dets, clutter, p)
-=======
         specks = np.zeros(stack.data.shape, bool)
         cube, wt = _clean_cube(stack, dets, clutter, p, specks=specks)
->>>>>>> claude/any-path-ccor1
         h, w = stack.fov.shape
         yy, xx = np.mgrid[0:h, 0:w]
         inner = cam.radius_rsun(xx, yy, sun.rsun_arcsec) < stack.instrument.inner_rsun + p.inner_margin_rsun
@@ -218,11 +214,7 @@ def field_search(stack: FrameStack, corridors: Sequence[G.Corridor], cam: G.Came
     raw: dict[bool, list] = {False: [], True: []}
     k, off, ox, oy = 1.0, 0.0, 0, 0
     if sky is not None:
-<<<<<<< HEAD
-        cube, wt, (ox, oy) = sky
-=======
         cube, wt, specks, (ox, oy) = sky
->>>>>>> claude/any-path-ccor1
         k, off = 2.0, 0.5
     elif p.full_res:
         if not paths:

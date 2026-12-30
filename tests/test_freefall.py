@@ -61,8 +61,6 @@ def test_speeds_stay_within_what_gravity_allows():
     s = np.hypot(*v.T)
     assert s.max() <= 1.03 * np.sqrt(2 * FF.GM / 20.0) * 40.56 and s.min() >= 10.0
     assert (v[:, 1] < 0).all() and (a[:, 1] < 0).all()                    # towards the Sun, and pulled there
-<<<<<<< HEAD
-=======
 
 
 def test_a_cosmic_ray_on_the_path_is_left_out():
@@ -100,4 +98,3 @@ def test_stars_on_a_curved_path_are_taken_out():
         cube[k] += 1.4 * np.exp(-((xx - 100 - path[k, 0]) ** 2 + (yy - 200) ** 2) / (2 * 1.3 ** 2)).astype(np.float32)
     FF.remove_stars(cube, wt, HOURS, (0.0, 0.0), path=path - path.mean(axis=0))
     assert np.mean([cube[k, 200, int(round(100 + path[k, 0]))] for k in range(17)]) < 0.5
->>>>>>> claude/any-path-ccor1

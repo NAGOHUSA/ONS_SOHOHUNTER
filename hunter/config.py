@@ -195,10 +195,7 @@ class StackSearchParams:
     any_confirm_min: float = 40.0   # like confirm_min
     any_max_streak: float = 0.25
     any_mask: tuple[tuple[int, int, int, int], ...] = ()    # x0, y0, x1, y1 in pipeline pixels: left out of this search
-<<<<<<< HEAD
-=======
     star_sway: bool = False         # the stars' drift changes over the day (CCOR-1 circles the Earth): follow the headers
->>>>>>> claude/any-path-ccor1
     clean_stars: bool = False       # let the family search use the star-free frames too
     max_threshold: float = 99.0     # a lucky reversed path can raise the bar no further than this
     strong_sigma: float = 7.5       # a lead this good scores ``ScoreParams.strong`` (70): worth an alert
