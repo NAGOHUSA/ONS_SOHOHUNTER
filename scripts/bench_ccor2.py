@@ -17,7 +17,7 @@ from hunter.triage import triage
 
 day, step = parse_iso(sys.argv[1] + "T00:00:00Z"), float(sys.argv[2])
 src = get_source("ccor_swpc", HttpClient("ONS_SOHOHUNTER/2.0"), root=None)
-refs = src.list_frames("CCOR2", day - timedelta(hours=8.1), day + timedelta(hours=24.1))
+refs = src.list_frames("CCOR2", day - timedelta(hours=9.1), day + timedelta(hours=24.1))
 def get(r):
     try: return r.time, src.fetch(r, Path("fr"))
     except Exception as e: print("skip", r.name, e); return None
@@ -26,10 +26,8 @@ F = [(t, Path(getattr(p, "path", p))) for t, p in F]
 print(len(F), "frames", flush=True)
 orig, side = FS.field_search, {}
 def both(stack, cors, cam, sun, p, dets=None, clutter=None, paths=None, sky=None, _sky=None):
-    out = orig(stack, cors, cam, sun, p, dets, clutter, paths, None)
-    if side.get("sky") is not None:
-        r = orig(stack, cors, cam, sun, p, dets, clutter, paths, side.pop("sky"))
-        side["clean"] = {"threshold": r["threshold"], "control": r["control"], "hits": [row(h, stack) for h in r["hits"][:8]]}
+    out = orig(stack, cors, cam, sun, p, dets, clutter, paths, sky)
+    side.pop('sky', None)
     side["family"] = {"threshold": out["threshold"], "control": out["control"], "hits": [row(h, stack) for h in out["hits"][:8]]}
     return out
 def row(h, stack):
@@ -44,13 +42,14 @@ def free2(cube, wt, stack, *a, **k):
     side["free"] = {"threshold": r["threshold"], "control": r["control"], "hits": [row(h, stack) for h in r["hits"][:10]]}
     return r
 FF.star_free_sky, FF.freefall_search = sky2, free2
-cfg, out, t = load_config(), [], day
+cfg, out, t, watched, prev = load_config(), [], day - timedelta(hours=1), [], []
 while t < day + timedelta(hours=24):
     S = [(q, p) for q, p in F if t - timedelta(hours=8) <= q <= t + timedelta(seconds=30)]
     if len(S) >= 12:
         t0 = time.time(); side.clear(); st = Path("strips"); st.mkdir(exist_ok=True)
         try:
-            rep = run_window("CCOR2", [FrameRef("CCOR2", q, p.name, "") for q, p in S], [p for _, p in S], cfg, strips_dir=st, providers=[BrightStarProvider()]).report
+            rep = run_window("CCOR2", [FrameRef("CCOR2", q, p.name, "") for q, p in S], [p for _, p in S], cfg, strips_dir=st, providers=[BrightStarProvider()], watched=watched, previous=prev).report
+            watched, prev = (rep['stacked_search'] or {}).get('watch', []), rep['candidates']
         except Exception as e:
             print(iso(t), "failed", repr(e), flush=True); t += timedelta(hours=step); continue
         cs = []

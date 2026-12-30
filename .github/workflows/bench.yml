@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 120
     strategy:
       fail-fast: false
-      max-parallel: 14
+      max-parallel: 15
       matrix:
         day: ['06', '07', '08', '09', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28', '29']
     steps:
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-python@v6
         with: {python-version: "3.12", cache: pip, cache-dependency-path: "requirements*.txt"}
       - run: python -m pip install --disable-pip-version-check -q -r requirements.txt
-      - run: PYTHONPATH=. python scripts/bench_ccor2.py "2026-12-$(printf %02d $((10#${{ matrix.day }})))" 2
+      - run: PYTHONPATH=. python scripts/bench_ccor2.py "2026-12-$(printf %02d $((10#${{ matrix.day }})))" 1
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "bench-${{ matrix.day }}", path: bench.json, retention-days: 3}
