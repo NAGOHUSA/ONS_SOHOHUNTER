@@ -38,6 +38,7 @@ test("pay, get access, renew, cancel, lose access", async () => {
   assert.equal(r.j.url, "https://checkout.stripe.com/x");
   const c = w.calls.find((x) => x[0] === "checkout")[1];
   assert.equal(c.line_items[0].price, "price_sky_hunt_supporter_year"); assert.equal(c.customer, "cus_1"); assert.equal(c.subscription_data.metadata.app, "sky-hunt");
+  assert.ok(!("client_reference_id" in c) && !JSON.stringify(w.calls).includes("firebaseUid"), "another site on this Stripe account would take the payment for its own");
   assert.equal((await w.req("/planets", { user: "free" })).text, "FREE", "no access before paying");
   w.subs.cus_1 = [sub()]; assert.equal((await w.event("cus_1")).code, 200);
   assert.equal((await w.req("/planets", { user: "free" })).text, "PLANETS");
