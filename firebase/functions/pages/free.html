@@ -18,7 +18,7 @@ main{max-width:1000px;width:100%;margin:0 auto;padding:20px 16px 48px}h1{font-si
   <div class="cards" id="now"></div>
   <h2>Reports sent to the experts</h2><div class="cards" id="reports"></div>
   <h2>Do the hunting yourself</h2>
-  <div class="card"><p>Supporters see coordinates and times, measure objects, and get ready-to-send reports. Supporter memberships are not open yet.</p>
+  <div class="card"><p>Supporters see coordinates and times, measure objects, and get ready-to-send reports.</p><p id="buy">Supporter memberships are not open yet.</p>
     <p class="muted">A candidate is a lead, not a discovery. The Sungrazer Project confirms comets.</p></div>
 </main>
 <footer class="foot"><span>Images: SOHO/LASCO consortium (ESA &amp; NASA), NOAA. <a href="/privacy">Privacy</a></span></footer>
@@ -27,6 +27,7 @@ const $ = (s) => document.querySelector(s), n = (v) => (v == null ? "-" : Number
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const card = (...kids) => { const c = el("div", null, "card"); c.append(...kids); return c; };
 const get = async (u) => { const r = await fetch(u); if (r.status === 401) location.reload(); if (!r.ok) throw new Error(r.status); return r.json(); };
+get("/api/me").then((m) => { if (!m.open) return; const a = el("a", "Become a supporter", "btn"); a.href = "/account"; $("#buy").replaceChildren(a); }).catch(() => {});
 try {
   const o = await get("/api/overview");
   $("#when").textContent = o.generated_at ? `Last scan ${new Date(o.generated_at).toLocaleString()}` : "";

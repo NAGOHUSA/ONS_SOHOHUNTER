@@ -3,6 +3,7 @@
 const zlib = require("node:zlib");
 const crypto = require("node:crypto");
 const A = require("./access");
+const B = require("./billing");
 
 // The only data anyone may read: two summaries written for the live stream, and the pictures they name.
 const OPEN = /^public\/(?:(?:planets|stream)\.json|img\/[0-9a-f]{16}\.webp)$/;
@@ -14,7 +15,7 @@ const KEEP_MS = 60e3;                   // settings, member records and the lead
 const PAGES = { "/": "index", "/index.html": "index", "/detections": "detections", "/detections.html": "detections",
   "/deepsky": "deepsky", "/deepsky.html": "deepsky", "/planets": "planets", "/planets.html": "planets", "/admin": "admin" };
 
-/** deps: auth (firebase-admin Auth), store, files, pages, sites, admins (SHA-256 of e-mails), monitorKey(), now(), log */
+/** deps: connect() (Stripe, see lib/billing.js), auth (firebase-admin Auth), store, files, pages, sites, admins (SHA-256 of e-mails), monitorKey(), now(), log */
 function createApp(deps) {
   const { auth, store, files, pages, sites, admins, monitorKey, log } = deps;
   const now = deps.now || Date.now;
@@ -47,13 +48,17 @@ function createApp(deps) {
     return { detections, registry, held, planets };
   });
 
+  const connect = deps.connect || (async () => null);
+  const billing = B.createBilling({ connect, store, now, onChange: (uid) => kept.delete(`m:${uid}`) });
+  const memberOf = (uid) => keep(`m:${uid}`, () => store.member(uid));
+
   /** {user, level, cfg}. level: null (signed out), blocked, free, full, admin. */
   async function access(req) {
     const user = await currentUser(req);
     if (!user) return { user: null, level: null };
     const cfg = await config();
     if (A.isAdmin(user, admins)) return { user, cfg, level: "admin" };
-    return { user, cfg, level: A.levelFor(await keep(`m:${user.uid}`, () => store.member(user.uid)), cfg) };
+    return { user, cfg, level: A.levelFor(await memberOf(user.uid), cfg, now()) };
   }
   function isMonitor(req) {
     const want = Buffer.from(`Bearer ${monitorKey() || ""}`), got = Buffer.from(req.headers.authorization || "");
@@ -115,9 +120,26 @@ function createApp(deps) {
   }
 
   async function me(req, res) {
-    const { user, level } = await access(req);
-    if (!user) return json(res, 200, { signedIn: false });
-    return json(res, 200, { signedIn: true, email: user.email || null, name: user.name || null, level });
+    const [{ user, level }, cfg, stripe] = [await access(req), await config(), await connect().catch(() => null)];
+    const site = { levels: cfg.levels, open: Boolean(cfg.levels && stripe?.live) };
+    if (!user) return json(res, 200, { signedIn: false, ...site });
+    const b = (await memberOf(user.uid))?.billing, mine = b?.status && stripe && b.live === stripe.live;
+    return json(res, 200, { signedIn: true, email: user.email || null, name: user.name || null, level, ...site, canBuy: mayBuy(level, cfg, stripe),
+      billing: mine ? { paid: b.paid, status: b.status, plan: b.plan, until: b.until, ending: b.ending, test: !b.live } : null });
+  }
+
+  // ---- paying. In Stripe's test mode only the owner can, and it opens nothing. ----
+  const mayBuy = (level, cfg, stripe) => Boolean(stripe && (level === "admin" || (level === "free" && cfg.levels && stripe.live)));
+  async function pay(req, res, path) {
+    const { user, level, cfg } = await access(req);
+    if (!user || level === "blocked") return json(res, 401, { error: "sign_in" });
+    let r;
+    if (path === "/api/billing/checkout") r = mayBuy(level, cfg, await connect()) ? await billing.checkout(user, req.body?.plan, req.headers.origin) : { code: 409, error: level === "full" ? "already_full" : "not_open" };
+    else if (path === "/api/billing/portal") r = await billing.portal(user, req.headers.origin);
+    else if (path === "/api/billing/refresh") r = await billing.refresh(user);
+    else r = { code: 404, error: "not_found" };
+    const { code, ...body } = r;
+    return json(res, code, body);
   }
 
   async function overview(req, res) {
@@ -133,11 +155,13 @@ function createApp(deps) {
     if (level !== "admin") return json(res, 404, { error: "not_found" });
     const b = req.body || {};
     if (path === "/api/admin" && req.method === "GET") {
-      const [members, L, log] = await Promise.all([store.members(), lists(), store.log()]);
-      return json(res, 200, { config: cfg, log, leads: A.openLeads(L, now()).map((l) => ({ ...l, released: cfg.released.includes(l.id) })),
+      const [members, L, log, stripe] = await Promise.all([store.members(), lists(), store.log(), connect().catch(() => null)]);
+      const live = Boolean(stripe?.live);
+      return json(res, 200, { config: cfg, log, stripe: { mode: stripe ? (live ? "live" : "test") : null, webhook: Boolean(stripe?.webhookSecret), ...B.income(members, live, now()) }, leads: A.openLeads(L, now()).map((l) => ({ ...l, released: cfg.released.includes(l.id) })),
         members: members.map((m) => ({ uid: m.uid, name: m.displayName || null, email: m.email || null, createdAt: m.createdAt || null, lastLoginAt: m.lastLoginAt || null,
           comp: Boolean(m.comp), blocked: Boolean(m.blocked), founder: A.isFounder(m, cfg), owner: A.isAdmin({ email: m.email, email_verified: true, firebase: { sign_in_provider: "google.com" } }, admins),
-          level: A.levelFor(m, cfg) })) });
+          billing: m.billing?.status && m.billing.live === live ? { customer: m.billing.customer, paying: m.billing.paid, status: m.billing.status, plan: m.billing.plan, until: m.billing.until, ending: m.billing.ending, live } : null,
+          level: A.levelFor(m, cfg, now()) })) });
     }
     if (req.method !== "POST") return json(res, 405, { error: "method" });
     let change;
@@ -174,9 +198,14 @@ function createApp(deps) {
         if (path === "/api/overview" && req.method === "GET") return await overview(req, res);
         if (path === "/api/admin" && req.method === "GET") return await admin(req, res, path);
         if (req.method !== "POST") return json(res, 405, { error: "method" });
+        if (path === "/api/stripe") {                  // from Stripe's servers: checked by signature, not by origin
+          const { code, ...body } = await billing.webhook(req.rawBody, req.headers["stripe-signature"]);
+          return json(res, code, body);
+        }
         if (!sameOrigin(req)) return json(res, 403, { error: "origin" });
         if (path === "/api/login") return await login(req, res);
         if (path === "/api/logout") { res.set("Set-Cookie", sessionCookie("", 0)); return json(res, 200, { ok: true }); }
+        if (path.startsWith("/api/billing/")) return await pay(req, res, path);
         if (path.startsWith("/api/admin")) return await admin(req, res, path);
         return json(res, 404, { error: "not_found" });
       }
