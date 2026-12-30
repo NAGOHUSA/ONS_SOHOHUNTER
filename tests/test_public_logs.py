@@ -16,4 +16,4 @@ def test_quiet_hides_names_even_when_it_fails():
 def test_workflows_upload_nothing_readable():
     for f in [*ROOT.glob(".github/workflows/*.yml"), ROOT / ".github/actions/publish/action.yml"]:
         for m in re.finditer(r"upload-artifact@.*?\n(.*?)(?=\n    - |\n      - |\Z)", f.read_text(), re.S):
-            assert "bench" in m[1] or "name: site-data" in m[1], f"{f.name}: an artifact of a public repository can be read by anyone"
+            assert "bench" in m[1] or "site-data.enc" in m[1], f"{f.name}: an artifact of a public repository can be read by anyone"
