@@ -146,6 +146,7 @@ class StackSearchParams:
     psf_sigma: float = 0.65         # px, filter core (sharper than detect.psf_sigma, see _clean_cube)
     bg_sigma: float = 2.5
     clip: float = 4.0               # one frame can add at most this many sigma: no single bright pixel makes a lead
+    speck_sigma: float = 15.0       # a frame this bright on an otherwise faint path is a cosmic ray: it is left out of the sum. Off at 0.
     half_px: int = 24               # sideways reach around each catalogued orbit
     dv_max: float = 1.5             # px/h either way from the orbit's own speed
     dv_step: float = 0.25

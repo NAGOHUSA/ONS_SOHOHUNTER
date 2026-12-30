@@ -548,3 +548,8 @@ Data: `lapse` (made by `scripts/report_media.py`) and `review` (by hand: `contro
 **2026-12-30, no open lead in public files.** The `site-data` artifact is now one file, `summary.json` (`scripts/lead_summary.py`): codes, days and quality numbers, no ids, times or
 positions. The codes' key is `data/private/lead_key`. `deepsky-run` is deleted after each publish, and the scan's public log and summary no longer say which tile had a find.
 Checkout no longer sends `client_reference_id`: another site on a shared Stripe account would take it for one of its own members.
+
+**2026-12-30, cosmic rays in the faint-comet search.** A "LOOK NOW" alert for C2-20261230-0924-0274-0546 owed its last push over the bar to a cosmic ray: 59 sigma
+in one frame, clipped to 5, on a path with 1 to 4 sigma elsewhere. A frame with such a speck (`stacked.speck_sigma`) is now left out and the path judged again without it,
+in the reversed-motion control too. Replay: the eight C2 comets Greg filed (2026-04-29 to 12-15, two windows each) keep the same lead, score and sigma; the
+false one falls from 8.4 to 6.4 and is gone; one other weak lead on 2026-07-26 went as well; CCOR-2 on 2026-12-30 is unchanged.
