@@ -530,3 +530,8 @@ are now for reviewers only. Before levels go on: Stripe, and the public `site-da
 **2026-12-30, Supporter memberships through Stripe (step 2).** Checkout, membership page and webhook live in `firebase/functions/lib/billing.js`; $5 a month or $40 a year.
 Closed until `scripts/setup_stripe.sh` has stored the keys in Secret Manager (first a test key, then a live one; no deploy needed). In test mode only the owner can try the
 checkout, and test payments open nothing. The Stripe account also serves other projects, so only customers this site created are ever looked at.
+
+**2026-12-30, time-lapses of Greg's own reports.** `python scripts/report_media.py` fetches the original SOHO C2 frames of every report in `web/submitted/reports.json` that has no
+`lapse` block yet, writes the picture sheets to `web/submitted/` (also the `-stack` and `-track` pictures if missing) and adds the block: frame times, path, crop, signal after each frame.
+The live stream's Comet Time-lapse screen reads it through `stream.json`. **Run it whenever a report is added to the list**, then commit `web/submitted/`. About 1 to 2 minutes a report; C2 only.
+It checks the filed positions against `frames` and `first` in the list and stops if they differ. Files stay under the 400 KB CI limit.
