@@ -90,7 +90,7 @@ def velocities(rel: np.ndarray, scale: float, step: float, v_min: float, drift: 
 
 def freefall_search(cube: np.ndarray, wt: np.ndarray, stack: FrameStack, origin: tuple[float, float], sun: tuple[float, float],
                     rsun_px: float, drift: tuple[float, float], p: StackSearchParams) -> dict[str, Any]:
-    """``cube``/``wt`` from ``fieldsearch.full_cube`` for a box starting at ``origin`` (pipeline pixels)."""
+    """``cube``/``wt`` from ``star_free_sky`` for a box starting at ``origin`` (pipeline pixels). ``p.any_mask`` is blanked in them."""
     k, off = 2.0, 0.5
     n, h, w = cube.shape
     size, span = int(p.any_tile_px), p.any_span_h
@@ -103,6 +103,10 @@ def freefall_search(cube: np.ndarray, wt: np.ndarray, stack: FrameStack, origin:
         return info
     dt = stack.hours[ks] - tc
     late = (dt > 0).astype(np.int64)
+    for x0, y0, x1, y1 in p.any_mask:
+        box = np.s_[ks[0]:, max(int((y0 - origin[1]) * k), 0):max(int((y1 - origin[1]) * k), 0), max(int((x0 - origin[0]) * k), 0):max(int((x1 - origin[0]) * k), 0)]
+        cube[box] = 0.0
+        wt[box] = 0.0
     fov = wt[ks].sum(axis=0) >= p.min_frames
     jobs = []
     for y0 in range(0, h, size):
@@ -148,7 +152,7 @@ def freefall_search(cube: np.ndarray, wt: np.ndarray, stack: FrameStack, origin:
         if pos < p.min_positive:
             continue
         streak = _streakiness(cube, wt, px, py, f)
-        if streak > p.max_streak:
+        if streak > p.any_max_streak:
             continue
         X, Y = (px - off) / k + origin[0], (py - off) / k + origin[1]
         half = allt[f] > 0

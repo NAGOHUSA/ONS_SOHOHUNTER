@@ -321,7 +321,7 @@ def update_watch(previous: Sequence[dict], hits: Sequence[StackHit], stack: Fram
                 break
         out.append(e)
         # Noise is found again in the same old frames; a comet is also there in the new ones.
-        h.confirmed = stack.times[int(h.frames[-1])].timestamp() - e["since"] >= p.confirm_min * 60.0
+        h.confirmed = stack.times[int(h.frames[-1])].timestamp() - e["since"] >= (p.any_confirm_min if h.free else p.confirm_min) * 60.0
         if e["runs"] >= 2 and e["best"] >= p.watch_best_sigma and not h.free:
             early.append((h, e["runs"]))
     out += [w for i, w in enumerate(old) if i not in used]
