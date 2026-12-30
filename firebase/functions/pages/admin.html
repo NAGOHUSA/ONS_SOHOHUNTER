@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Admin | Sky Hunt</title><meta name="theme-color" content="#070b12">
+<link rel="stylesheet" href="/styles.css">
+<style>
+main{max-width:1200px;width:100%;margin:0 auto;padding:20px 16px 48px}h1{font-size:26px;margin:8px 0 16px}h2{font-size:18px;margin:32px 0 10px}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.nums .card{margin:0}.big{font-size:30px;font-weight:700;margin:4px 0 0}
+.set{display:flex;gap:16px;align-items:center;justify-content:space-between;margin:0 0 10px}.set p{margin:4px 0 0}
+.wide{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--mute);font-weight:600}
+td .btn{padding:5px 10px;margin-right:6px}.row2{display:flex;gap:10px;align-items:center;margin-bottom:10px}.row2 input{flex:1;max-width:340px;padding:8px 10px}#msg{min-height:1.4em;color:var(--amber)}
+</style>
+</head>
+<body>
+<header class="top"><a class="brand" href="/"><span><b>Sky Hunt</b><small>Admin</small></span></a>
+  <nav class="seg sitenav" aria-label="Section"><a href="/detections">All detections</a><a href="/">Comets</a><a href="/admin" aria-current="page">Admin</a><a href="/account">Account</a></nav></header>
+<main>
+  <h1>Admin</h1><p id="msg" role="status">Loading…</p>
+  <div class="nums" id="nums"></div>
+  <h2>Settings</h2><div id="settings"></div>
+  <h2>Members</h2>
+  <div class="row2"><input type="text" id="find" placeholder="Find a name or email" aria-label="Find a member"><button class="btn ghost" id="csv">Export list</button></div>
+  <div class="wide"><table><thead><tr><th>Name</th><th>Email</th><th>Joined</th><th>Last sign-in</th><th>Level</th><th></th></tr></thead><tbody id="members"></tbody></table></div>
+  <h2>Open leads</h2><p class="muted">Released leads show to everyone with full access. Leads you file with Sungrazer, or that are ruled out, are released by themselves.</p>
+  <div class="wide"><table><thead><tr><th>Search</th><th>Source</th><th>Score</th><th>Found</th><th>Strength</th><th></th></tr></thead><tbody id="leads"></tbody></table></div>
+  <h2>History</h2><div class="wide"><table><tbody id="log"></tbody></table></div>
+</main>
+<script type="module">
+const $ = (s) => document.querySelector(s), say = (t) => { $("#msg").textContent = t; };
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const day = (t) => (t ? new Date(t).toLocaleDateString() : "-"), time = (t) => (t ? new Date(t).toLocaleString() : "-");
+const row = (...cells) => { const r = el("tr"); for (const c of cells) { const d = el("td"); d.append(c); r.append(d); } return r; };
+const levelOf = (m) => (m.owner ? "Owner" : m.blocked ? "Blocked" : m.level === "free" ? "Free" : m.comp ? "Full (given by you)" : m.founder ? "Full (early member)" : "Full");
+let D = null;
+async function call(path, body) {
+  const r = await fetch(path, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j;
+}
+const act = (label, path, body, ask) => { const b = el("button", label, "btn ghost"); b.onclick = async () => {
+  if (ask && b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = ask; setTimeout(() => { b.dataset.sure = ""; b.textContent = label; }, 5000); return; }
+  b.disabled = true; try { await call(path, body); await load(); say("Saved. It can take a minute to reach everyone."); } catch { say("That didn't save. Try again."); b.disabled = false; } }; return b; };
+function members() {
+  const q = $("#find").value.trim().toLowerCase();
+  $("#members").replaceChildren(...D.members.filter((m) => !q || `${m.name} ${m.email}`.toLowerCase().includes(q)).map((m) => {
+    const box = el("span");
+    if (!m.owner) box.append(act(m.comp ? "Take back access" : "Give full access", "/api/admin/member", { uid: m.uid, field: "comp", value: !m.comp }),
+      act(m.blocked ? "Unblock" : "Block", "/api/admin/member", { uid: m.uid, field: "blocked", value: !m.blocked }, m.blocked ? null : "Press again to block"));
+    return row(m.name || "-", m.email || "-", day(m.createdAt), day(m.lastLoginAt), levelOf(m), box);
+  }));
+}
+function setting(field, title, text) {
+  const c = el("div", null, "card set"), t = el("div"), on = D.config[field]; t.append(el("strong", `${title}: ${on ? "on" : "off"}`), el("p", text, "muted"));
+  c.append(t, act(on ? "Turn off" : "Turn on", "/api/admin/setting", { field, value: !on }, "Press again to confirm")); return c;
+}
+async function load() {
+  D = await call("/api/admin");
+  const M = D.members.filter((m) => !m.owner), week = Date.now() - 7 * 864e5, num = (t, v) => { const c = el("div", null, "card"); c.append(el("h3", t), el("p", String(v), "big")); return c; };
+  $("#nums").replaceChildren(num("Members", M.length), num("New this week", M.filter((m) => m.createdAt > week).length), num("Signed in this week", M.filter((m) => m.lastLoginAt > week).length),
+    num("Full access", M.filter((m) => m.level === "full").length), num("Free", M.filter((m) => m.level === "free").length), num("Open leads", D.leads.filter((l) => !l.released).length));
+  $("#settings").replaceChildren(
+    setting("holdLeads", "Keep open leads private", "Only you see a lead until it is filed, ruled out or released below. Members can still find things in the pictures themselves."),
+    setting("levels", "Free and supporter levels", "New members get the free page without coordinates. Everyone who joined before the first switch-on keeps full access. Leave this off until people can pay."));
+  members();
+  $("#leads").replaceChildren(...(D.leads.length ? D.leads.map((l) => row(l.program, l.what || "-", l.score == null ? "-" : String(l.score), time(l.at), l.strong ? "Strong" : "Still being checked",
+    act(l.released ? "Hold back" : "Release", "/api/admin/lead", { id: l.id, release: !l.released }))) : [row("No open leads right now.")]));
+  $("#log").replaceChildren(...(D.log.length ? D.log.map((x) => row(time(x.at), x.change, x.by || "")) : [row("No changes yet.")]));
+  say("");
+}
+$("#find").oninput = members;
+$("#csv").onclick = () => {
+  const q = (v) => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };       // a name must not run as a spreadsheet formula
+  const iso = (t) => (t ? new Date(t).toISOString() : "");
+  const text = [["Name", "Email", "Joined", "Last sign-in", "Level"], ...D.members.map((m) => [m.name, m.email, iso(m.createdAt), iso(m.lastLoginAt), levelOf(m)])].map((r) => r.map(q).join(",")).join("\r\n");
+  const a = el("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = "sky-hunt-members.csv"; a.click(); URL.revokeObjectURL(a.href);
+};
+load().catch(() => say("The admin data could not be loaded. Reload the page to try again."));
+</script>
+</body></html>

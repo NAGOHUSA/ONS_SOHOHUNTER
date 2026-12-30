@@ -4,16 +4,21 @@ const NOW = Date.parse("2026-12-27T22:30:00Z"), SITE = "https://comets.ournights
 const FILES = { "status.json": {}, "detections.json": { detections: [1, 2] }, "deepsky/registry.json": {}, "strips/a.png": 1, "planets/registry.json": {} };
 const PIC = "public/img/0123456789abcdef.webp", OPEN = ["public/planets.json", "public/stream.json", PIC];
 
-function world() {
-  const members = {};
+const sha = (x) => require("node:crypto").createHash("sha256").update(x).digest("hex");
+function world({ files = FILES, cfg = {} } = {}) {
+  const members = {}, clock = { t: NOW }, log = [];
   const app = createApp({
-    auth: { verifySessionCookie: async (c) => { if (!members[c]) throw 1; return { uid: c, email: "g@x" }; },
+    auth: { verifySessionCookie: async (c) => { if (!members[c]) throw 1; return { uid: c, email: members[c].email || "g@x", email_verified: members[c].verified !== false, firebase: { sign_in_provider: "google.com" } }; },
       verifyIdToken: async (t) => { const [uid, prov, age] = t.split("|"); if (!uid) throw 1; return { uid, email: "g@x", auth_time: NOW / 1000 - Number(age || 0), firebase: { sign_in_provider: prov, identities: { "google.com": ["sub1"] } } }; },
       createSessionCookie: async (t) => t.split("|")[0] },
-    store: { touchMember: async (u, p) => { members[u] = { ...members[u], ...p }; } },
-    files: { read: async (p) => (OPEN.includes(p) || p === "public/img-used.json" ? Buffer.from("{}") : p in FILES ? Buffer.from(JSON.stringify(FILES[p])) : null) }, sites: [SITE], monitorKey: () => KEY,
-    pages: { welcome: "TEASER", index: "APP", detections: "DET", deepsky: "DEEP", planets: "PLANETS" }, now: () => NOW, log: { info() {}, error() {} } });
-  return { app, members };
+    store: { touchMember: async (u, p) => { members[u] = { ...members[u], ...p }; }, member: async (u) => (members[u] ? { ...members[u], uid: u } : null),
+      members: async () => Object.entries(members).map(([uid, m]) => ({ ...m, uid })), setMember: async (u, c) => { Object.assign(members[u], c); },
+      config: async () => ({ ...cfg }), setConfig: async (c) => { Object.assign(cfg, c); }, release: async (id, on) => { cfg.released = [...(cfg.released || []).filter((x) => x !== id), ...(on ? [id] : [])]; },
+      addLog: async (e) => { log.push(e); }, log: async () => log },
+    admins: [sha("owner@x")],
+    files: { read: async (p) => (OPEN.includes(p) || p === "public/img-used.json" ? Buffer.from("{}") : p in files ? Buffer.from(JSON.stringify(files[p])) : null) }, sites: [SITE], monitorKey: () => KEY,
+    pages: { welcome: "TEASER", index: "<body>APP", free: "FREE", admin: "ADMIN", detections: "DET", deepsky: "DEEP", planets: "PLANETS" }, now: () => clock.t, log: { info() {}, error() {} } });
+  return { app, members, cfg, clock, log };
 }
 async function call(handler, path, { method = "GET", headers = {}, body } = {}) {      // real HTTP, same res helpers as Cloud Functions
   const srv = http.createServer(async (req, res) => {
@@ -40,7 +45,7 @@ test("sign in, use everything, sign out", async () => {
   const r = await call(w.app, "/api/login", login("n|google.com"));
   assert.equal(r.code, 200); assert.match(r.headers.get("set-cookie"), /^__session=n;.*HttpOnly; Secure; SameSite=Lax/);
   assert.equal(w.members.n.googleSub, "sub1");
-  assert.equal((await call(w.app, "/", as("n"))).text, "APP"); assert.equal((await call(w.app, "/deepsky", as("n"))).text, "DEEP");
+  assert.equal((await call(w.app, "/", as("n"))).text, "<body>APP"); assert.equal((await call(w.app, "/deepsky", as("n"))).text, "DEEP");
   for (const p of Object.keys(FILES)) { const d = await call(w.app, `/data/${p}`, as("n")); assert.equal(d.code, 200, p); assert.equal(d.text, JSON.stringify(FILES[p])); assert.match(d.headers.get("cache-control"), /private/); }
   assert.equal(JSON.parse((await call(w.app, "/api/me", as("n"))).text).signedIn, true);
   assert.match((await call(w.app, "/api/logout", login(""))).headers.get("set-cookie"), /Max-Age=0/);
@@ -66,4 +71,87 @@ test("the stream's summaries are open to all, its neighbours are not", async () 
   for (const p of ["public/other.json", "public/img-used.json", "public/img/x.webp", "public/img/0123456789abcdef.webp.json", "x/public/stream.json", "strips/a.png", "public/planets.json/x", "planets/registry.json", "public%2f..%2fstatus.json"]) assert.notEqual((await call(w.app, `/data/${p}`)).code, 200, p);
   w.members.p = {}; assert.equal((await call(w.app, "/planets", as("p"))).text, "PLANETS");
   assert.equal((await call(w.app, "/data/status.json", as("p"))).headers.get("access-control-allow-origin"), null);
+});
+
+// ---- levels and held leads ---------------------------------------------------
+const ago = (h) => new Date(NOW - h * 36e5).toISOString();
+const det = (id, o) => ({ id, class: "candidate", look: false, last: ago(3), score: 50, instrument: "C3", ...o });
+const DATA = {
+  "status.json": { generated_at: ago(0), secret_note: "SECRET", instruments: { C3: { ok: true, frames: 5, strong: 1, source_errors: ["SECRET"] } } },
+  "index.json": { instruments: { C3: { latest: "reports/C3/r1.json", runs: [{ path: "reports/C3/r1.json", strong: 1, odd: "SECRET" }] } }, sweeps: [{ id: "SECRET" }] },
+  "detections.json": { detections: [det("SECRET-live", { look: true, score: 93 }), det("SECRET-early", { early: 3 }), det("old-early", { early: 3, last: ago(30) }), det("ruled-out"),
+    det("filed", { class: "reported", same_as: { id: "SECRET-live" } })] },
+  "latest_C3.json": { frames: [{ url: "frames/C3/a.webp" }], stacked_search: { watch: ["SECRET"] }, known: [{ x: 1 }],
+    candidates: [{ id: "SECRET-live", class: "candidate" }, { id: "SECRET-weak", class: "candidate" }, { id: "ruled-out", class: "candidate" }, { id: "filed", class: "reported" }] },
+  "reviews.json": { reviews: { "SECRET-live": {}, filed: {} } }, "next_steps.json": { steps: ["SECRET"] }, "sweeps/s/summary.json": { a: "SECRET" },
+  "deepsky/registry.json": { candidates: [{ id: "SECRET-sky", class: "UNCATALOGED_CANDIDATE", score: 9 }, { id: "ceres", class: "KNOWN_SOLAR_SYSTEM_BODY", score: 5 }] },
+  "deepsky/held.json": { held: [{ id: "SECRET-held", class: "UNCATALOGED_CANDIDATE", score: 3, held: "x" }] }, "deepsky/tiles.json": { tiles: [{ id: "t1", candidates: "SECRET" }] }, "deepsky/status.json": { cursor: { tiles_done: 7 } },
+  "planets/registry.json": { items: [{ id: "SECRET-lead", class: "lead", star: { tic: 1 }, found: ago(1) }, { id: "SECRET-wait", class: "held", star: { tic: 2 }, found: ago(1) }, { id: "wasp", class: "planet", star: { tic: 3 }, found: ago(1) }] },
+  "planets/status.json": { totals: { stars: 100, planet: 2 } }, "planets/signals.json": ["SECRET"], "planets/proof/index.json": { a: "SECRET" },
+  "strips/SECRET-live.png": 1, "strips/ruled-out.png": 1, "deepsky/strips/SECRET-sky.webp": 1, "deepsky/strips/ceres.webp": 1, "planets/curves/SECRET-lead.json": {}, "planets/curves/wasp.json": {}, "frames/C3/a.webp": 1 };
+const setup = (cfg) => { const w = world({ files: DATA, cfg }); w.members.boss = { email: "Owner@x" }; w.members.old = { createdAt: NOW - 9e8 }; w.members.neu = { createdAt: NOW - 1e3 }; return w; };
+const post = (u, body, origin = SITE) => ({ method: "POST", headers: { origin, cookie: `__session=${u}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+
+test("both switches off: members see exactly what they saw before", async () => {
+  const w = setup({});
+  for (const p of Object.keys(DATA)) assert.equal((await call(w.app, `/data/${p}`, as("neu"))).text, JSON.stringify(DATA[p]), p);
+});
+test("held leads never reach a member, in any file, and reach the owner", async () => {
+  const w = setup({ holdLeads: true });
+  for (const p of Object.keys(DATA)) {
+    const r = await call(w.app, `/data/${p}`, as("neu"));
+    if (p === "status.json") continue;                                  // camera health, no detections
+    if (p.includes("SECRET")) assert.equal(r.code, 403, p);
+    if (p !== "index.json") assert.ok(!r.text.includes("SECRET"), p);
+    assert.equal((await call(w.app, `/data/${p}`, as("boss"))).text, JSON.stringify(DATA[p]), p);
+  }
+  const ids = async (p, k) => JSON.parse((await call(w.app, `/data/${p}`, as("neu"))).text)[k].map((x) => x.id);
+  assert.deepEqual(await ids("detections.json", "detections"), ["old-early", "ruled-out", "filed"]);
+  assert.deepEqual(await ids("latest_C3.json", "candidates"), ["ruled-out", "filed"]);
+  assert.deepEqual(await ids("planets/registry.json", "items"), ["wasp"]);
+  for (const p of ["strips/ruled-out.png", "deepsky/strips/ceres.webp", "planets/curves/wasp.json", "frames/C3/a.webp"]) assert.equal((await call(w.app, `/data/${p}`, as("neu"))).code, 200, p);
+});
+test("the owner releases a lead", async () => {
+  const w = setup({ holdLeads: true });
+  assert.equal((await call(w.app, "/data/strips/SECRET-live.png", as("neu"))).code, 403);
+  assert.equal((await call(w.app, "/api/admin/lead", post("boss", { id: "SECRET-live", release: true }))).code, 200);
+  assert.equal((await call(w.app, "/data/strips/SECRET-live.png", as("neu"))).code, 200);
+  assert.match(w.log[0].change, /Released lead/);
+});
+test("free accounts: pictures and counts, no ids, no coordinates; early and given members keep full access", async () => {
+  const w = setup({ levels: true, levelsSince: NOW - 1e6 });
+  assert.match((await call(w.app, "/", as("neu"))).text, /^<body data-level="free">.*APP/); assert.equal((await call(w.app, "/planets", as("neu"))).text, "FREE");
+  for (const p of Object.keys(DATA)) { const r = await call(w.app, `/data/${p}`, as("neu")); assert.ok(!/SECRET|ruled-out|filed|ceres|wasp/.test(r.text), p); }
+  const run = JSON.parse((await call(w.app, "/data/latest_C3.json", as("neu"))).text);
+  assert.equal(run.frames.length, 1); assert.deepEqual([run.candidates, run.known], [[], []]);
+  const o = await call(w.app, "/api/overview", as("neu"));
+  assert.ok(!o.text.includes("SECRET")); assert.deepEqual([JSON.parse(o.text).comets.open, JSON.parse(o.text).comets.best], [1, 93]);
+  assert.equal((await call(w.app, "/api/overview")).code, 401);
+  assert.equal((await call(w.app, "/planets", as("old"))).text, "PLANETS");
+  await call(w.app, "/api/admin/member", post("boss", { uid: "neu", field: "comp", value: true }));
+  assert.equal((await call(w.app, "/planets", as("neu"))).text, "PLANETS");
+});
+test("admin is for the owner's verified account only, and refuses other sites and bad input", async () => {
+  const w = setup({});
+  w.members.fake = { email: "owner@x", verified: false };
+  for (const u of ["neu", "fake", "nobody"]) {
+    assert.notEqual((await call(w.app, "/admin", as(u))).text, "ADMIN"); assert.equal((await call(w.app, "/api/admin", as(u))).code, 404);
+    assert.equal((await call(w.app, "/api/admin/setting", post(u, { field: "levels", value: true }))).code, 404);
+  }
+  assert.equal((await call(w.app, "/admin", as("boss"))).text, "ADMIN");
+  const d = JSON.parse((await call(w.app, "/api/admin", as("boss"))).text);
+  assert.equal(d.members.length, 4); assert.deepEqual(d.leads.map((l) => l.id).sort(), ["SECRET-early", "SECRET-held", "SECRET-lead", "SECRET-live", "SECRET-sky", "SECRET-wait"]);
+  assert.equal((await call(w.app, "/api/admin/setting", post("boss", { field: "levels", value: true }, "https://evil.example"))).code, 403);
+  for (const [p, b] of [["member", { uid: "neu", field: "email", value: true }], ["member", { uid: "a/b", field: "comp", value: true }], ["setting", { field: "levelsSince", value: true }], ["lead", { id: "../x", release: true }]])
+    assert.equal((await call(w.app, `/api/admin/${p}`, post("boss", b))).code, 400, p);
+  assert.deepEqual(w.cfg, {});
+});
+test("switching levels on keeps today's members, blocking stops a member, the first date is kept", async () => {
+  const w = setup({});
+  await call(w.app, "/api/admin/setting", post("boss", { field: "levels", value: true }));
+  assert.equal(w.cfg.levelsSince, NOW); assert.equal((await call(w.app, "/planets", as("neu"))).text, "PLANETS");
+  w.clock.t += 1e6; for (const value of [false, true]) await call(w.app, "/api/admin/setting", post("boss", { field: "levels", value }));
+  assert.equal(w.cfg.levelsSince, NOW);
+  await call(w.app, "/api/admin/member", post("boss", { uid: "neu", field: "blocked", value: true }));
+  assert.equal((await call(w.app, "/", as("neu"))).text, "TEASER"); assert.equal((await call(w.app, "/data/status.json", as("neu"))).code, 403);
 });

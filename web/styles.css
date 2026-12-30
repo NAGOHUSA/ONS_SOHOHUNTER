@@ -262,3 +262,8 @@ a.det:hover { text-decoration: none; border-color: var(--k); }
 .pl.tone { border-color: color-mix(in srgb, var(--k) 45%, transparent); } .cand.tone .score { --c: var(--k); } .cand.tone:hover, .pl.tone:hover { border-color: var(--k); }
 .cand.tone.sel, .pl.tone[aria-current="true"] { border-color: var(--k); box-shadow: inset 0 0 0 1px var(--k), inset 4px 0 0 var(--k); background: color-mix(in srgb, var(--k) 24%, var(--panel)); }
 .chip.tone { color: var(--ink); } .chip.tone b { color: var(--k); } .chip.tone[aria-pressed="true"] { background: color-mix(in srgb, var(--k) 26%, var(--panel)); border-color: var(--k); }
+
+/* Free accounts (the server adds data-level): the picture viewer without the hunting tools. The data is cut on the server; this only tidies the page. */
+.free-note { margin: 0; padding: 10px 16px; background: var(--panel2); border-bottom: 1px solid var(--line2); text-align: center; }
+[data-level="free"] :is(.side, #toolMeasure, #measureCard, #hud, #overlays, #authBtn) { display: none !important; }
+body[data-level="free"]:not(.ds) > .layout { grid-template-columns: minmax(0, 860px); justify-content: center; }
