@@ -544,3 +544,7 @@ that `restore_artifact` needs is gone with it, so every publish now compares its
 Viewer with five views of the original frames, zoom, contrast and pointer position, the signal chart, automatic checks (`web/js/lapse.js`), all positions and NASA's original files.
 Data: `lapse` (made by `scripts/report_media.py`) and `review` (by hand: `control`, `controls`, `orbit_px`, `notes` as [good | care | none, title, text, link]) in `web/submitted/reports.json`.
 `each` is the signal of one frame without a cap; in the sums a frame counts for at most `cap`.
+
+**2026-12-30, no open lead in public files.** The `site-data` artifact is now one file, `summary.json` (`scripts/lead_summary.py`): codes, days and quality numbers, no ids, times or
+positions. The codes' key is `data/private/lead_key`. `deepsky-run` is deleted after each publish, and the scan's public log and summary no longer say which tile had a find.
+Checkout no longer sends `client_reference_id`: another site on a shared Stripe account would take it for one of its own members.

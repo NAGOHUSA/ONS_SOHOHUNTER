@@ -27,6 +27,20 @@ runs:
     - name: Public summary for the live stream
       shell: bash
       run: python scripts/public_summary.py data || echo "::warning::public summary failed; the previous one stays"
+    # The owner's scheduled comet check has no sign-in for the site, so it reads this with `gh run download`. So can anyone
+    # with a GitHub account: codes and quality numbers only, nothing that locates a lead (scripts/lead_summary.py).
+    - name: Summary for the scheduled check
+      shell: bash
+      run: test -s data/status.json && python scripts/lead_summary.py data lead_summary || echo "::warning::lead summary failed; the previous one stays"
+    - name: Keep the summary
+      continue-on-error: true
+      uses: actions/upload-artifact@v4
+      with:
+        name: site-data
+        path: lead_summary/summary.json
+        retention-days: 2
+        overwrite: true
+        if-no-files-found: error
     # Files first, the index files last, so a reader never sees an index that points at a missing file.
     - name: Copy data to the private bucket
       if: inputs.members-bucket != ''
@@ -38,20 +52,6 @@ runs:
         test -s data/index.json && test -s data/status.json || { echo "::error::data/ looks empty; refusing to sync"; exit 1; }
         gcloud storage rsync data "gs://$BUCKET/data" --recursive --exclude='^(index|status|detections)\.json$|^(deepsky|planets)/(registry|status)\.json$|^public/[^/]*\.json$'
         gcloud storage rsync data "gs://$BUCKET/data" --recursive --delete-unmatched-destination-objects
-    # The site's data needs a sign-in. The owner's scheduled comet check has no sign-in, so it reads
-    # this copy (text files only, no pictures) with `gh run download`. See docs/UPGRADE_PLAN.md.
-    - name: Keep the JSON for scheduled checks
-      uses: actions/upload-artifact@v4
-      with:
-        name: site-data
-        # Planet leads name their star, and anyone with a GitHub account can download this copy.
-        path: |
-          data/**/*.json
-          !data/planets/**
-          !data/next_steps.json
-        retention-days: 2
-        overwrite: true
-        if-no-files-found: error
     - name: Assemble site
       if: inputs.pages != 'false'
       shell: bash

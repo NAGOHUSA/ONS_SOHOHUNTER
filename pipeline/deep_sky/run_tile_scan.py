@@ -320,7 +320,7 @@ def cmd_scan(a, cfg) -> int:
         for name, info in s.get("archives", {}).items():
             log(f"  {name}: planned {info['planned']} fetched {info['fetched']} frames {info['frames']} "
                 f"epochs {len(info['epochs'])} | " + " | ".join(info["log"][-3:]) + (f" | errors {len(info['errors'])}" if info["errors"] else ""))
-        log(f"  -> {s.get('candidates', 0)} candidate(s), {s.get('uncataloged', 0)} uncataloged, {len(s.get('held', {}))} held back, {s.get('duration_s', '?')} s")
+        log(f"  -> done in {s.get('duration_s', '?')} s")       # public log: a find next to its tile would give away where it is
         if s.get("ok"):
             done.append(t)
         elif "position" in t:

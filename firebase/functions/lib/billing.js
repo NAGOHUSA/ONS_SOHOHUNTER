@@ -54,7 +54,8 @@ function createBilling({ connect, store, now, onChange }) {
     const price = (await api.prices.list({ lookup_keys: [PLANS[plan]], active: true, limit: 1 })).data[0];
     if (!price) return { code: 503, error: "not_open" };
     const each = `$${(price.unit_amount / 100).toFixed(2)} every ${plan}`;
-    const session = await api.checkout.sessions.create({ mode: "subscription", customer, client_reference_id: user.uid, line_items: [{ price: price.id, quantity: 1 }],
+    // No client_reference_id: another site on the same Stripe account may take any value in it for one of its own members.
+    const session = await api.checkout.sessions.create({ mode: "subscription", customer, line_items: [{ price: price.id, quantity: 1 }],
       subscription_data: { metadata: { app: APP, uid: user.uid } }, success_url: `${site}/account?paid=1`, cancel_url: `${site}/account`,
       custom_text: { submit: { message: `Renews at ${each} until you cancel. Cancel any time on your Sky Hunt account page. Terms: ${site}/terms` } } });
     return { code: 200, url: session.url };
