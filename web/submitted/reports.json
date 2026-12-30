@@ -2,10 +2,51 @@
  "note": "Comets Greg has filed with the Sungrazer Project and is waiting on. Newest first. status: submitted, endorsed or confirmed. Remove an entry if its report is retracted.",
  "reports": [
   {
+   "id": "report_gh_20261230083817",
+   "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261230083817",
+   "status": "submitted",
+   "checked": "2026-12-30",
+   "camera": "SOHO C2",
+   "group": "Meyer",
+   "first": "2026-05-07T06:24:00Z",
+   "last": "2026-05-07T08:24:00Z",
+   "frames": 10,
+   "r": [
+    6.4,
+    7.2
+   ],
+   "speed": 56,
+   "sigma": 13.4,
+   "image": "submitted/gh-20261230083817-stack.webp",
+   "track": "submitted/gh-20261230083817-track.webp"
+  },
+  {
+   "id": "report_gh_20261230083706",
+   "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261230083706",
+   "status": "submitted",
+   "checked": "2026-12-30",
+   "camera": "SOHO C2",
+   "group": "Meyer",
+   "first": "2026-04-29T01:26:00Z",
+   "last": "2026-04-29T04:36:00Z",
+   "frames": 17,
+   "r": [
+    6.8,
+    5.3
+   ],
+   "speed": 65,
+   "sigma": 14.4,
+   "image": "submitted/gh-20261230083706-stack.webp",
+   "track": "submitted/gh-20261230083706-track.webp"
+  },
+  {
    "id": "report_gh_20261229202246",
    "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261229202246",
-   "status": "submitted",
-   "checked": "2026-12-29",
+   "status": "endorsed",
+   "endorsed_by": [
+    "Worachate Boonplod"
+   ],
+   "checked": "2026-12-30",
    "camera": "SOHO C2",
    "group": "Meyer",
    "first": "2026-07-26T05:24:00Z",
@@ -27,7 +68,7 @@
    "endorsed_by": [
     "Worachate Boonplod"
    ],
-   "checked": "2026-12-29",
+   "checked": "2026-12-30",
    "camera": "SOHO C2",
    "group": "Kreutz",
    "first": "2026-06-17T05:48:00Z",
@@ -49,7 +90,7 @@
    "endorsed_by": [
     "Worachate Boonplod"
    ],
-   "checked": "2026-12-29",
+   "checked": "2026-12-30",
    "camera": "SOHO C2",
    "group": "Meyer",
    "first": "2026-10-06T15:12:00Z",
@@ -72,7 +113,7 @@
     "Worachate Boonplod",
     "Mikolaj Kaszczyk"
    ],
-   "checked": "2026-12-29",
+   "checked": "2026-12-30",
    "camera": "SOHO C2",
    "group": "Meyer",
    "first": "2026-09-13T19:00:00Z",
@@ -94,7 +135,7 @@
    "endorsed_by": [
     "Worachate Boonplod"
    ],
-   "checked": "2026-12-29",
+   "checked": "2026-12-30",
    "camera": "SOHO C2",
    "group": "Meyer",
    "first": "2026-11-09T07:36:00Z",
@@ -117,7 +158,7 @@
     "Mikolaj Kaszczyk",
     "Worachate Boonplod"
    ],
-   "checked": "2026-12-29",
+   "checked": "2026-12-30",
    "camera": "SOHO C2",
    "group": "Kreutz",
    "first": "2026-12-15T01:26:00Z",
