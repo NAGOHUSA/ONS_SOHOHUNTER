@@ -40,7 +40,9 @@ jobs:
       - name: Planet Hunter CLI loads
         run: python -m pipeline.planets.run --help > /dev/null
       - name: Members gate
-        run: node --test firebase/functions/test/members.test.js
+        run: |
+          (cd firebase/functions && npm ci --no-audit --no-fund)
+          node --test firebase/functions/test/*.test.js
       - name: Web modules parse
         run: |
           for f in web/config.js web/js/*.js tests/js/*.mjs; do node --input-type=module --check < "$f"; done

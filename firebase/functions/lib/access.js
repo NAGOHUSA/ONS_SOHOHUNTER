@@ -4,6 +4,7 @@
 //   free   pictures, counts and filed reports: no times, positions or ids of any detection
 "use strict";
 const crypto = require("node:crypto");
+const { isPaying } = require("./billing");
 
 /** Reject anything that is not a plain relative path. Returns null when unsafe. */
 function cleanPath(raw) {
@@ -22,9 +23,9 @@ function isAdmin(user, hashes) {
 
 /** member: Firestore record with createdAt in ms. cfg: {levels, levelsSince}. */
 const isFounder = (member, cfg) => Boolean(cfg.levelsSince && member?.createdAt && member.createdAt < cfg.levelsSince);
-function levelFor(member, cfg) {
+function levelFor(member, cfg, now = Date.now()) {
   if (member?.blocked) return "blocked";
-  if (!cfg.levels || member?.comp || isFounder(member, cfg)) return "full";
+  if (!cfg.levels || member?.comp || isFounder(member, cfg) || isPaying(member?.billing, now)) return "full";
   return "free";
 }
 

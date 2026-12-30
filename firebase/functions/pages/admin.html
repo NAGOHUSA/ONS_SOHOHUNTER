@@ -18,6 +18,7 @@ td .btn{padding:5px 10px;margin-right:6px}.row2{display:flex;gap:10px;align-item
 <main>
   <h1>Admin</h1><p id="msg" role="status">Loading…</p>
   <div class="nums" id="nums"></div>
+  <h2>Money</h2><p class="muted" id="mode"></p><div class="nums" id="money"></div>
   <h2>Settings</h2><div id="settings"></div>
   <h2>Members</h2>
   <div class="row2"><input type="text" id="find" placeholder="Find a name or email" aria-label="Find a member"><button class="btn ghost" id="csv">Export list</button></div>
@@ -31,7 +32,7 @@ const $ = (s) => document.querySelector(s), say = (t) => { $("#msg").textContent
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const day = (t) => (t ? new Date(t).toLocaleDateString() : "-"), time = (t) => (t ? new Date(t).toLocaleString() : "-");
 const row = (...cells) => { const r = el("tr"); for (const c of cells) { const d = el("td"); d.append(c); r.append(d); } return r; };
-const levelOf = (m) => (m.owner ? "Owner" : m.blocked ? "Blocked" : m.level === "free" ? "Free" : m.comp ? "Full (given by you)" : m.founder ? "Full (early member)" : "Full");
+const levelOf = (m) => (m.owner ? "Owner" : m.blocked ? "Blocked" : m.level === "free" ? "Free" : m.billing?.paying && m.billing.live ? `Supporter, ${m.billing.plan === "year" ? "yearly" : "monthly"}${m.billing.status === "past_due" ? ", payment failed" : ""}${m.billing.ending ? `, ends ${day(m.billing.until)}` : `, renews ${day(m.billing.until)}`}` : m.comp ? "Full (given by you)" : m.founder ? "Full (early member)" : "Full");
 let D = null;
 async function call(path, body) {
   const r = await fetch(path, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -45,7 +46,8 @@ function members() {
   $("#members").replaceChildren(...D.members.filter((m) => !q || `${m.name} ${m.email}`.toLowerCase().includes(q)).map((m) => {
     const box = el("span");
     if (!m.owner) box.append(act(m.comp ? "Take back access" : "Give full access", "/api/admin/member", { uid: m.uid, field: "comp", value: !m.comp }),
-      act(m.blocked ? "Unblock" : "Block", "/api/admin/member", { uid: m.uid, field: "blocked", value: !m.blocked }, m.blocked ? null : "Press again to block"));
+      act(m.blocked ? "Unblock" : "Block", "/api/admin/member", { uid: m.uid, field: "blocked", value: !m.blocked }, m.blocked ? null : m.billing?.paying ? "Press again. Cancel their payments in Stripe too" : "Press again to block"));
+    if (m.billing) { const a = el("a", m.billing.live ? "Payments" : "Test payments", "btn ghost"); a.href = `https://dashboard.stripe.com/${m.billing.live ? "" : "test/"}customers/${encodeURIComponent(m.billing.customer)}`; a.target = "_blank"; a.rel = "noopener"; box.append(a); }
     return row(m.name || "-", m.email || "-", day(m.createdAt), day(m.lastLoginAt), levelOf(m), box);
   }));
 }
@@ -58,6 +60,10 @@ async function load() {
   const M = D.members.filter((m) => !m.owner), week = Date.now() - 7 * 864e5, num = (t, v) => { const c = el("div", null, "card"); c.append(el("h3", t), el("p", String(v), "big")); return c; };
   $("#nums").replaceChildren(num("Members", M.length), num("New this week", M.filter((m) => m.createdAt > week).length), num("Signed in this week", M.filter((m) => m.lastLoginAt > week).length),
     num("Full access", M.filter((m) => m.level === "full").length), num("Free", M.filter((m) => m.level === "free").length), num("Open leads", D.leads.filter((l) => !l.released).length));
+  const s = D.stripe;
+  $("#mode").textContent = !s.mode ? "Stripe is not connected yet. Nobody can pay." : !s.webhook ? "Stripe is connected, but its messages are not set up. Run the setup script again." :
+    s.mode === "test" ? "Stripe is in test mode. Only you can try the checkout, and test payments open nothing." : D.config.levels ? "Stripe is live. Free members can become supporters." : "Stripe is live. Turn on the levels below to start selling.";
+  $("#money").replaceChildren(...(s.mode ? [num("Supporters", s.supporters), num("Income a month", `$${(s.monthly / 100).toFixed(2)}`), num("New, 30 days", s.started), num("Ended, 30 days", s.ended), num("Payment failed", s.late), num("Set to end", s.ending)] : []));
   $("#settings").replaceChildren(
     setting("holdLeads", "Keep open leads private", "Only you see a lead until it is filed, ruled out or released below. Members can still find things in the pictures themselves."),
     setting("levels", "Free and supporter levels", "New members get the free page without coordinates. Everyone who joined before the first switch-on keeps full access. Leave this off until people can pay."));

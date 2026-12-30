@@ -526,3 +526,7 @@ Two switches, both off at deploy, so nothing changes for members until the owner
 *Free and supporter levels* (new members get pictures, counts and filed reports only; everyone who joined before the first switch-on keeps full access). All rules are in
 `firebase/functions/lib/access.js` and are applied on the server. Settings: Firestore `site/config`; log: `admin_log`. Direct Firestore reads of candidates, runs and annotations
 are now for reviewers only. Before levels go on: Stripe, and the public `site-data` artifact must stop carrying open leads.
+
+**2026-12-30, Supporter memberships through Stripe (step 2).** Checkout, membership page and webhook live in `firebase/functions/lib/billing.js`; $5 a month or $40 a year.
+Closed until `scripts/setup_stripe.sh` has stored the keys in Secret Manager (first a test key, then a live one; no deploy needed). In test mode only the owner can try the
+checkout, and test payments open nothing. The Stripe account also serves other projects, so only customers this site created are ever looked at.
