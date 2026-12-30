@@ -570,3 +570,10 @@ other eight faint leads one more goes, a C2 one seen in six frames, one of them 
 only paying or access given on `/admin` opens the rest. `/admin` shows pages opened per member and day (`usage`) and a log of sign-ups, sign-ins, sign-outs, membership changes and
 tries to open `/admin` (`activity`), next to his own changes (`admin_log`). Both are deleted after 400 days by Firestore TTL on `expireAt`; no IP addresses are kept.
 E-mail to Greg goes out at sign-up and when someone becomes a supporter, once `scripts/setup_email.sh` has stored an app password (secret `ALERT_MAIL`).
+
+**2026-12-30, one menu, one layout, and free pages that show the tool.** Greg asked for a free level that proves the value and the same navigation in every tool.
+The menu is Overview, Comets, Planets, Deep sky, with Upgrade / Admin / Account on the right; it and the footer are written into every page by `scripts/shell.py` (CI runs `--check`).
+Every tool has the same frame: title and scan light, tabs (Results, extras, Scan log, How it works), work area, one amber main button at the top of an open result.
+The server writes `data-level` (out, free, full, admin) on `<body>`; `data-for` shows a part to some levels only. Data is still cut on the server.
+Free members get `free.html`, `free-planets.html` and `free-deepsky.html` (demos in `js/demo.js`: a real reported comet, planet or impostor, find the moving dot) and may open the report pages,
+where positions are not shown. That is page layout, not a lock: `submitted/reports.json` is public, like the official reports. The `support.js` popup is gone; the coffee link is in the footer.

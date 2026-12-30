@@ -110,7 +110,7 @@ exports.members = onRequest(
     if (!app) {
       const read = (n) => fs.readFileSync(path.join(__dirname, "pages", `${n}.html`), "utf8");
       app = createApp({ auth: getAuth(), store, files, sites: SITES, admins: ADMINS, connect, mail, monitorKey: () => MONITOR_KEY.value(), log: logger,
-        pages: { welcome: read("welcome"), index: read("index"), detections: read("detections"), deepsky: read("deepsky"), planets: read("planets"), report: read("report"), free: read("free"), admin: read("admin") } });
+        pages: Object.fromEntries(["welcome", "index", "detections", "deepsky", "planets", "report", "free", "free-planets", "free-deepsky", "admin"].map((n) => [n, read(n)])) });
     }
     return app(req, res);
   });

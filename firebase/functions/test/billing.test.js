@@ -17,7 +17,7 @@ function world({ live = true, connected = true, cfg = { levels: true, levelsSinc
       setBilling: async (u, b) => { const before = w.members[u].billing || null; w.members[u].billing = b; return before; }, addActivity: async (e) => { w.activity.push(e); }, activity: async () => w.activity, countView: async () => {}, usage: async () => [],
       memberByCustomer: async (id) => { const e = Object.entries(w.members).find(([, m]) => m.billing?.customer === id); return e ? { ...e[1], uid: e[0] } : null; }, config: async () => cfg, log: async () => [] },
     mail: { ready: async () => true, send: async (s) => { w.mails.push(s); } },
-    files: { read: async () => null }, pages: { index: "<body>", planets: "PLANETS", free: "FREE", welcome: "TEASER", admin: "ADMIN" }, sites: [SITE], admins: [sha("owner@x")], monitorKey: () => "", now: () => w.clock, log: { error() {} },
+    files: { read: async () => null }, pages: { index: "<body>", planets: "PLANETS", free: "FREE", "free-planets": "FREE", "free-deepsky": "FREE", welcome: "TEASER", admin: "ADMIN" }, sites: [SITE], admins: [sha("owner@x")], monitorKey: () => "", now: () => w.clock, log: { error() {} },
     connect: async () => (connected ? { api, live, webhookSecret: WH } : null) });
   w.req = async (path, { user, body, headers = {}, raw } = {}) => {
     const srv = http.createServer(async (req, res) => { let b = ""; for await (const c of req) b += c; req.rawBody = Buffer.from(b); req.path = req.url.split("?")[0]; try { req.body = JSON.parse(b); } catch { req.body = {}; }
