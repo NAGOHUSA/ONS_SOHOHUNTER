@@ -33,6 +33,8 @@ jobs:
         run: node tests/js/deepsky-report.test.mjs
       - name: Dashboard list
         run: node tests/js/items.test.mjs
+      - name: Report page numbers
+        run: node tests/js/lapse.test.mjs
       - name: Team up page (rules and e-mails)
         run: node tests/js/teamup.test.mjs
       - name: Deep-sky CLI loads

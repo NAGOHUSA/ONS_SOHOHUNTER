@@ -54,7 +54,7 @@ export function planet(i) {
 }
 
 export const report = (r) => ({ id: r.id, program: "comets", state: r.status === "confirmed" ? "known" : "filed", title: `${r.status === "confirmed" ? "" : "Possible "}${r.group ? `${r.group} ` : ""}comet`, at: ms(r.last), first: r.first, last: r.last, year: true,
-  href: r.url, ext: true, pic: { kind: "img", src: r.image }, track: r.track, line: `${r.camera} · ${r.r[0]} → ${r.r[1]} R☉ · ${r.frames} frames · stacked ${r.sigma}σ`, tags: r.status === "submitted" ? [] : [r.status],
+  href: `report.html?id=${encodeURIComponent(r.id)}`, pic: { kind: "img", src: r.image }, track: r.track, line: `${r.camera} · ${r.r[0]} → ${r.r[1]} R☉ · ${r.frames} frames · stacked ${r.sigma}σ`, tags: r.status === "submitted" ? [] : [r.status],
   note: r.status === "confirmed" ? "Confirmed by the Sungrazer Project." : `Filed with the Sungrazer Project${r.endorsed_by?.length ? `, endorsed by ${r.endorsed_by.join(", ")}` : ""}. Waiting for confirmation.` });
 
 /** Work added by hand (config/open_items.json): it has no detection of its own. */

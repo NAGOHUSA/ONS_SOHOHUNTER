@@ -17,7 +17,7 @@ function world({ files = FILES, cfg = {} } = {}) {
       addLog: async (e) => { log.push(e); }, log: async () => log },
     admins: [sha("owner@x")],
     files: { read: async (p) => (OPEN.includes(p) || p === "public/img-used.json" ? Buffer.from("{}") : p in files ? Buffer.from(JSON.stringify(files[p])) : null) }, sites: [SITE], monitorKey: () => KEY,
-    pages: { welcome: "TEASER", index: "<body>APP", free: "FREE", admin: "ADMIN", detections: "DET", deepsky: "DEEP", planets: "PLANETS" }, now: () => clock.t, log: { info() {}, error() {} } });
+    pages: { welcome: "TEASER", index: "<body>APP", free: "FREE", admin: "ADMIN", detections: "DET", deepsky: "DEEP", planets: "PLANETS", report: "REPORT" }, now: () => clock.t, log: { info() {}, error() {} } });
   return { app, members, cfg, clock, log };
 }
 async function call(handler, path, { method = "GET", headers = {}, body } = {}) {      // real HTTP, same res helpers as Cloud Functions
@@ -37,7 +37,7 @@ const login = (idToken, origin = SITE) => ({ method: "POST", headers: { origin, 
 
 test("signed out or forged cookie: teaser page, every data file refused", async () => {
   const w = world();
-  for (const p of ["/", "/detections", "/deepsky.html", "/planets"]) assert.equal((await call(w.app, p)).text, "TEASER");
+  for (const p of ["/", "/detections", "/deepsky.html", "/planets", "/report?id=report_gh_1", "/report.html"]) assert.equal((await call(w.app, p)).text, "TEASER");
   for (const p of Object.keys(FILES)) { assert.equal((await call(w.app, `/data/${p}`)).code, 401, p); assert.equal((await call(w.app, `/data/${p}`, as("forged"))).code, 401, p); }
 });
 test("sign in, use everything, sign out", async () => {
@@ -45,7 +45,7 @@ test("sign in, use everything, sign out", async () => {
   const r = await call(w.app, "/api/login", login("n|google.com"));
   assert.equal(r.code, 200); assert.match(r.headers.get("set-cookie"), /^__session=n;.*HttpOnly; Secure; SameSite=Lax/);
   assert.equal(w.members.n.googleSub, "sub1");
-  assert.equal((await call(w.app, "/", as("n"))).text, "<body>APP"); assert.equal((await call(w.app, "/deepsky", as("n"))).text, "DEEP");
+  assert.equal((await call(w.app, "/", as("n"))).text, "<body>APP"); assert.equal((await call(w.app, "/deepsky", as("n"))).text, "DEEP"); assert.equal((await call(w.app, "/report?id=report_gh_1", as("n"))).text, "REPORT");
   for (const p of Object.keys(FILES)) { const d = await call(w.app, `/data/${p}`, as("n")); assert.equal(d.code, 200, p); assert.equal(d.text, JSON.stringify(FILES[p])); assert.match(d.headers.get("cache-control"), /private/); }
   assert.equal(JSON.parse((await call(w.app, "/api/me", as("n"))).text).signedIn, true);
   assert.match((await call(w.app, "/api/logout", login(""))).headers.get("set-cookie"), /Max-Age=0/);

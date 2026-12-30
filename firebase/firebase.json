@@ -104,6 +104,20 @@
         }
       },
       {
+        "source": "/report",
+        "function": {
+          "functionId": "members",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/report.html",
+        "function": {
+          "functionId": "members",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/account",
         "function": {
           "functionId": "members",

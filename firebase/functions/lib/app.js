@@ -13,7 +13,7 @@ const TYPES = { json: "application/json", png: "image/png", webp: "image/webp", 
 
 const KEEP_MS = 60e3;                   // settings, member records and the lead lists are re-read once a minute
 const PAGES = { "/": "index", "/index.html": "index", "/detections": "detections", "/detections.html": "detections",
-  "/deepsky": "deepsky", "/deepsky.html": "deepsky", "/planets": "planets", "/planets.html": "planets", "/admin": "admin" };
+  "/deepsky": "deepsky", "/deepsky.html": "deepsky", "/planets": "planets", "/planets.html": "planets", "/report": "report", "/report.html": "report", "/admin": "admin" };
 
 /** deps: connect() (Stripe, see lib/billing.js), auth (firebase-admin Auth), store, files, pages, sites, admins (SHA-256 of e-mails), monitorKey(), now(), log */
 function createApp(deps) {
@@ -68,7 +68,7 @@ function createApp(deps) {
   const json = (res, code, body) => res.status(code).set("Content-Type", "application/json").send(JSON.stringify(body));
   const sameOrigin = (req) => sites.includes(req.headers.origin);
 
-  // ---- pages: "/", "/detections", "/deepsky", "/planets" show the app to members, the teaser to everyone else
+  // ---- pages: "/", "/detections", "/deepsky", "/planets", "/report" show the app to members, the teaser to everyone else
   async function page(req, res, path) {
     res.set("Cache-Control", "private, no-store").set("Content-Type", "text/html; charset=utf-8");
     if (path === "/account") return res.status(200).send(pages.welcome);

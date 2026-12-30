@@ -18,6 +18,7 @@ firebase/functions/pages/index.html
 firebase/functions/pages/detections.html
 firebase/functions/pages/deepsky.html
 firebase/functions/pages/planets.html
+firebase/functions/pages/report.html
 firebase/functions/node_modules/
 firebase/functions/.env
 /firebase/_site/

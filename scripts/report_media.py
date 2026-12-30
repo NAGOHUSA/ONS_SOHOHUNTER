@@ -6,12 +6,14 @@ Reads the filed positions from the official report, fetches the original SOHO C2
   gh-<id>-raw.webp                  the same frames, close up, as sent } on the live stream (scene `lapse`,
   gh-<id>-clean.webp                the Sun's steady glow removed      } branch live-stream of OurNightSky_IMAGES)
   gh-<id>-add.webp                  following the dot, 1, 2, 3 ... n frames added
-and the `lapse` block of web/submitted/reports.json: frame times, path, crop box, signal after k frames.
+and the `lapse` block of web/submitted/reports.json: frame times, path, crop box, signal in each frame and after k frames, and the
+positions as filed. The report page (web/report.html) and the live stream both read it.
 Needs a network connection. Nothing is drawn into the frames and nothing is invented: brightness is only stretched."""
 from __future__ import annotations
 
 import io, json, math, os, re, sys, tempfile, urllib.request
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -123,21 +125,23 @@ def make(rep: dict, src: LascoNascom, frames_dir: Path) -> dict:
     top = means[-1][HALF - 2:HALF + 3, HALF - 2:HALF + 3].max()
     save(sheet([Image.fromarray(np.uint8(np.clip(m / top, 0, 1) * 255)).resize((ADD, ADD), Image.BICUBIC) for m in means], 6), OUT / f"gh-{key}-add.webp")
 
-    cube, wts = _clean_cube(st, None, None, cfg.stacked)
+    cap = cfg.stacked.clip                                       # the search counts no single frame for more than this, so one bright speck cannot make a comet
+    cube, wts = _clean_cube(st, None, None, replace(cfg.stacked, clip=99.0))
     best = []
     for dx in (-1, 0, 1):
         for dy in (-1, 0, 1):
             xi, yi = np.rint(x + dx).astype(int), np.rint(y + dy).astype(int)
             v = np.array([float(cube[k, j, i]) if 0 <= i < 1024 and 0 <= j < 1024 and wts[k, j, i] > 0 else np.nan for k, i, j in zip(ks, xi, yi)])
-            if np.nansum(v) > np.nansum(best): best = v
+            if np.nansum(np.minimum(v, cap)) > np.nansum(np.minimum(best, cap)): best = v
     n = np.cumsum(np.isfinite(best))
-    sig = np.nancumsum(best) / np.sqrt(np.maximum(n, 1))
+    sig = np.nancumsum(np.clip(best, -cap, cap)) / np.sqrt(np.maximum(n, 1))
     rad = [math.dist((i, j), st.sun_center) / st.rsun_px for i, j in zip(x, y)]
     still(rep, key, rgb[len(rgb) // 2], pos, means[-1])
     print(f"{rep['id']}: {len(ks)} frames, signal {sig[-1]:.1f}")
     return {"v": 1, "t": [st.times[k].strftime(Z) for k in ks], "x": [round(float(i), 1) for i in x], "y": [round(float(j), 1) for j in y],
             "box": [x0, y0, w, h], "sun": [round(float(c), 1) for c in st.sun_center], "rsun": round(float(st.rsun_px), 1), "near": round(min(rad), 1),
-            "signal": [round(float(s), 1) for s in sig], "base": f"submitted/gh-{key}"}
+            "signal": [round(float(s), 1) for s in sig], "cap": cap, "each": [None if np.isnan(v) else round(float(v), 1) for v in best],
+            "filed": [[p["t"], p["x"], p["y"]] for p in pos], "base": f"submitted/gh-{key}"}
 
 
 def still(rep, key, frame, pos, mean) -> None:
@@ -171,7 +175,7 @@ def main(ids: list[str]) -> None:
         for r, done in zip(todo, pool.map(_one, todo, [tmp] * len(todo))):
             r.update(done)
     text = json.dumps(doc, indent=1, ensure_ascii=False)
-    text = re.sub(r"\[\s+([-\d.,\s]+?)\s+\]", lambda m: "[" + re.sub(r"\s+", " ", m.group(1)) + "]", text)       # number lists on one line
+    text = re.sub(r"\[\s+((?:[-\d.,\s]|null|\"\d{4}-[-\d:TZ]+\")+?)\s+\]", lambda m: "[" + re.sub(r"\s+", " ", m.group(1)) + "]", text)       # number lists on one line
     LIST.write_text(text + "\n")
 
 

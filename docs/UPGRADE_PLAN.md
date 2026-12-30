@@ -539,3 +539,8 @@ It checks the filed positions against `frames` and `first` in the list and stops
 **2026-12-30, GitHub Pages copy switched off (Greg said yes).** Repository variable `PUBLISH_PAGES` = `false`, Pages unpublished. The `github-pages` artifact
 that `restore_artifact` needs is gone with it, so every publish now compares its archive with the private bucket first and takes a lost one back
 (`scripts/heal_from_bucket.sh`).
+
+**2026-12-30, a page for every filed report.** Cards under Reported open `report.html?id=...` (sign-in as on the other pages) instead of the Sungrazer site; the official report is linked at the top.
+Viewer with five views of the original frames, zoom, contrast and pointer position, the signal chart, automatic checks (`web/js/lapse.js`), all positions and NASA's original files.
+Data: `lapse` (made by `scripts/report_media.py`) and `review` (by hand: `control`, `controls`, `orbit_px`, `notes` as [good | care | none, title, text, link]) in `web/submitted/reports.json`.
+`each` is the signal of one frame without a cap; in the sums a frame counts for at most `cap`.

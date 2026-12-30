@@ -112,7 +112,7 @@ def build(data: Path, root: Path = ROOT, now: datetime | None = None) -> dict:
         if r["status"] == "confirmed":
             continue
         n = len(r.get("endorsed_by") or [])
-        steps.append({"program": "comets", "owner": "others", "count": 1, "link": r["url"], "title": f"Possible {r['group'] + ' ' if r.get('group') else ''}comet of {datetime.fromisoformat(r['first'].replace('Z', '+00:00')):%b %-d}",
+        steps.append({"program": "comets", "owner": "others", "count": 1, "link": f"report.html?id={quote(r['id'])}", "title": f"Possible {r['group'] + ' ' if r.get('group') else ''}comet of {datetime.fromisoformat(r['first'].replace('Z', '+00:00')):%b %-d}",
                       "why": "Filed with the Sungrazer Project" + (f", endorsed by {_plural(n, 'other hunter')}." if n else "."),
                       "action": "Nothing to do. Its status is checked every evening."})
     order = {"you": 0, "auto": 1, "others": 2}

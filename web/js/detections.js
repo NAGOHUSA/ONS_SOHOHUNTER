@@ -15,7 +15,7 @@ const PROGRAM = Object.fromEntries(PROGRAMS), LABEL = Object.fromEntries(STATES)
 const ABOUT = {
   you: "Passed every automatic check. A person has to look before anything is reported.",
   watch: "Pending. The software is still checking these or waiting for proof, so there is nothing to do yet.",
-  filed: "Reports Greg has filed. None is a confirmed discovery until the experts say so.",
+  filed: "Reports Greg has filed. Open one for its time-lapse, checks and every position. None is a confirmed discovery until the experts say so.",
   known: "Real objects that are already on a list. Finding them again shows the search works.",
   out: "Did not hold up. The reason is on each card.",
   all: "Everything still open first, then the finished ones, newest first.",

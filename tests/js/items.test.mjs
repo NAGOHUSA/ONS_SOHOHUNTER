@@ -22,6 +22,7 @@ assert.deepEqual(ids({ state: "you" }), ["both", "ds-lead", "hand-By hand", "p-l
 assert.equal(total(pick(items, { state: "you", program: "all", days: 7 }, now)), 6);              // "By hand" counts twice
 assert.deepEqual(ids({ state: "watch" }), ["ds-held", "early", "p-held", "pending"]);              // months old, still listed
 assert.deepEqual(ids({ state: "filed" }), ["r1"]);
+assert.equal(items.find((i) => i.id === "r1").href, "report.html?id=r1");                           // our own page; it links to the official report
 assert.deepEqual(ids({ state: "known" }), ["known"]);
 assert.deepEqual(ids({ state: "out" }), ["faded", "mine", "weak"]);
 assert.deepEqual(ids({ state: "out", days: 365 }), ["faded", "mine", "old", "p-double", "weak"]);
