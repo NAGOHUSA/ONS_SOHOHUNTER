@@ -28,6 +28,16 @@ export const loadDetections = () => getJson("detections.json", { fresh: true });
 export const loadReviews = () => getJson("reviews.json", { fresh: true }).catch(() => ({ reviews: {} }));
 
 /** Age of the newest frame in minutes, and a plain-language health verdict. */
+/** Which level the server gave this visitor: admin, full, free or out. Opened without the server (local demo) everything shows. */
+export const LEVEL = document.body.dataset.level || "admin";
+export const OWNER = LEVEL === "admin";
+/** The status light, the same words on every tool page. ages in minutes. */
+export function pill(age, late, stop, detail = "", problem = "") {
+  const h = document.querySelector("#health"); if (!h) return;
+  const lv = age == null || age > stop ? "down" : problem || age > late ? "warn" : "ok";
+  h.dataset.level = lv; h.title = detail;
+  h.querySelector("#healthText").textContent = age == null ? "No data yet" : age > stop ? `Scans stopped, last ${fmtAge(age)} ago` : problem || `Last scan ${fmtAge(age)} ago${lv === "warn" ? ", running late" : ""}`;
+}
 export function health(status) {
   if (!status) return { level: "down", text: "No status file", detail: "The pipeline has not published yet." };
   const now = Date.now();

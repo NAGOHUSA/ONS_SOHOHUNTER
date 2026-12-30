@@ -1,6 +1,6 @@
 import { CONFIG } from "../config.js";
-import { dataUrl, fmtAge, fmtTime, health, hhmm, loadDetections, loadIndex, loadReport, loadReviews, loadStatus, loadSweep } from "./data.js";
-import { ReviewStore, STATUSES, bookmarks, download, toCsv } from "./reviews.js";
+import { LEVEL, OWNER, dataUrl, fmtAge, fmtTime, health, pill, hhmm, loadDetections, loadIndex, loadReport, loadReviews, loadStatus, loadSweep } from "./data.js";
+import { ReviewStore, STATUSES, bookmarks, download, markName, toCsv } from "./reviews.js";
 import { Viewer, fitMeasures, trackAt } from "./viewer.js";
 import * as fbx from "./firebase.js";
 import { comet, tone } from "./items.js";
@@ -43,8 +43,6 @@ window.__hunter = { S, viewer, reviews };                       // handy in the 
 boot();
 
 async function boot() {
-  $("#supportLink").href = CONFIG.links.support;
-  $("#repoLink").href = `https://github.com/${CONFIG.repo}`;
   $("#sweepActions").href = `https://github.com/${CONFIG.repo}/actions/workflows/sweep.yml`;
   bindUi();
   reviews.onChange(() => { renderList(); renderDetail(); renderQueue(); });
@@ -54,8 +52,7 @@ async function boot() {
   await selectInstrument(insts.includes(want.get("inst")) ? want.get("inst") : pickInstrument(insts), want.get("id"), want.get("run"));
   schedule();
   if (fbx.firebaseEnabled()) {
-    $("#authBtn").hidden = false;
-    fbx.initAuth((a) => { S.auth = a; renderAuth(); pullTeamReviews(); }).catch((e) => toast(`Sign-in unavailable: ${e.message}`));
+    fbx.initAuth((a) => { S.auth = a; renderDetail(); pullTeamReviews(); }).catch((e) => toast(`Sign-in unavailable: ${e.message}`));
   }
   renderArchive();
 }
@@ -116,7 +113,7 @@ async function selectInstrument(inst, selectId, run) {
   $$("#instSeg button").forEach((b) => b.setAttribute("aria-selected", b.dataset.inst === inst));
   const entry = S.index?.instruments?.[inst];
   const sel = $("#runSel");
-  sel.innerHTML = (entry?.runs || []).map((r, i) => `<option value="${esc(r.path)}">${i ? "" : "Latest · "}${esc(fmtTime(r.end))} · ${r.strong} strong, ${r.possible} possible</option>`).join("");
+  sel.innerHTML = (entry?.runs || []).map((r, i) => `<option value="${esc(r.path)}">${i ? "" : "Latest · "}${esc(fmtTime(r.end))}${OWNER ? ` · ${r.strong} strong, ${r.possible} possible` : ""}</option>`).join("");
   if (!entry) {
     S.report = null; viewer.setFrames([], null, () => "");
     $("#list").innerHTML = `<div class="empty">No ${esc(inst)} run has been published yet.<br><span class="muted">${esc(S.status?.instruments?.[inst]?.error || "Run the “Hunt” workflow once to seed it.")}</span></div>`;
@@ -147,6 +144,8 @@ async function loadRun(path, stripBase, selectId) {
     }
     sel.value = path;
     viewer.setCandidates(rep.candidates, null);
+    // Start on a list with something in it: without open results, the known objects are what there is to see.
+    if (!S.tierPicked) S.tier = !visibleCandidates("review").length && visibleCandidates("known").length ? "known" : "review";
     drawTicks(); autoStretch(); renderList(); renderDetail(); renderStatus();
     $("#stageNote").hidden = true;
     const start = selectId && rep.candidates.find((c) => c.id === selectId);
@@ -170,10 +169,10 @@ function frameSources(f, mirrored) {
 // ---------------------------------------------------------------- candidates
 function statusOf(c) { return reviews.get(c.id)?.status || null; }
 
-function visibleCandidates() {
+function visibleCandidates(tier = S.tier) {
   const all = S.report?.candidates || [];
-  if (S.tier === "all") return all;
-  if (S.tier === "known") return all.filter((c) => c.class !== "candidate");
+  if (tier === "all") return all;
+  if (tier === "known") return all.filter((c) => c.class !== "candidate");
   return all.filter((c) => c.class === "candidate" && c.tier !== "weak" && !["artifact", "duplicate"].includes(statusOf(c)));
 }
 
@@ -192,7 +191,7 @@ function candCard(c, onClick, stripBase = S.stripBase) {
   b.className = `cand ${now}${S.selected?.id === c.id ? " sel" : ""}`;
   b.innerHTML = `<div class="score" style="--v:${c.score};--c:${color}"><span>${Math.round(c.score)}</span></div>
     <div><div class="l1">${c.class !== "candidate" ? `<span class="badge rep">✓ ${esc(c.class)}</span>` : `<span class="tag ${esc(c.tier)}">${esc(c.tier)}</span>`}
-      ${c.group ? `<span class="tag">${esc(c.group.name)}-like</span>` : ""}${st ? `<span class="tag ${esc(st)}">${esc(st)}</span>` : ""}
+      ${c.group ? `<span class="tag">${esc(c.group.name)}-like</span>` : ""}${st ? `<span class="tag ${esc(st)}">${esc(markName(st))}</span>` : ""}
       <span class="id">${esc(c.instrument)} ${esc(hhmm(c.first))}–${esc(hhmm(c.last))} UT</span></div>
       <div class="l2">${esc(candLine(c))}</div>
       ${c.strip ? `<div class="thumb" style="background-image:url('${esc(dataUrl(stripBase + c.strip.file))}');background-position:right center"></div>` : ""}</div>`;
@@ -210,9 +209,10 @@ function renderList() {
   list.replaceChildren();
   if (!cands.length) {
     const msg = S.tier === "review"
-      ? `Nothing needs review in this ${esc(S.report.instrument)} window. That is the normal state: most windows contain no new comet.`
-      : "No candidates in this view.";
-    list.innerHTML = `<div class="empty">${msg}<br><span class="muted">${S.report.summary.candidates} tracks kept in total · ${S.report.noise.tracks_linked} linked · ${S.report.window.frames} frames</span></div>`;
+      ? `No new lead in these ${esc(S.report.instrument)} pictures. That is normal: most contain no new comet.`
+      : "Nothing here in these pictures.";
+    list.innerHTML = `<div class="empty">${msg}<br><span class="muted">${S.report.noise.tracks_linked} moving tracks checked in ${S.report.window.frames} pictures</span>
+      <div class="actions" style="justify-content:center"><a class="btn ghost" href="detections#filed/comets">See the reported comets</a><a class="btn ghost" href="detections#known/comets">See known objects</a></div></div>`;
     return;
   }
   cands.forEach((c) => list.append(candCard(c, selectCandidate)));
@@ -262,26 +262,22 @@ function renderDetail() {
   if (failed.length) call += `<div class="callout warn">Some cross-checks did not run: ${esc(failed.map(([k]) => k).join(", "))}. “Unmatched” is weaker than usual.</div>`;
   box.innerHTML = `<div class="card detail">
     <div class="card-h"><h2>${esc(c.id)}</h2><span class="grow"></span><button class="chip" id="dClose" title="Close (Esc)">Close</button></div>
+    <div class="actions"><button class="btn" id="dReport" title="Opens the official form with every field filled in">Report to Sungrazer</button><button class="btn ghost" id="dPlay">Back and forth</button>
+      <button class="btn ghost" id="dCopy">Copy positions</button><button class="btn ghost" id="dBookmark">Bookmark</button></div>
     ${call}
     <dl class="kv">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
     ${stacked ? "" : `<div class="bars">${PARTS.map(([k, max, label]) => `<span class="t">${label}</span><span class="b"><i style="width:${Math.min(100, (c.breakdown[k] || 0) / max * 100)}%"></i></span><span class="v">${(c.breakdown[k] || 0).toFixed(0)}/${max}</span>`).join("")}</div>`}
     ${c.flags.length ? `<div class="row">${c.flags.map((f) => `<span class="tag flag" title="${esc(FLAG_HELP[f] || "")}">${esc(f.replace(/_/g, " "))}</span>`).join("")}</div>
       <p class="muted">${esc(c.flags.map((f) => FLAG_HELP[f]).filter(Boolean).join(". "))}.</p>` : ""}
     ${c.strip ? `<div class="strip"><div><div class="tile" id="tile"></div><div class="cap" id="tileCap"></div></div>
-      <div><div class="tile" id="coadd"></div><div class="cap">all frames co-added</div></div></div>
-      <p class="muted">Cut-outs follow the fitted path. A real object stays in the ring while stars slide past, and survives in the co-add.</p>` : ""}
+      <div><div class="tile" id="coadd"></div><div class="cap">all pictures added together</div></div></div>
+      <p class="muted">Cut-outs follow the fitted path. A real object stays in the ring while stars slide past, and stays when the pictures are added.</p>` : ""}
     <pre class="mono" id="sgLines">${esc(c.sungrazer_lines.join("\n"))}</pre>
-    <div class="row" style="margin-top:8px">
-      <button class="chip" id="dCopy">Copy positions</button>
-      <button class="chip" id="dReport" title="Opens the official form with every field filled in">Report to Sungrazer…</button>
-      <button class="chip" id="dBookmark">Bookmark</button>
-      <button class="chip" id="dPlay">Rock this track</button>
-    </div>
     <div class="verdict">${STATUSES.map((s) => `<button data-s="${s.id}" class="${st?.status === s.id ? "on" : ""}" title="${esc(s.hint)}">${s.label}<kbd>${s.key}</kbd></button>`).join("")}</div>
     <div class="row" style="margin-top:8px"><input type="text" id="dNote" maxlength="280" placeholder="Note (optional)" value="${esc(st?.note || "")}" style="flex:1;min-width:0">
-      ${st ? `<button class="chip" id="dClear">Clear verdict</button>` : ""}</div>
+      ${st ? `<button class="chip" id="dClear">Clear mark</button>` : ""}</div>
     ${sentToSungrazer(c.id) ? `<p class="muted">Report form opened for this candidate on ${esc(fmtTime(sentToSungrazer(c.id)))}.</p>` : ""}
-    <p class="muted">${st ? `Marked ${esc(st.status)}${st.by ? ` by ${esc(st.by)}` : ""} (${esc(reviews.origin(c.id))}).` : fbx.canReview() ? "Your verdict is saved for the whole team." : "Verdicts are saved in this browser. Sign in as a reviewer to share them."}</p>
+    <p class="muted">${st ? `Marked ${esc(markName(st.status))}${st.by ? ` by ${esc(st.by)}` : ""} (${esc(reviews.origin(c.id))}).` : fbx.canReview() ? "Your mark is saved for the whole team." : "Marks are saved in this browser only."}</p>
   </div>`;
   $("#dClose").onclick = () => { S.selected = null; viewer.setCandidates(S.report.candidates, null); viewer.state.range = null; viewer.resetView(); renderList(); renderDetail(); drawTicks(); };
   $("#dCopy").onclick = () => copy(`${c.instrument} ${c.first.slice(0, 10)} (${frameLabel(reportFrame(c.instrument))}, upper left)\n${c.sungrazer_lines.join("\n")}`, "Positions copied");
@@ -322,12 +318,12 @@ async function setVerdict(c, status) {
       await fbx.saveReview(c, status, note);
       reviews.setRemote({ [c.id]: { status, note, by: fbx.currentUser()?.displayName, at: new Date().toISOString() } });
       reviews.setLocal(c.id, null);
-      toast(`Saved for the team: ${status}`);
+      toast(`Saved for the team: ${markName(status)}`);
       return;
     } catch (e) { toast(`Could not save to the team queue (${e.message}). Kept in this browser.`); }
   }
   reviews.setLocal(c.id, status, note, snapshot);
-  toast(status ? `Marked ${status}` : "Verdict cleared");
+  toast(status ? `Marked ${markName(status)}` : "Mark cleared");
 }
 
 async function pullTeamReviews() {
@@ -347,11 +343,11 @@ function renderQueue() {
   const shown = rows.filter((r) => S.queueFilter === "all" || r.status === S.queueFilter);
   const bms = bookmarks.list();
   list.replaceChildren();
-  if (!shown.length && !bms.length) { list.innerHTML = `<div class="empty">No verdicts yet. Open a candidate and mark it Confirmed, Probable, Artifact or Duplicate (keys 1–4).</div>`; return; }
+  if (!shown.length && !bms.length) { list.innerHTML = `<div class="empty">Nothing marked yet. Open a result and mark it Looks real, Maybe, Not real or Duplicate (keys 1 to 4).</div>`; return; }
   for (const r of shown) {
     const el = document.createElement("button");
     el.className = "cand"; el.style.gridTemplateColumns = "1fr";
-    el.innerHTML = `<div><div class="l1"><span class="tag ${esc(r.status)}">${esc(r.status)}</span><span class="id">${esc(r.id)}</span></div>
+    el.innerHTML = `<div><div class="l1"><span class="tag ${esc(r.status)}">${esc(markName(r.status))}</span><span class="id">${esc(r.id)}</span></div>
       <div class="l2">${esc(r.note || "no note")} · ${esc(r.origin)}${r.at ? ` · ${esc(fmtTime(r.at.slice(0, 16) + ":00Z"))}` : ""}</div></div>`;
     el.onclick = () => openById(r.id, r.snapshot?.run);
     list.append(el);
@@ -449,8 +445,8 @@ async function openSweep(s) {
 
 // ---------------------------------------------------------------- status
 function renderHealth() {
-  const h = health(S.status);
-  $("#health").dataset.level = h.level; $("#healthText").textContent = h.text; $("#health").title = h.detail;
+  const h = health(S.status), quiet = Object.entries(S.status?.instruments || {}).filter(([, v]) => !v.ok).map(([k]) => k.replace("CCOR", "CCOR-"));
+  pill(S.status ? (Date.now() - Date.parse(S.status.generated_at)) / 6e4 : null, 180, 540, h.detail, quiet.length ? `No new pictures from ${quiet.join(", ")}` : h.text === "Feed delayed" ? "New pictures are late" : "");
 }
 
 function renderStatus() {
@@ -459,11 +455,10 @@ function renderStatus() {
   const rows = Object.entries(st?.instruments || {}).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.ok ? "ok" : esc(v.error || "failed")}</td><td>${esc(fmtTime(v.last_frame))}</td>
     <td>${v.frames ?? "—"}</td><td>${v.gaps ?? "—"}</td><td>${v.strong ?? "—"} / ${v.possible ?? "—"}</td></tr>`).join("");
   const cal = rep?.calibration, nz = rep?.noise;
-  $("#statusBody").innerHTML = `<div class="card"><div class="card-h"><h3>Pipeline</h3><span class="grow"></span><span class="tag ${h.level === "ok" ? "confirmed" : h.level === "warn" ? "strong" : "artifact"}">${esc(h.text)}</span></div>
+  $("#statusBody").innerHTML = `<div class="card"><div class="card-h"><h3>Cameras</h3><span class="grow"></span><span class="tag ${h.level === "ok" ? "confirmed" : h.level === "warn" ? "strong" : "artifact"}">${esc(h.text)}</span></div>
       <p class="muted">${esc(h.detail)}</p>
       <table class="t"><tr><th>Cam</th><th>State</th><th>Newest frame</th><th>Frames</th><th>Gaps</th><th>Strong / possible</th></tr>${rows || `<tr><td colspan="6">No status published.</td></tr>`}</table>
-      <p class="muted">Last run ${st ? esc(fmtTime(st.generated_at)) : "—"} · published data ${st?.data_mb ?? "—"} MB ·
-        <a href="https://github.com/${esc(CONFIG.repo)}/actions" target="_blank" rel="noopener">workflow runs</a></p></div>
+      <p class="muted">Last run ${st ? esc(fmtTime(st.generated_at)) : "—"} · published data ${st?.data_mb ?? "—"} MB${OWNER ? `${OWNER ? ` · <a href="https://github.com/${esc(CONFIG.repo)}/actions" target="_blank" rel="noopener">workflow runs</a>` : ""}` : ""}</p></div>
     ${rep ? `<div class="card"><h3>This ${esc(rep.instrument)} window</h3>
       <table class="t">
         <tr><th>Window</th><td>${esc(fmtTime(rep.window.start))} → ${esc(fmtTime(rep.window.end))} · ${rep.window.frames} frames · median cadence ${rep.window.median_min} min</td></tr>
@@ -474,24 +469,19 @@ function renderStatus() {
         <tr><th>Linking</th><td>${nz.seed_pairs.toLocaleString()} seed pairs → ${nz.tracks_linked} tracks → ${rep.summary.candidates} kept</td></tr>
         <tr><th>Cross-checks</th><td>${Object.entries(rep.known_checks).map(([k, v]) => `${esc(k)}: ${esc(v)}`).join("<br>") || "none"}</td></tr>
       </table></div>` : ""}
-    <div class="card"><h3>What the score means</h3>
-      <p class="muted">Each track gets up to 100 points for independent evidence of a real, compact, smoothly moving object: how many frames it is in, how well it follows a
-      straight or gently curved path, whether there is faint signal in the frames where it was not detected, how point-like it is, how bright, how unlikely a chance
-      line-up of noise is, and whether its speed is physically possible near the Sun. Stars are removed by their shared drift. ≥ 70 is “strong”, 50–70 “possible”.
-      It ranks leads for a person to check. It is not a probability, and it will miss comets fainter than about 5σ per frame.</p></div>`;
+    `;
 }
 
 // ---------------------------------------------------------------- viewer ui
 function bindUi() {
   $$("#instSeg button").forEach((b) => (b.onclick = () => selectInstrument(b.dataset.inst)));
   $("#runSel").onchange = (e) => { if (!e.target.selectedOptions[0]?.dataset.temp) loadRun(e.target.value, "strips/"); };
-  $$("#tierSeg button").forEach((b) => (b.onclick = () => { S.tier = b.dataset.tier; renderList(); }));
+  $$("#tierSeg button").forEach((b) => (b.onclick = () => { S.tier = b.dataset.tier; S.tierPicked = true; renderList(); }));
   $$("#tabs button").forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
   $$("#queueSeg button").forEach((b) => (b.onclick = () => { S.queueFilter = b.dataset.q; renderQueue(); }));
   $("#exportCsv").onclick = () => download("comet-hunter-queue.csv", toCsv(reviews.all()), "text/csv");
   $("#exportJson").onclick = () => download("comet-hunter-queue.json", JSON.stringify({ reviews: reviews.all(), bookmarks: bookmarks.list() }, null, 1));
-  $("#health").onclick = () => setTab("status");
-  $("#authBtn").onclick = () => (S.auth.user ? fbx.signOutUser() : fbx.signIn().catch((e) => toast(`Sign-in failed: ${e.message}`)));
+  $("#health").onclick = () => { if (LEVEL !== "free") setTab("status"); };
   setTab("candidates");
 
   $$("#modeSeg button").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
@@ -604,19 +594,16 @@ function saveManual() {
   const id = `${S.report.instrument}-manual-${ms[0].t.slice(0, 16).replace(/[-:T]/g, "")}-${Math.round(ms[0].x)}-${Math.round(ms[0].y)}`;
   const fit = fitMeasures(ms);
   reviews.setLocal(id, "probable", "manual measurement", { instrument: S.report.instrument, first: ms[0].t, speed_px_h: fit?.speed, run: S.runPath, lines: ms.map((m) => reportLine(m)) });
-  toast("Added to your queue as Probable");
+  toast("Added to My marks as Maybe");
 }
 
 // ---------------------------------------------------------------- misc ui
 function setTab(tab) {
   S.tab = tab;
   $$("#tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === tab));
-  for (const t of ["candidates", "archive", "queue", "status"]) $(`#pane-${t}`).hidden = t !== tab;
+  $("#work").dataset.tab = tab;
+  for (const t of ["candidates", "archive", "queue", "status", "how"]) $(`#pane-${t}`).hidden = t !== tab;
   if (tab === "queue") renderQueue(); if (tab === "status") renderStatus();
-}
-function renderAuth() {
-  $("#authBtn").textContent = S.auth.user ? `${S.auth.user.displayName?.split(" ")[0] || "Account"} · ${S.auth.role} · sign out` : "Sign in";
-  renderDetail();
 }
 function note(text) { const n = $("#stageNote"); n.textContent = text; n.hidden = false; clearTimeout(note.t); note.t = setTimeout(() => (n.hidden = true), 9000); }
 function toast(text, action, fn) {

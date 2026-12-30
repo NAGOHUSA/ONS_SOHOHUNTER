@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Admin | Sky Hunt</title><meta name="theme-color" content="#070b12">
-<link rel="stylesheet" href="/styles.css">
+<title>Admin · Sky Hunt</title><meta name="theme-color" content="#070b12">
+<link rel="stylesheet" href="styles.css">
 <style>
-main{max-width:1200px;width:100%;margin:0 auto;padding:20px 16px 48px}h1{font-size:26px;margin:8px 0 16px}h2{font-size:18px;margin:32px 0 10px}
+h2{font-size:18px;margin:32px 0 10px}
 .nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.nums .card{margin:0}.big{font-size:30px;font-weight:700;margin:4px 0 0}
 .set{display:flex;gap:16px;align-items:center;justify-content:space-between;margin:0 0 10px}.set p{margin:4px 0 0}
 .wide{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--mute);font-weight:600}
@@ -13,10 +13,23 @@ td .btn{padding:5px 10px;margin-right:6px}.row2{display:flex;gap:10px;align-item
 </style>
 </head>
 <body>
-<header class="top"><a class="brand" href="/"><span><b>Sky Hunt</b><small>Admin</small></span></a>
-  <nav class="seg sitenav" aria-label="Section"><a href="/detections">All detections</a><a href="/">Comets</a><a href="/admin" aria-current="page">Admin</a><a href="/account">Account</a></nav></header>
-<main>
-  <h1>Admin</h1><p id="msg" role="status">Loading…</p>
+<header class="top">
+  <a class="live" href="https://live.ournightsky.us/" title="Back to the Our Night Sky live stream">‹ <span>Our Night Sky</span></a>
+  <a class="brand" href="detections.html" aria-label="Sky Hunt overview"><svg viewBox="0 0 64 64" width="24" height="24" aria-hidden="true"><circle cx="40" cy="24" r="8" fill="#ffb347"/><path d="M35 30 10 56" stroke="#ffb347" stroke-width="6" stroke-linecap="round" opacity=".5"/></svg><b>Sky Hunt</b></a>
+  <nav class="sitenav" aria-label="Tools">
+    <a href="detections.html">Overview</a>
+    <a href="./">Comets</a>
+    <a href="planets.html">Planets</a>
+    <a href="deepsky.html">Deep sky</a>
+  </nav>
+  <nav class="me" aria-label="Your account">
+    <a class="btn" data-for="free" href="account#plans">Upgrade</a>
+    <a data-for="admin" href="admin" aria-current="page">Admin</a>
+    <a href="account">Account</a>
+  </nav>
+</header>
+<main class="tool">
+  <div class="tool-h"><div><h1>Admin</h1><p id="msg" role="status">Loading…</p></div></div>
   <div class="nums" id="nums"></div>
   <h2>Money</h2><p class="muted" id="mode"></p><div class="nums" id="money"></div>
   <h2>Usage</h2><p class="muted">Members only; your own visits are not counted. Counting started December 30, 2026.</p><div class="nums" id="use"></div>
@@ -33,6 +46,10 @@ td .btn{padding:5px 10px;margin-right:6px}.row2{display:flex;gap:10px;align-item
     <input type="text" id="findlog" placeholder="Find an email or a word" aria-label="Find in the log"><button class="btn ghost" id="csvlog">Export log</button></div>
   <div class="wide"><table><thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead><tbody id="log"></tbody></table></div><p class="muted" id="logn"></p>
 </main>
+<footer class="foot">
+  <span>A candidate is a lead, not a discovery. Official programs confirm what is real.</span>
+  <span><a href="https://live.ournightsky.us/hunt/">What is Sky Hunt?</a> · <a href="https://buymeacoffee.com/ournightsky" target="_blank" rel="noopener">Buy Greg a coffee</a> · <a href="privacy">Privacy</a> · <a href="terms">Terms</a></span>
+</footer>
 <script type="module">
 const $ = (s) => document.querySelector(s), say = (t) => { $("#msg").textContent = t; };
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };

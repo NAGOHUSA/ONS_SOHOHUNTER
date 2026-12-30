@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sky Hunt: comets, asteroids and planets | Our Night Sky</title>
+<meta name="description" content="Look for comets, asteroids and planets nobody has reported yet. Free with a Google sign-in.">
+<link rel="canonical" href="https://comets.ournightsky.us/">
+<meta name="theme-color" content="#070b12">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23070b12'/%3E%3Ccircle cx='40' cy='24' r='7' fill='%23ffb347'/%3E%3Cpath d='M36 29 12 54' stroke='%23ffb347' stroke-width='5' stroke-linecap='round' opacity='.55'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <a class="live" href="https://live.ournightsky.us/" title="Back to the Our Night Sky live stream">‹ <span>Our Night Sky</span></a>
+  <a class="brand" href="detections.html" aria-label="Sky Hunt overview"><svg viewBox="0 0 64 64" width="24" height="24" aria-hidden="true"><circle cx="40" cy="24" r="8" fill="#ffb347"/><path d="M35 30 10 56" stroke="#ffb347" stroke-width="6" stroke-linecap="round" opacity=".5"/></svg><b>Sky Hunt</b></a>
+  <nav class="sitenav" aria-label="Tools">
+    <a href="detections.html">Overview</a>
+    <a href="./">Comets</a>
+    <a href="planets.html">Planets</a>
+    <a href="deepsky.html">Deep sky</a>
+  </nav>
+  <nav class="me" aria-label="Your account">
+    <a class="btn" data-for="free" href="account#plans">Upgrade</a>
+    <a data-for="admin" href="admin">Admin</a>
+    <a href="account" aria-current="page">Account</a>
+  </nav>
+</header>
+
+<main class="tool free">
+  <section class="hero" id="signin">
+    <div id="out"><h1>Look for comets, asteroids and planets nobody has reported yet</h1>
+      <p class="say">Sky Hunt watches the space around the Sun through four space cameras, day and night. It also searches starlight and old sky pictures for things that move. The search points; you look and decide.</p>
+      <div class="actions"><button class="btn big" id="signIn">Sign in with Google, free</button><a class="btn ghost big" href="#try">Try it first</a></div></div>
+    <div id="in" hidden><h1>Your account</h1><p class="say">Signed in as <strong id="who"></strong>. <span class="tag" id="levelName"></span></p>
+      <p class="say" id="mine" hidden></p>
+      <div class="actions"><button class="btn" id="open">Go to Overview</button><button class="btn ghost" id="manage" hidden>Manage or cancel membership</button><button class="btn ghost" id="signOut">Sign out</button></div></div>
+    <p id="inapp" class="amber" hidden>Google doesn't allow sign-in inside other apps. Open this page in Safari or Chrome to sign in.</p>
+    <p id="msg" class="amber" role="status"></p>
+  </section>
+
+  <section class="block" id="try" aria-labelledby="tryT" hidden>
+    <h2 id="tryT">Try it: find a real comet</h2>
+    <div class="card demo2" data-demo="comet"><p class="muted">Loading the pictures…</p></div>
+  </section>
+
+  <section class="block" id="plans" aria-labelledby="plansT">
+    <h2 id="plansT">Free or supporter?</h2>
+    <div class="plans3">
+      <section class="card"><h3>Free</h3><p class="price">$0</p>
+        <ul class="plain"><li>Sun pictures from four cameras, with playback</li><li>Difference and glow-removed views</li><li>Every comet Greg reported, with its time-lapse</li><li>Try the comet, planet and deep-sky searches on examples</li></ul></section>
+      <section class="card paid"><h3>Supporter</h3><p class="price">$5 <small>a month, or $40 a year</small></p>
+        <ul class="plain"><li>Everything in Free</li><li>Each track the search follows, drawn on the picture, with its score, checks, time and position</li><li>Measure an object and fill in the official Sungrazer report</li><li>Planets: the light curve and 14 checks behind each result</li><li>Deep sky: flip through the real survey pictures</li></ul>
+        <div class="actions" id="buy" hidden><button class="btn" data-plan="year">$40 a year</button><button class="btn ghost" data-plan="month">$5 a month</button></div><p class="muted" id="soon"></p></section>
+    </div>
+    <p class="muted">A membership renews until you cancel, and you can cancel any time on this page. Finds that Greg hasn't reported yet stay private, and nobody can promise you a discovery. <a href="terms">Terms</a></p>
+  </section>
+
+  <section class="card coffee"><div><h2>Just want to help?</h2><p class="muted">A coffee keeps the search running. It's optional and doesn't change what you can see.</p></div><a class="btn ghost" href="https://buymeacoffee.com/ournightsky" target="_blank" rel="noopener">Buy Greg a coffee</a></section>
+</main>
+
+<footer class="foot">
+  <span>Pictures and data: SOHO/LASCO consortium (ESA &amp; NASA), CCOR (NOAA), TESS (NASA), WISE, ZTF, Pan-STARRS, Legacy Surveys.</span>
+  <span>A candidate is a lead, not a discovery. Official programs confirm what is real.</span>
+  <span><a href="https://live.ournightsky.us/hunt/">What is Sky Hunt?</a> · <a href="https://buymeacoffee.com/ournightsky" target="_blank" rel="noopener">Buy Greg a coffee</a> · <a href="privacy">Privacy</a> · <a href="terms">Terms</a></span>
+</footer>
+<script type="module">
+import { start } from "./js/demo.js";
+const $ = (s) => document.querySelector(s), say = (t) => { $("#msg").textContent = t; };
+const post = async (u, b = {}) => { const r = await fetch(u, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; };
+// Google refuses sign-in inside app web views.
+if (/; wv\)|FBAN|FBAV|Instagram|Line\//.test(navigator.userAgent) || (/iPhone|iPad|iPod/.test(navigator.userAgent) && !/Safari\//.test(navigator.userAgent))) $("#inapp").hidden = false;
+const SDK = "https://www.gstatic.com/firebasejs/11.0.2";
+// Loaded up front: a popup opened after a slow download would be blocked by the browser.
+const ready = (async () => {
+  const [app, au, cfg] = await Promise.all([import(`${SDK}/firebase-app.js`), import(`${SDK}/firebase-auth.js`), fetch("/__/firebase/init.json").then((r) => r.json())]);
+  const auth = au.getAuth(app.initializeApp({ ...cfg, authDomain: location.host }));
+  await au.setPersistence(auth, au.inMemoryPersistence);          // the server cookie is the session
+  return { au, auth };
+})();
+async function refresh() {
+  const m = await (await fetch("/api/me")).json();
+  $("#out").hidden = m.signedIn; $("#in").hidden = !m.signedIn;
+  if (m.signedIn) $("#who").textContent = m.email || m.name || "your Google account";
+  const b = m.billing, day = (t) => new Date(t).toLocaleDateString();
+  $("#buy").hidden = !m.canBuy || b?.paid; $("#try").hidden = m.signedIn;
+  $("#soon").textContent = !m.signedIn ? "Sign in with a free account first. You choose a plan afterwards." : m.level === "full" ? "You already have full access." : m.level === "admin" ? "You own this site." : m.canBuy ? "You pay on Stripe's secure page." : "Memberships are not open right now.";
+  $("#levelName").textContent = { free: "Free account", full: "Supporter", admin: "Owner" }[m.level] || "";
+  if (!m.signedIn) start({ href: "#signin", label: "Sign in free", more: "#plans", moreLabel: "Compare accounts" });
+  $("#mine").hidden = $("#manage").hidden = !b;
+  if (b) $("#mine").textContent = `${b.test ? "TEST: " : ""}${!b.paid ? "Your supporter membership has ended." : b.status === "past_due" ? "Your last payment failed. Please update your card." : b.ending ? `Supporter until ${day(b.until)}. It will not renew.` : `Supporter. Renews ${day(b.until)}.`}`;
+  if (m.level === "blocked") say("This account can't open Sky Hunt. Email support@nagoh.us if that's a mistake.");
+  document.body.dataset.level ||= !m.signedIn || m.level === "blocked" ? "out" : m.level;
+  return m;
+}
+async function signIn() {
+  const { au, auth } = await ready;
+  const google = new au.GoogleAuthProvider(); google.setCustomParameters({ prompt: "select_account" });      // lets people with two accounts choose
+  const cred = await au.signInWithPopup(auth, google);
+  await post("/api/login", { idToken: await cred.user.getIdToken() });
+  return refresh();
+}
+const go = (fn, wait) => async (e) => { const b = e.currentTarget; b.disabled = true; say(wait || "");
+  try { await fn(b); } catch (x) { say(/popup/.test(x.code || "") ? "The sign-in window was closed or blocked. Try again." : "That didn't work. Try again in a minute."); } b.disabled = false; };
+const enter = () => { if (location.pathname === "/account" || location.pathname === "/") location.href = "/detections"; else location.reload(); };   // reload keeps a #candidate link
+$("#signIn").onclick = go(async () => { await signIn(); enter(); }, "Opening Google…");
+$("#open").onclick = enter;
+$("#signOut").onclick = go(async () => { await post("/api/logout"); location.href = "/"; });
+for (const b of document.querySelectorAll("[data-plan]")) b.onclick = go(async () => { location.href = (await post("/api/billing/checkout", { plan: b.dataset.plan })).url; }, "Opening the payment page…");
+$("#manage").onclick = go(async () => { location.href = (await post("/api/billing/portal")).url; }, "Opening your membership…");
+if (new URLSearchParams(location.search).has("paid")) {
+  history.replaceState(null, "", "/account");
+  say("Checking your payment…");
+  const r = await post("/api/billing/refresh").catch(() => ({}));
+  say(r.paid ? "Thank you! You're a supporter now." : "Your payment is still being confirmed. This page will show it within a few minutes.");
+}
+await refresh();
+</script>
+</body>
+</html>

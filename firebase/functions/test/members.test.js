@@ -23,7 +23,7 @@ function world({ files = FILES, cfg = {} } = {}) {
     store,
     admins: [sha("owner@x")],
     files: { read: async (p) => (OPEN.includes(p) || p === "public/img-used.json" ? Buffer.from("{}") : p in files ? Buffer.from(JSON.stringify(files[p])) : null) }, sites: [SITE], monitorKey: () => KEY,
-    pages: { welcome: "TEASER", index: "<body>APP", free: "FREE", admin: "ADMIN", detections: "DET", deepsky: "DEEP", planets: "PLANETS", report: "REPORT" }, now: () => clock.t, log: { info() {}, error: (...a) => errors.push(a) } });
+    pages: { welcome: "TEASER", index: "<body>APP", free: "FREE", "free-planets": "FREE", "free-deepsky": "FREE", admin: "ADMIN", detections: "DET", deepsky: "DEEP", planets: "PLANETS", report: "REPORT" }, now: () => clock.t, log: { info() {}, error: (...a) => errors.push(a) } });
   return { app, members, cfg, clock, log, activity, views, mails, errors, broken };
 }
 async function call(handler, path, { method = "GET", headers = {}, body } = {}) {      // real HTTP, same res helpers as Cloud Functions
@@ -51,7 +51,7 @@ test("sign in, use everything, sign out", async () => {
   const r = await call(w.app, "/api/login", login("n|google.com"));
   assert.equal(r.code, 200); assert.match(r.headers.get("set-cookie"), /^__session=n;.*HttpOnly; Secure; SameSite=Lax/);
   assert.equal(w.members.n.googleSub, "sub1");
-  assert.equal((await call(w.app, "/", as("n"))).text, "<body>APP"); assert.equal((await call(w.app, "/deepsky", as("n"))).text, "DEEP"); assert.equal((await call(w.app, "/report?id=report_gh_1", as("n"))).text, "REPORT");
+  assert.equal((await call(w.app, "/", as("n"))).text, '<body data-level="full">APP'); assert.equal((await call(w.app, "/deepsky", as("n"))).text, "DEEP"); assert.equal((await call(w.app, "/report?id=report_gh_1", as("n"))).text, "REPORT");
   for (const p of Object.keys(FILES)) { const d = await call(w.app, `/data/${p}`, as("n")); assert.equal(d.code, 200, p); assert.equal(d.text, JSON.stringify(FILES[p])); assert.match(d.headers.get("cache-control"), /private/); }
   assert.equal(JSON.parse((await call(w.app, "/api/me", as("n"))).text).signedIn, true);
   assert.match((await call(w.app, "/api/logout", login(""))).headers.get("set-cookie"), /Max-Age=0/);
@@ -126,7 +126,7 @@ test("the owner releases a lead", async () => {
 });
 test("free accounts: pictures and counts, no ids, no coordinates; joining early gives nothing, given access does", async () => {
   const w = setup({ levels: true, levelsSince: NOW - 1e6 });
-  assert.match((await call(w.app, "/", as("neu"))).text, /^<body data-level="free">.*APP/); assert.equal((await call(w.app, "/planets", as("neu"))).text, "FREE");
+  assert.equal((await call(w.app, "/", as("neu"))).text, '<body data-level="free">APP'); assert.equal((await call(w.app, "/planets", as("neu"))).text, "FREE");
   for (const p of Object.keys(DATA)) { const r = await call(w.app, `/data/${p}`, as("neu")); assert.ok(!/SECRET|ruled-out|filed|ceres|wasp/.test(r.text), p); }
   const run = JSON.parse((await call(w.app, "/data/latest_C3.json", as("neu"))).text);
   assert.equal(run.frames.length, 1); assert.deepEqual([run.candidates, run.known], [[], []]);
@@ -136,6 +136,16 @@ test("free accounts: pictures and counts, no ids, no coordinates; joining early 
   assert.equal((await call(w.app, "/planets", as("old"))).text, "FREE");
   await call(w.app, "/api/admin/member", post("boss", { uid: "neu", field: "comp", value: true }));
   assert.equal((await call(w.app, "/planets", as("neu"))).text, "PLANETS");
+});
+test("every page says which level it was sent to, and free members get their own pages", async () => {
+  const names = ["welcome", "index", "detections", "deepsky", "planets", "report", "free", "free-planets", "free-deepsky", "admin"];
+  const members = { neu: { email: "n@x" }, boss: { email: "owner@x" } };
+  const app = createApp({ auth: { verifySessionCookie: async (c) => ({ uid: c, email: members[c].email, email_verified: true, firebase: { sign_in_provider: "google.com" } }) },
+    store: { member: async (u) => members[u], config: async () => ({ levels: true }), countView: async () => {}, addActivity: async () => {} }, files: { read: async () => null }, sites: [SITE], admins: [sha("owner@x")], monitorKey: () => "", log: { error() {} },
+    pages: Object.fromEntries(names.map((n) => [n, `<body class="x">${n}`])) });
+  for (const [u, p, level, name] of [["neu", "/", "free", "index"], ["neu", "/detections", "free", "free"], ["neu", "/planets", "free", "free-planets"], ["neu", "/deepsky", "free", "free-deepsky"], ["neu", "/report", "free", "report"], ["neu", "/account", "free", "welcome"],
+    ["boss", "/planets", "admin", "planets"], ["boss", "/admin", "admin", "admin"], [null, "/", "out", "welcome"], [null, "/planets", "out", "welcome"], [null, "/account", "out", "welcome"]])
+    assert.equal((await call(app, p, u ? as(u) : undefined)).text, `<body data-level="${level}" class="x">${name}`, `${u} ${p}`);
 });
 test("admin is for the owner's verified account only, and refuses other sites and bad input", async () => {
   const w = setup({});
@@ -174,7 +184,7 @@ test("broken mail, log or counter never keeps a member out", async () => {
   assert.equal((await call(w.app, "/api/login", login("n|google.com"))).code, 200);
   assert.match(w.activity.at(-1).what, /^E-mail to you failed/);
   w.broken.add("activity"); w.broken.add("usage");
-  assert.equal((await call(w.app, "/api/login", login("m|google.com"))).code, 200); assert.equal((await call(w.app, "/", as("n"))).text, "<body>APP");
+  assert.equal((await call(w.app, "/api/login", login("m|google.com"))).code, 200); assert.equal((await call(w.app, "/", as("n"))).text, '<body data-level="full">APP');
   assert.ok(w.errors.length >= 3);
 });
 test("usage: members are counted per page and day, the owner is not, and only the owner sees it", async () => {

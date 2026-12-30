@@ -1,6 +1,6 @@
-// On every page: the number of things to do, in the menu (data/next_steps.json, from scripts/next_steps.py).
+// On the owner's tool pages: the number of things to do, in the menu (data/next_steps.json, from scripts/next_steps.py).
 // Red = a fresh lead, look now. Amber = other work. The dashboard counts for itself (js/detections.js).
-import { dataUrl, fmtAge } from "./data.js";
+import { OWNER, dataUrl, fmtAge } from "./data.js";
 import { ReviewStore } from "./reviews.js";
 
 const get = async (p) => { try { const r = await fetch(dataUrl(p), { cache: "no-cache" }); return r.ok ? await r.json() : null; } catch { return null; } };
@@ -23,7 +23,7 @@ export async function scans(cometStatus) {
     return `<span class="scan" data-level="${lv}"><i></i>${n} ${m == null ? "no data" : `${fmtAge(m)} ago`}${lv === "warn" ? ", running late" : lv === "down" ? ", stopped" : ""}</span>`;
   });
   const quiet = Object.entries(c?.instruments || {}).filter(([, v]) => !v.ok).map(([k]) => k.replace("CCOR", "CCOR-"));
-  if (quiet.length) line.push(`<span class="scan" data-level="warn"><i></i>No new frames from ${quiet.join(", ")}</span>`);
+  if (quiet.length) line.push(`<span class="scan" data-level="warn"><i></i>No new pictures from ${quiet.join(", ")}</span>`);
   return line.join("");
 }
 
@@ -34,4 +34,4 @@ async function show() {
   const open = d.steps.filter((s) => s.owner === "you" && !["artifact", "duplicate"].includes(mine.get(s.id)?.status) && !["artifact", "known", "submitted"].includes(sky[s.id]?.status));
   badge(open.reduce((n, s) => n + s.count, 0), open.some((s) => s.id));
 }
-if (!document.getElementById("board")) { show(); setInterval(() => { if (!document.hidden) show(); }, 6e5); }
+if (OWNER && !document.getElementById("board")) { show(); setInterval(() => { if (!document.hidden) show(); }, 6e5); }

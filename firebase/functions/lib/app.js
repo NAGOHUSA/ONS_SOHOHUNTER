@@ -8,7 +8,8 @@ const U = require("./activity");
 
 // The only data anyone may read: two summaries written for the live stream, and the pictures they name.
 const OPEN = /^public\/(?:(?:planets|stream)\.json|img\/[0-9a-f]{16}\.webp)$/;
-const FREE_NOTE = '<p class="free-note">You have a free account: watch the pictures here. <a href="/detections">See today\'s activity and filed reports</a></p>';
+// A free member's version of each tool page. Comets and the report page are the real ones, with the data cut (lib/access.js).
+const FREE = { index: "index", detections: "free", planets: "free-planets", deepsky: "free-deepsky", report: "report" };
 const SESSION_DAYS = 14;                 // Firebase's maximum for a session cookie
 const TYPES = { json: "application/json", png: "image/png", webp: "image/webp", jpg: "image/jpeg", jpeg: "image/jpeg" };
 
@@ -89,19 +90,18 @@ function createApp(deps) {
   const json = (res, code, body) => res.status(code).set("Content-Type", "application/json").send(JSON.stringify(body));
   const sameOrigin = (req) => sites.includes(req.headers.origin);
 
-  // ---- pages: "/", "/detections", "/deepsky", "/planets", "/report" show the app to members, the teaser to everyone else
+  // ---- pages: "/", "/detections", "/deepsky", "/planets", "/report" show the tools to members, the welcome page to everyone else
   async function page(req, res, path) {
     res.set("Cache-Control", "private, no-store").set("Content-Type", "text/html; charset=utf-8");
-    if (path === "/account") return res.status(200).send(pages.welcome);
+    const { user, level } = await access(req), out = !level || level === "blocked";
+    const send = (name) => res.status(200).send(pages[name].replace("<body", `<body data-level="${out ? "out" : level}"`));      // styles.css and js/data.js read the level
+    if (path === "/account") return send("welcome");
     const name = PAGES[path];
     if (!name) return res.status(404).send("Not found");
-    const { user, level } = await access(req);
-    if (!level || level === "blocked") return res.status(200).send(pages.welcome);
+    if (out) return send("welcome");
     if (name === "admin" && level !== "admin") { await note("security", user.uid, user.email, "Tried to open the admin page"); return res.status(404).send("Not found"); }
-    if (name === "admin") return res.status(200).send(pages.admin);
     if (level !== "admin") await count(user.uid, name);
-    if (level === "free") return res.status(200).send(name === "index" ? pages.index.replace("<body>", `<body data-level="free">${FREE_NOTE}`) : pages.free);
-    return res.status(200).send(level === "admin" ? pages[name].replace("</nav>", '<a href="/admin">Admin</a></nav>') : pages[name]);
+    return send(level === "free" ? FREE[name] : name);
   }
 
   // ---- data: every request is checked here --------------------------------
