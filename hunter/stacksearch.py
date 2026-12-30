@@ -62,6 +62,7 @@ class StackHit:
     group: str = "Kreutz"
     offset: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)   # px, px, px/h, px/h from the catalogued orbit
     confirmed: bool = False     # set by update_watch: an earlier run had this path, and it goes on in newer frames
+    free: bool = False          # from freefall.py: no family's path assumed
 
 
 def _clean_cube(stack: FrameStack, dets: Sequence[Detections] | None, clutter: np.ndarray | None,
@@ -321,7 +322,7 @@ def update_watch(previous: Sequence[dict], hits: Sequence[StackHit], stack: Fram
         out.append(e)
         # Noise is found again in the same old frames; a comet is also there in the new ones.
         h.confirmed = stack.times[int(h.frames[-1])].timestamp() - e["since"] >= p.confirm_min * 60.0
-        if e["runs"] >= 2 and e["best"] >= p.watch_best_sigma:
+        if e["runs"] >= 2 and e["best"] >= p.watch_best_sigma and not h.free:
             early.append((h, e["runs"]))
     out += [w for i, w in enumerate(old) if i not in used]
     return out[:30], early
