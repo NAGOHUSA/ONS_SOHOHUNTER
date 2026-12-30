@@ -225,7 +225,10 @@ INSTRUMENT_DEFAULTS: dict[str, dict[str, dict[str, Any]]] = {
               # as CCOR-2, with speeds scaled to its finer pixels (38.7 instead of 48.5 arcsec)
               "stacked": {"enabled": True, "watch_sigma": 5.8, "watch_best_sigma": 6.2, "sure_sigma": 7.6, "field": True, "full_res": True, "groups": ("Kreutz", "Kracht", "Marsden"), "psf_sigma": 0.8, "bg_sigma": 3.5,
                           "min_frames": 10, "min_sigma": 6.7, "strong_sigma": 6.7, "max_threshold": 7.2, "any_path": True, "clean_stars": True, "star_sway": True, "span_dv": (2.5, 2.5),
-                          "any_step": 0.47, "any_min_speed": 6.3, "keep_sigma": 4.7}},
+                          "any_step": 0.47, "any_min_speed": 6.3, "keep_sigma": 4.7,
+                          # hourly replay of 2026-12-06..29: the two false alerts were 0.5 above that window's noise and
+                          # 8.3 for less than an hour; every filed comet was 0.8 or more above it
+                          "control_margin": 0.6, "any_sure_sigma": 8.8}},
     "CCOR2": {"detect": {"edge_erode": 4, "k_detect": 5.0}, "track": {"min_points": 6},
               "stacked": {"enabled": True, "watch_sigma": 5.8, "watch_best_sigma": 6.2, "sure_sigma": 7.6, "field": True, "full_res": True, "groups": ("Kreutz", "Kracht", "Marsden"), "psf_sigma": 0.8, "bg_sigma": 3.5,
                           "min_frames": 10, "min_sigma": 6.7, "strong_sigma": 6.7, "max_threshold": 7.2, "any_path": True, "clean_stars": True, "span_dv": (2.0, 2.0),
