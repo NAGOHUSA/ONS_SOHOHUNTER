@@ -98,8 +98,7 @@ Every 8-hour window, every 4 hours, against the reports filed with Sungrazer:
 
 ## Search by velocity field, at full resolution (2026-12-25)
 
-`hunter/fieldsearch.py` replaces the search above for CCOR-2 and adds it to LASCO C2; CCOR-1 keeps the old
-one. Instead of following single catalogued orbits it takes the motion a group member has at each spot and
+`hunter/fieldsearch.py` replaces the search above for CCOR-2 (and since 2026-12-30 CCOR-1) and adds it to LASCO C2. Instead of following single catalogued orbits it takes the motion a group member has at each spot and
 tries it from every pixel. CCOR-2 is searched on the unbinned image, which each cached frame now carries as
 `full` (about 4 MB more per frame).
 
@@ -132,6 +131,13 @@ full-resolution pixel, every sky speed up to free fall within 60 degrees of the 
 that average taken off each frame (`remove_stars`). The family search uses the same star-free frames. A lead under 8 sigma waits
 until the path goes on in frames 40 minutes newer. Reports that move faster than free fall (12-29 03:30, 19 px/h where 15 is the
 limit) are not searched for.
+
+**2026-12-30, the same for CCOR-1.** CCOR-1 now keeps the full-size image too and runs both searches on it. Its satellite circles the
+Earth, so the stars' drift swings between 3.4 and 4.4 px/h over a day; `star_path` takes that from the observer's position in the frame
+headers, and the stars are lined up along the curved path. Replayed hour by hour over 2026-12-06..29 (thresholds were partly set on this
+same month, so not a blind test): two false alerts in 24 days, from a slow star leftover across a gap in the frames (8.3 sigma, 12-15)
+and a very noisy day (12-22, 6.8 sigma against 6.4 for the best reversed path). Hence `control_margin` 0.6 and `any_sure_sigma` 8.8 for
+this camera; run again over eight of those days, both were gone and all comets were still flagged in the same frames. Slow objects moving sideways (the report of 12-29 13:00, about 5.6 px/h) are not searched for.
 
 What had been hiding comets in C2: the field was cut at 6.6 solar radii and the whole timestamp was boxed out,
 which is where winter Kreutz comets come in; and noise sized on 32 px tiles was too low in the bright corner

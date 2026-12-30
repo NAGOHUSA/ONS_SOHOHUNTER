@@ -29,16 +29,33 @@ from .stacksearch import StackHit, _clean_cube, _distinct, _streakiness, without
 GM = 5.104                      # solar radii cubed per hour squared
 
 
-def remove_stars(cube: np.ndarray, wt: np.ndarray, hours: np.ndarray, drift: tuple[float, float], mask_at: float = 1.5) -> None:
-    """Take the star field out of ``cube``, in place. Stars all drift alike (``drift``, cube pixels per hour), so the
+def star_path(paths, cam) -> np.ndarray | None:
+    """Where the star field stands in each frame, (n, 2) pipeline pixels from its mean place, from the satellite
+    positions in the frame headers. CCOR-1 circles the Earth once a day: seen from there the Sun sways 60 arcsec
+    against the stars, and their drift changes between about 3.4 and 4.4 px/h. ``None`` without the headers."""
+    from .sources.ccor_swpc import load_sidecar
+    obs = [(load_sidecar(q) or {}).get("observer_hae_au") for q in paths]
+    if not all(obs):
+        return None
+    to_sun = -np.array(obs, float)
+    lon, lat = np.unwrap(np.arctan2(to_sun[:, 1], to_sun[:, 0])), np.arcsin(to_sun[:, 2] / np.linalg.norm(to_sun, axis=1))
+    x, y = cam.offsets_to_pixel(-(lon - lon.mean()), -(lat - lat.mean()))
+    return np.column_stack([x - np.mean(x), y - np.mean(y)])
+
+
+def remove_stars(cube: np.ndarray, wt: np.ndarray, hours: np.ndarray, drift: tuple[float, float], mask_at: float = 1.5,
+                 path: np.ndarray | None = None) -> None:
+    """Take the star field out of ``cube``, in place. Stars all drift alike (``drift``, cube pixels per hour, or ``path``,
+    cube pixels for every frame), so the
     frames lined up on the stars show even those far too faint for one frame. Each frame loses the average of the
     *others* at its own place; where a star is bright (``mask_at`` sigma on average) the pixel no longer counts."""
     n = len(hours)
-    t = hours - hours.mean()
+    if path is None:
+        path = (hours - hours.mean())[:, None] * np.array(drift, float)[None, :]
     total, count = np.zeros(cube.shape[1:], np.float32), np.zeros(cube.shape[1:], np.float32)
 
     def to_stars(a, k, sign):
-        return ndi.shift(a, (sign * -drift[1] * t[k], sign * -drift[0] * t[k]), order=1, mode="constant", cval=0.0)
+        return ndi.shift(a, (sign * -path[k, 1], sign * -path[k, 0]), order=1, mode="constant", cval=0.0)
 
     lined = []
     for k in range(n):
@@ -69,7 +86,8 @@ def star_free_sky(stack: FrameStack, paths, cam, sun, drift: tuple[float, float]
     full = full_cube(stack, paths, wt, (0, top, w, top + stack.instrument.native[1]), p)
     if full is None:
         return None
-    remove_stars(full[0], full[1], stack.hours, (2.0 * drift[0], 2.0 * drift[1]))
+    sway = star_path(paths, cam) if p.star_sway else None
+    remove_stars(full[0], full[1], stack.hours, (2.0 * drift[0], 2.0 * drift[1]), path=None if sway is None else 2.0 * sway)
     return (*full, (0, top))
 
 
