@@ -1,6 +1,6 @@
 // The dashboard list: which detection lands where, and that open work is never hidden by its age.
 import assert from "node:assert/strict";
-import { buildItems, pick, total } from "../../web/js/items.js";
+import { buildItems, pick, report, tone, total } from "../../web/js/items.js";
 
 const now = Date.parse("2026-12-28T14:00:00Z");
 const c = (id, x = {}) => ({ id, instrument: "C2", class: "candidate", look: false, why: ["seen in only 4 frames"], score: 60, n: 8, speed: 10, r: [9, 7], first: "2026-12-28T08:00:00Z", last: "2026-12-28T10:00:00Z", run: "reports/a.json", strip: "a.png", ...x });
@@ -22,6 +22,10 @@ assert.deepEqual(ids({ state: "you" }), ["both", "ds-lead", "hand-By hand", "p-l
 assert.equal(total(pick(items, { state: "you", program: "all", days: 7 }, now)), 6);              // "By hand" counts twice
 assert.deepEqual(ids({ state: "watch" }), ["ds-held", "early", "p-held", "pending"]);              // months old, still listed
 assert.deepEqual(ids({ state: "filed" }), ["r1"]);
+const rep = (x) => tone(report({ id: "r", camera: "SOHO C2", r: [7, 6], ...x }));                       // an endorsed report has its own color until it is confirmed
+assert.equal(rep({ status: "submitted" }), "tone filed");
+assert.equal(rep({ status: "endorsed", endorsed_by: ["A"] }), "tone filed endorsed");
+assert.equal(rep({ status: "confirmed", endorsed_by: ["A"] }), "tone known");
 assert.equal(items.find((i) => i.id === "r1").href, "report.html?id=r1");                           // our own page; it links to the official report
 assert.deepEqual(ids({ state: "known" }), ["known"]);
 assert.deepEqual(ids({ state: "out" }), ["faded", "mine", "weak"]);

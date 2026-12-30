@@ -10,8 +10,8 @@ export const WATCH_H = 24;
 export const CAMS = { C2: "SOHO C2", C3: "SOHO C3", CCOR1: "CCOR-1", CCOR2: "CCOR-2" };
 export const ARCHIVES = { NEOWISE: "NEOWISE", ZTF: "ZTF", PS1: "Pan-STARRS", LEGACY: "Legacy Survey" };
 export const OPEN = ["you", "watch", "filed"];
-/** Color code, the same on every page (.tone in styles.css): red look now, amber to do, blue pending, violet with the experts, green known, grey ruled out. */
-export const tone = (i) => `tone ${i.state}${i.fresh ? " now" : ""}`;
+/** Color code, the same on every page (.tone in styles.css): red look now, amber to do, blue pending, violet with the experts, teal with the experts and endorsed by another hunter, green known, grey ruled out. */
+export const tone = (i) => `tone ${i.state}${i.fresh ? " now" : ""}${i.endorsed ? " endorsed" : ""}`;
 const RANK = { comets: 0, planets: 1, deepsky: 2 };
 const ms = (iso) => Date.parse(iso) || 0;
 const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
@@ -54,7 +54,7 @@ export function planet(i) {
 }
 
 export const report = (r) => ({ id: r.id, program: "comets", state: r.status === "confirmed" ? "known" : "filed", title: `${r.status === "confirmed" ? "" : "Possible "}${r.group ? `${r.group} ` : ""}comet`, at: ms(r.last), first: r.first, last: r.last, year: true,
-  href: `report.html?id=${encodeURIComponent(r.id)}`, pic: { kind: "img", src: r.image }, track: r.track, line: `${r.camera} · ${r.r[0]} → ${r.r[1]} R☉ · ${r.frames} frames · stacked ${r.sigma}σ`, tags: r.status === "submitted" ? [] : [r.status],
+  href: `report.html?id=${encodeURIComponent(r.id)}`, pic: { kind: "img", src: r.image }, track: r.track, line: `${r.camera} · ${r.r[0]} → ${r.r[1]} R☉ · ${r.frames} frames · stacked ${r.sigma}σ`, tags: [], endorsed: r.status !== "confirmed" && !!r.endorsed_by?.length,
   note: r.status === "confirmed" ? "Confirmed by the Sungrazer Project." : `Filed with the Sungrazer Project${r.endorsed_by?.length ? `, endorsed by ${r.endorsed_by.join(", ")}` : ""}. Waiting for confirmation.` });
 
 /** Work added by hand (config/open_items.json): it has no detection of its own. */
