@@ -6,7 +6,7 @@ appear as tabs on the site.
 | | CCOR-1 | CCOR-2 |
 |---|---|---|
 | Spacecraft | GOES-19 (geostationary) | SOLAR-1 / SWFO-L1 (Sun-Earth L1) |
-| Field used | 5-20 R☉ | 6.4-21.5 R☉ |
+| Field used | 5-20 R☉ | 6.4 R☉ to the corners (~26 R☉) |
 | Plate scale (pipeline frame) | 38.66″/px | 48.55″/px |
 | Cadence, delay | 15 min, ~15 min | 15 min, ~15 min |
 | Sungrazer camera name | `CCOR1` | `CCOR2` |
@@ -118,6 +118,13 @@ Several reports can be of one comet, and some of the 36 C2 reports are not comet
 the "of" numbers understate the share of real comets found. One of the two unreported C2 leads (2026-12-15
 01:26-03:48 UT, 9.3 sigma) is also in CCOR-2 on the predicted path (5.6 sigma, 12-14 15:30-00:15 UT). The other
 (2026-12-01 16:12 UT, 8.2 sigma) is not.
+
+**2026-12-29, faster in CCOR-2.** The Kracht comet of that day was filed at 16:10 UT and flagged here at 00:30; the Kreutz comet
+was in view from 02:45 and flagged at 15:15. Causes: the field was cut at 21.5 solar radii with a 12 px margin, and the stacked search
+only knew the Kreutz family. Now the whole picture is used (margin 4 px) and Kracht and Marsden are searched too. Replayed on the raw
+frames, the two are flagged in the frames of 14:30 and 05:30. A window every 4 h over 2026-12-06..28 gave four leads that match no
+report, all of 6.8-7.4 sigma and gone an hour later, so a lead under `sure_sigma` (7.6) now waits for a second run that finds the path
+in newer frames. Comets of no family (12-09, 12-29 03:30) are still only found once they show in single frames.
 
 What had been hiding comets in C2: the field was cut at 6.6 solar radii and the whole timestamp was boxed out,
 which is where winter Kreutz comets come in; and noise sized on 32 px tiles was too low in the bright corner

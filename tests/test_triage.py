@@ -152,3 +152,56 @@ def test_a_faint_star_in_some_frames_is_not_a_lead():
     assert not rides_with_stars({**c, "motion": {"vx_px_h": 3.28, "vy_px_h": 2.0}}, cal)
     assert not rides_with_stars({**c, "evidence": {"speed_vs_freefall": 0.6}}, cal)
     assert not rides_with_stars(c, None)
+
+
+def _kracht_2026_12_29():
+    """report_wm_20261229111031 (last position 15:30) and what CCOR-2 found again from 22:45 on, 4 px/h faster."""
+    rep = Report("report_wm_1", "/report/z", datetime(2026, 12, 29, tzinfo=timezone.utc), "CCOR2", "Potential Comet", None,
+                 [(13, 45, 229, 1079), (14, 0, 234, 1077), (14, 15, 239, 1076), (14, 30, 244, 1074), (14, 45, 249, 1072),
+                  (15, 0, 254, 1071), (15, 15, 259, 1069), (15, 30, 264, 1067)])
+    found = [("29T22:45", 222.18, 540.05), ("29T23:15", 228.86, 538.97), ("29T23:30", 232.9, 537.9), ("29T23:45", 235.94, 536.94),
+             ("30T00:00", 240.06, 535.71), ("30T00:15", 243.19, 534.64), ("30T00:30", 247.03, 534.15)]
+    return rep, [{"t": f"2026-12-{t}:14Z", "x": x, "y": y} for t, x, y in found]
+
+
+CCOR2_CAL = {"sun_center": [502.88, 524.46], "rsun_px": 20.28, "roll_used_deg": -0.28}
+
+
+def test_a_reported_comet_is_recognised_after_it_sped_up():
+    from hunter.triage import fallen_reports, late_reports
+    rep, pos = _kracht_2026_12_29()
+
+    def cls(p, r=rep):
+        e = {"id": "a", "instrument": "CCOR2", "class": "candidate", "look": True, "match": None}
+        late_reports([e], {"a": p}, [r])
+        fallen_reports([e], {"a": p}, {"a": CCOR2_CAL}, [r])
+        return e["class"]
+    assert cls(pos) == "reported"
+    assert cls([{**p, "y": p["y"] + 14} for p in pos]) == "candidate"               # beside the path
+    assert cls([{**p, "x": p["x"] - 14} for p in pos]) == "candidate"               # another member, an hour behind on the same path
+    back = [{**p, "x": q["x"], "y": q["y"]} for p, q in zip(pos, reversed(pos))]
+    assert cls(back) == "candidate"                                                  # going the other way
+
+
+def test_an_object_keeps_the_positions_of_all_its_runs():
+    from hunter.triage import merge_positions
+    p = [{"t": f"2026-12-29T{h:02d}:00:00Z", "x": 10.0 * h, "y": 5.0} for h in range(10)]
+    assert len(merge_positions([p[:6], p[3:9]])) == 9
+    assert len(merge_positions([p[:6], [{**q, "x": q["x"] + 40} for q in p[3:9]]])) == 6      # same id, another track
+
+
+def test_runs_every_20_minutes_are_thinned_to_hourly(tmp_path):
+    from datetime import timedelta
+    from hunter.store import thin_reports
+    d = tmp_path / "reports" / "CCOR2"
+    d.mkdir(parents=True)
+    now = datetime.now(timezone.utc)
+    names = {}
+    for i in range(0, 72):
+        end = now - timedelta(minutes=20 * i)
+        cs = [{"id": "known", "class": "known"}] + ([{"id": "once", "class": "candidate", "tier": "strong"}] if i == 52 else [])
+        names[i] = d / f"CCOR2-{end:%Y%m%dT%H%MZ}.json"
+        names[i].write_text(json.dumps({"window": {"end": f"{end:%Y-%m-%dT%H:%M:%SZ}"}, "candidates": cs}))
+    thin_reports(tmp_path)
+    assert all(names[i].exists() for i in range(36)) and names[52].exists()
+    assert 36 + 12 <= len(list(d.glob("*.json"))) <= 36 + 15

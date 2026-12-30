@@ -58,12 +58,39 @@ def rebuild_index(root: Path) -> dict:
     return index
 
 
-def thin_reports(root: Path, full_days: float = 3.0, every_h: float = 3.5) -> int:
-    """The hunt runs hourly over an 8 h window, so neighbouring reports mostly
-    repeat each other. After ``full_days`` keep one per ``every_h`` hours and
-    camera, plus every run that saw a reported, known or stacked object."""
-    now = datetime.now(timezone.utc)
+HOURLY_AFTER_H = 12.0
+
+
+def _thin_to_hourly(root: Path, now: datetime, every_h: float = 0.9) -> int:
     removed = 0
+    for inst_dir in (root / "reports").glob("*"):
+        last, have = None, set()
+        for p in sorted(inst_dir.glob("*.json")):
+            try:
+                rep = json.loads(p.read_text())
+                end = parse_iso(rep["window"]["end"])
+                finds = {c.get("id") for c in rep.get("candidates", []) if c.get("class") != "candidate" or c.get("stacked")
+                         or c.get("method") == "stacked" or c.get("tier") == "strong"}
+            except (ValueError, KeyError):
+                continue
+            if now - end <= timedelta(hours=HOURLY_AFTER_H):
+                break
+            if last is not None and (end - last).total_seconds() < every_h * 3600.0 and finds <= have:
+                p.unlink()
+                removed += 1
+            else:
+                last, have = end, finds
+    return removed
+
+
+def thin_reports(root: Path, full_days: float = 3.0, every_h: float = 3.5) -> int:
+    """The hunt runs every 20 minutes over an 8 h window, so neighbouring reports
+    mostly repeat each other. After ``HOURLY_AFTER_H`` keep about one an hour,
+    and drop a run in between only if the hourly one before it lists every find
+    it has. After ``full_days`` keep one per ``every_h`` hours and camera, plus
+    every remaining run that saw a reported, known or stacked object."""
+    now = datetime.now(timezone.utc)
+    removed = _thin_to_hourly(Path(root), now)
     for inst_dir in (Path(root) / "reports").glob("*"):
         last = None
         for p in sorted(inst_dir.glob("*.json")):

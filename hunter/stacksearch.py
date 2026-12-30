@@ -61,6 +61,7 @@ class StackHit:
     streak: float               # brightness along the worst line through the dot / the dot itself (0 = point, 1 = line)
     group: str = "Kreutz"
     offset: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)   # px, px, px/h, px/h from the catalogued orbit
+    confirmed: bool = False     # set by update_watch: an earlier run had this path, and it goes on in newer frames
 
 
 def _clean_cube(stack: FrameStack, dets: Sequence[Detections] | None, clutter: np.ndarray | None,
@@ -303,7 +304,8 @@ def update_watch(previous: Sequence[dict], hits: Sequence[StackHit], stack: Fram
         f = h.frames[::4] if len(h.frames) >= 8 else h.frames
         t = [stack.times[int(k)].timestamp() for k in f]
         e = {"t": t, "x": [round(float(h.x[k]), 1) for k in f], "y": [round(float(h.y[k]), 1) for k in f],
-             "best": round(float(h.s), 2), "runs": 1, "end": end}
+             "best": round(float(h.s), 2), "runs": 1, "end": end,
+             "since": stack.times[int(h.frames[-1])].timestamp()}       # newest frame on the path when it was first seen
         for i, w in enumerate(old):
             lo, hi = max(t[0], w["t"][0]), min(t[-1], w["t"][-1])
             if i in used or hi - lo < 3600.0:
@@ -313,9 +315,12 @@ def update_watch(previous: Sequence[dict], hits: Sequence[StackHit], stack: Fram
             if float(np.median(d)) < tol_px:
                 used.add(i)
                 e["best"] = max(e["best"], w["best"])
+                e["since"] = min(e["since"], w.get("since", e["since"]))
                 e["runs"] = w["runs"] + (1 if end - w["end"] >= 1800.0 else 0)      # the same frames again are no new sighting
                 break
         out.append(e)
+        # Noise is found again in the same old frames; a comet is also there in the new ones.
+        h.confirmed = stack.times[int(h.frames[-1])].timestamp() - e["since"] >= p.confirm_min * 60.0
         if e["runs"] >= 2 and e["best"] >= p.watch_best_sigma:
             early.append((h, e["runs"]))
     out += [w for i, w in enumerate(old) if i not in used]

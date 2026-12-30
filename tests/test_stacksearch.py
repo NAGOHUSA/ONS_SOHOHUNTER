@@ -89,6 +89,7 @@ def test_early_watch_needs_the_same_path_in_a_later_run():
     assert not SS.update_watch(w, [_faint(8, 5.9)[1]], st, p)[1]            # same frames again
     st2, h2 = _faint(9, 5.6)
     assert [n for _, n in SS.update_watch(w, [h2], st2, p)[1]] == [2]
+    assert h2.confirmed and not h.confirmed                                 # goes on in frames an hour newer
     st3, h3 = _faint(9, 5.6, x0=430.0)
     assert not SS.update_watch(w, [h3], st3, p)[1]                          # another path
     st4, h4 = _faint(9, 5.3)

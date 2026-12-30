@@ -29,7 +29,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  WAIT_MINUTES: "60"          # hunt every hour (Greg, 2026-12-17); deep-sky keeps its 3 h pace below
+  WAIT_MINUTES: "20"          # hunt every 20 min (Greg, 2026-12-29: be first; NOAA posts a frame every 15 min); the others keep their pace below
   STOP_AFTER: "2027-12-31"     # stops itself after this date (UTC) unless extended
   GH_TOKEN: ${{ github.token }}
   REPO: ${{ github.repository }}

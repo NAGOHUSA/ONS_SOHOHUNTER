@@ -77,7 +77,7 @@ INSTRUMENTS: dict[str, Instrument] = {
                         source="ccor_swpc", marker=False, pad_top=32, native=(1024, 960), observer_fraction=1.0,
                         horizons_center="500@-160133", horizons_fallback="500@399", moon=True,
                         report_size="2048x1920 (CCOR1)", report_scale=2.0),
-    "CCOR2": Instrument("CCOR2", 48.5468, (502.6, 524.7), 6.4, 21.5, 15.0, label="SOLAR-1 CCOR-2", pylon=(0.0, 30.0),
+    "CCOR2": Instrument("CCOR2", 48.5468, (502.6, 524.7), 6.4, 33.0, 15.0, label="SOLAR-1 CCOR-2", pylon=(0.0, 30.0),
                         source="ccor_swpc", marker=False, pad_top=32, native=(1024, 960), observer_fraction=0.99,
                         horizons_center="500@-231", horizons_fallback="500@-21",
                         report_size="2048x1920 (CCOR1)", report_scale=2.0),
@@ -168,6 +168,10 @@ class StackSearchParams:
     watch_best_sigma: float = 5.5   # ...and one of them this much
     watch_hours: float = 3.2        # forget a path not seen again for this long
     max_early: int = 2
+    # A lead weaker than this waits until a later run finds the same path in newer frames. Off at 0. On 136 CCOR-2
+    # windows of 2026-12-06..28 all four leads that were no comet had 6.8-7.4 sigma and were gone an hour later.
+    sure_sigma: float = 0.0
+    confirm_min: float = 25.0       # how much newer the newest frame on the path must be
     # Search by velocity field (hunter/fieldsearch.py) instead of along single orbits. Used where ``field`` is on.
     field: bool = False
     full_res: bool = False          # use the camera's own resolution (CCOR frames that carry a full-size copy)
@@ -203,8 +207,8 @@ INSTRUMENT_DEFAULTS: dict[str, dict[str, dict[str, Any]]] = {
     # reversed-motion control stays at or below 5.4 (16 windows, 2026-12-14..21), so 9 sigma came down to 7.
     "CCOR1": {"detect": {"edge_erode": 12, "k_detect": 5.0}, "track": {"min_points": 6},
               "stacked": {"enabled": True, "min_sigma": 7.0, "strong_sigma": 7.0}},
-    "CCOR2": {"detect": {"edge_erode": 12, "k_detect": 5.0}, "track": {"min_points": 6},
-              "stacked": {"enabled": True, "watch_sigma": 5.8, "watch_best_sigma": 6.2, "field": True, "full_res": True, "psf_sigma": 0.8, "bg_sigma": 3.5,
+    "CCOR2": {"detect": {"edge_erode": 4, "k_detect": 5.0}, "track": {"min_points": 6},
+              "stacked": {"enabled": True, "watch_sigma": 5.8, "watch_best_sigma": 6.2, "sure_sigma": 7.6, "field": True, "full_res": True, "groups": ("Kreutz", "Kracht", "Marsden"), "psf_sigma": 0.8, "bg_sigma": 3.5,
                           "min_frames": 10, "min_sigma": 6.7, "strong_sigma": 6.7, "max_threshold": 7.2, "keep_sigma": 4.7}},
 }
 
