@@ -76,7 +76,9 @@ def triage(c: dict[str, Any], strip: Path | None) -> dict[str, Any]:
     """``{"look": bool, "why": [reasons against]}``"""
     if c.get("method") == "stacked":            # had to pass its own, stricter tests to be listed at all
         if c.get("early"):
-            return {"look": False, "why": [f"early watch: same faint path in {c['early']} hourly runs, too weak to report yet"]}
+            return {"look": False, "why": [f"early watch: same faint path in {c['early']} runs, too weak to report yet"]}
+        if "unconfirmed" in c.get("flags", ()):
+            return {"look": False, "why": ["faint path, waiting for newer frames to confirm it"]}
         if c["tier"] != "strong":
             return {"look": False, "why": ["adds up to a dot, but only just stronger than luck can make"]}
         return {"look": True, "why": []}
@@ -191,6 +193,109 @@ def late_reports(entries: list[dict[str, Any]], positions: dict[str, list[dict]]
     return n
 
 
+G_RSUN_H2 = 5.104       # solar gravity at 1 solar radius, in solar radii per hour squared
+JOIN_GAP_H = 16.0       # middle of the report to middle of the track
+JOIN_MISS = (0.20, 0.55)   # solar radii: allowed miss with perfect speeds, and at most
+
+
+def same_fall(rep: tuple, trk: tuple, noise: tuple[float, float]) -> float | None:
+    """Can two short stretches of path, hours apart, be one falling body? ``rep`` and ``trk`` are (hours, u, v)
+    with the Sun at the origin, in solar radii; ``noise`` is the position error of each.
+
+    A sungrazer speeds up a lot in a few hours, so running a straight line on misses it (CCOR-2 Kracht comet of
+    2026-12-29: reported at 10.5 px/h, found again 7 h later at 14.7). But gravity leaves little freedom: as seen
+    on the sky the pull points exactly at the Sun and is never stronger than at the distance seen. So the way in
+    between must match the mean of the two speeds, and the change of speed must be a pull towards the Sun.
+    Returns the miss as a share of what is allowed (<= 1 is a match), or None."""
+    mid, pos, vel, err = [], [], [], []
+    for (t, u, v), sig in zip((rep, trk), noise):
+        t = np.asarray(t, float)
+        span = float(np.ptp(t))
+        if len(t) < 3 or span < 0.45:
+            return None
+        m, xy = t.mean(), np.column_stack([u, v]).astype(float)
+        (vx, vy), (x, y) = np.polyfit(t - m, xy, 1)
+        mid.append(m); pos.append(np.array([x, y])); vel.append(np.array([vx, vy]))
+        err.append(sig / math.sqrt(float(((t - m) ** 2).sum())))
+    gap = mid[1] - mid[0]
+    if not 1.0 <= abs(gap) <= JOIN_GAP_H:
+        return None
+    ev = math.hypot(*err)
+    miss = float(np.hypot(*(pos[1] - pos[0] - gap * (vel[0] + vel[1]) / 2.0)))
+    allowed = min(JOIN_MISS[0] + 0.5 * abs(gap) * ev, JOIN_MISS[1])
+    here = (pos[0] + pos[1]) / 2.0
+    r = float(np.hypot(*here))
+    acc, g = (vel[1] - vel[0]) / gap, G_RSUN_H2 / r ** 2
+    slack = 0.25 * g + 2.0 * ev / abs(gap)
+    pull = -float(acc @ here) / r
+    side = abs(float(acc[0] * here[1] - acc[1] * here[0])) / r
+    if miss > allowed or not -slack <= pull <= 1.3 * g + slack or side > slack:
+        return None
+    return miss / allowed
+
+
+def _report_rows(rep) -> np.ndarray:
+    """(hours, x, y) of a filed report in the pipeline's pixels for its camera."""
+    from .catalog.sungrazer import to_pipeline_xy
+    if rep.camera.startswith("CCOR"):
+        rep.size = 2048                          # the listing omits the size; CCOR reports are measured on the full frame
+    rows, prev = [], None
+    for h, mi, x, y in rep.frames:
+        t = rep.date + timedelta(hours=h, minutes=mi)
+        while prev is not None and t < prev:     # positions that run past midnight keep the first day's date
+            t += timedelta(days=1)
+        prev = t
+        rows.append((t.timestamp() / 3600.0, *to_pipeline_xy(rep, x, y, rep.camera)))
+    return np.array(rows)
+
+
+def _set_reported(e: dict[str, Any], rep) -> None:
+    from .catalog.sungrazer import SITE
+    e["class"] = "reported"
+    e["match"] = {"name": f"{rep.sighting or 'Report'} ({rep.group or 'group not stated'})", "kind": "report",
+                  "ref": SITE + rep.path, "note": rep.rid}
+
+
+def fallen_reports(entries: list[dict[str, Any]], positions: dict[str, list[dict]], cals: dict[str, dict], reports) -> int:
+    """Second look for reports ``late_reports`` could not reach: hours earlier or later, or filed from another
+    camera. Everything is compared around the Sun, in solar radii (see ``same_fall``)."""
+    by_cam: dict[str, dict] = {}
+    for e in entries:                            # entries are newest runs last; any calibration of the camera will do
+        if cals.get(e["id"]):
+            by_cam[e["instrument"]] = cals[e["id"]]
+    paths = []
+    for rep in reports:
+        cal = by_cam.get(rep.camera)
+        if rep.date is None or cal is None or rep.sighting == "Retracting Report" or len(rep.frames) < 3:
+            continue
+        rows = _report_rows(rep)
+        paths.append((rep, (rows[:, 0], *sky_rsun(cal, rows[:, 1], rows[:, 2])), 0.8 / cal["rsun_px"]))
+    n = 0
+    for e in entries:
+        pos, cal = positions.get(e["id"], ()), cals.get(e["id"])
+        if e["class"] != "candidate" or not cal or len(pos) < 5:
+            continue
+        t, x, y = _path(pos)
+        trk = (t, *sky_rsun(cal, x, y))
+        fits = [(m, rep) for rep, p, sig in paths if (m := same_fall(p, trk, (sig, 0.6 / cal["rsun_px"]))) is not None]
+        if fits:
+            _set_reported(e, min(fits, key=lambda q: q[0])[1])
+            n += 1
+    return n
+
+
+def merge_positions(runs: list[list[dict]], tol_px: float = 5.0) -> list[dict]:
+    """All positions of one object over the runs that saw it, best run first. The best-scoring run can be hours
+    old, while the comet is still being followed: comparing only that run's stretch missed the CCOR-1 twin of
+    2026-12-29. A run whose shared frames disagree (an id used twice) is left out."""
+    out = {p["t"]: p for p in runs[0]} if runs else {}
+    for r in runs[1:]:
+        same = [math.hypot(p["x"] - out[p["t"]]["x"], p["y"] - out[p["t"]]["y"]) for p in r if p["t"] in out]
+        if len(same) >= 2 and float(np.median(same)) <= tol_px:
+            out.update({p["t"]: p for p in r if p["t"] not in out})
+    return [out[t] for t in sorted(out)]
+
+
 def write_back(root: Path, listed: list[dict[str, Any]]) -> dict[str, dict]:
     """Put matches found for the list into the run reports as well, so the run
     menu, the status page and the alert stop counting a reported comet as
@@ -267,6 +372,7 @@ def build_detections(root: Path, days: float = 30.0, reports=(), check=None) -> 
     best: dict[str, dict[str, Any]] = {}
     matched: dict[str, tuple[str, dict]] = {}
     runs: dict[str, int] = {}
+    seen: dict[str, list[tuple[float, list[dict]]]] = {}
     for p in sorted((root / "reports").glob("*/*.json")):
         try:
             rep = json.loads(p.read_text())
@@ -276,6 +382,7 @@ def build_detections(root: Path, days: float = 30.0, reports=(), check=None) -> 
                 if c["class"] == "candidate" and c["tier"] == "weak":
                     continue
                 runs[c["id"]] = runs.get(c["id"], 0) + 1
+                seen.setdefault(c["id"], []).append((c["score"], c.get("positions", [])))
                 if c["class"] != "candidate":
                     matched[c["id"]] = (c["class"], c["match"])
                 if c["id"] not in best or c["score"] > best[c["id"]]["score"]:
@@ -301,9 +408,12 @@ def build_detections(root: Path, days: float = 30.0, reports=(), check=None) -> 
                     "strip": strip if strip and (root / "strips" / strip).exists() else None,
                     "run": c["_run"], "runs": runs[cid], "look": t["look"], "why": t["why"]})
     pos = {cid: c.get("positions", []) for cid, c in best.items()}
+    whole = {cid: merge_positions([q for _, q in sorted(v, key=lambda s: -s[0])]) for cid, v in seen.items()}
+    cals = {cid: c["_cal"] for cid, c in best.items() if c.get("_cal")}
     if reports:
-        late_reports(out, pos, reports)
-    link_cameras(out, pos, {cid: c["_cal"] for cid, c in best.items() if c.get("_cal")})
+        late_reports(out, whole, reports)
+        fallen_reports(out, whole, cals, reports)
+    link_cameras(out, whole, cals)
     if check:
         try:
             log.info("follow-up scan: %s", check(out, pos))

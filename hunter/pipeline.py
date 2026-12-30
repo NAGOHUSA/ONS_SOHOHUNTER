@@ -217,6 +217,9 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
                     c["early"] = early[id(h)]
                     c["tier"] = "possible"
                     c["flags"].append("early_watch")
+                elif h.s < cfg.stacked.sure_sigma and not h.confirmed:
+                    c["tier"], c["score"] = "possible", min(c["score"], cfg.score.strong - 1.0)     # below any confirmed run
+                    c["flags"].append("unconfirmed")
                 hit = match_known([stack.times[int(f)] for f in h.frames], h.x[h.frames], h.y[h.frames], known, tol_known)
                 if hit:
                     obj, sep = hit

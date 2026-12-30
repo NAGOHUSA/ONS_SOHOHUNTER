@@ -57,7 +57,7 @@ def comets(det: dict, now: datetime) -> tuple[list[dict], int]:
                 faded += 1
             else:
                 out.append({**base, "owner": "auto", "title": f"Faint path in {cam}, on watch",
-                            "why": f"The same path turned up in {_plural(d['early'], 'hourly scan')}, still too weak to report.",
+                            "why": f"The same path turned up in {_plural(d['early'], 'scan')}, still too weak to report.",
                             "action": "Nothing yet. If later scans don't make it stronger within a day, it is closed."})
     return out, faded
 

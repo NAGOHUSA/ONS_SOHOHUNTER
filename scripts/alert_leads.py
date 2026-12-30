@@ -66,7 +66,7 @@ def compose(leads: list[tuple[str, dict]]) -> list[tuple[str, str]]:
             text = (f"**Unreported comet lead in {d['instrument']}. Please look now, other hunters see the same pictures.** {odds}\n\n"
                     f"{link}\n\n{STEPS}\n\nThis is an unconfirmed lead until Sungrazer confirms it.")
         else:
-            text = (f"The same faint path has come back in {d['early']} hourly runs of {d['instrument']}. It is too weak to report yet "
+            text = (f"The same faint path has come back in {d['early']} runs of {d['instrument']}. It is too weak to report yet "
                     f"(about 1 in 7 of these turns out to be a comet), but have a look and be ready: a second alert follows if it gets stronger.\n\n{link}")
         out.append((f"{lv}: {d['id']}", text))
     return out

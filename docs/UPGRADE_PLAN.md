@@ -514,3 +514,9 @@ ready-written e-mails. The old advice to ask on ExoFOP is gone (closed to unpubl
 **2026-12-28, Planet Hunter gate 6.** The dip in Team up (TIC 49824041) is two stars, measured by Gaia DR4. Every dip that would be kept is now looked up there.
 
 **2026-12-28, Planet Hunter gate 7.** The first lead after gate 6 was already on ExoFOP with a rough period. Community entries on the same star now match within 2% or without a period.
+
+**2026-12-29, faster comet alerts.** Greg wants to be first, and that day's Kracht comet came up as unreported 8 hours after it was filed. (1) `timer.yml` ticks every
+20 minutes (was 60); NOAA posts a CCOR frame every 15 minutes, about 13 minutes late. Runs older than 12 h are thinned to about one an hour (`hunter/store.py`)
+and `hunt.yml` keeps only the 6 newest data caches. (2) CCOR-2 searches the whole picture and the Kracht and Marsden families; see `docs/CCOR.md`.
+(3) Matching: a comet's positions are taken from all runs that saw it, not only the best one, and `same_fall` in `hunter/triage.py` ties a report to a track up to
+16 h away or on another camera by checking that the change of speed is the Sun's pull.

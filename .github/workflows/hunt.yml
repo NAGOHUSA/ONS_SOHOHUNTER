@@ -145,6 +145,17 @@ jobs:
               urllib.request.urlopen(req, timeout=15)
           PY
 
+      # Every run saves data/ and the camera frames (several hundred MB) under a new key, and GitHub drops the least
+      # used caches of the whole repository above 10 GB. With a run every 20 minutes that would soon hit the others.
+      - name: Drop old copies of the data cache
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list -R "$GITHUB_REPOSITORY" --key hunter-data- --sort created_at --order desc -L 100 --json id --jq '.[6:][].id' |
+            while read -r id; do gh cache delete "$id" -R "$GITHUB_REPOSITORY" || true; done
+
       # GitHub disables scheduled workflows in public repos after 60 days without repository
       # activity. This pipeline commits nothing, so it re-enables itself on every run instead.
       - name: Keep the schedule alive
