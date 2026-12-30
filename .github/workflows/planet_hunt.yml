@@ -51,12 +51,11 @@ jobs:
           case "$STARS" in (*[!0-9]*|'') echo "::error::stars must be a number"; exit 1;; esac
           python -m pipeline.planets.run scan --data data/planets --run-dir _planets_run --stars "$STARS" --max-minutes 40 | tee scan.log
           tail -1 scan.log >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      # Handed to the next job through the Actions cache, not as an artifact: those can be downloaded by anyone.
+      - uses: actions/cache/save@v5
         with:
-          name: planets-run
           path: _planets_run
-          retention-days: 3
-          if-no-files-found: error
+          key: planets-run-${{ github.run_id }}-${{ github.run_attempt }}
 
   publish:
     needs: scan
@@ -66,7 +65,6 @@ jobs:
       contents: read
       pages: write
       id-token: write
-      actions: write         # delete the run artifact below
     concurrency:
       group: site
       cancel-in-progress: false
@@ -76,10 +74,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup                 # restores the newest data/
-      - uses: actions/download-artifact@v4
+      - uses: actions/cache/restore@v5
         with:
-          name: planets-run
           path: _planets_run
+          key: planets-run-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: planets-run-${{ github.run_id }}-
+          fail-on-cache-miss: true
       - name: Merge into the registry
         run: python -m pipeline.planets.run merge --data data/planets --run-dir _planets_run --public data/public/planets.json
       - name: Alert the owner to a new lead
@@ -100,11 +100,3 @@ jobs:
         with:
           members-bucket: ${{ vars.MEMBERS_BUCKET }}
           pages: ${{ vars.PUBLISH_PAGES || 'true' }}
-      # Anyone with a GitHub account can download artifacts of a public repository, and this one names the stars.
-      - name: Remove the run artifact
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name=="planets-run") | .id')
-          for id in $ids; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"; done

@@ -262,3 +262,25 @@ a.det:hover { text-decoration: none; border-color: var(--k); }
 .pl.tone { border-color: color-mix(in srgb, var(--k) 45%, transparent); } .cand.tone .score { --c: var(--k); } .cand.tone:hover, .pl.tone:hover { border-color: var(--k); }
 .cand.tone.sel, .pl.tone[aria-current="true"] { border-color: var(--k); box-shadow: inset 0 0 0 1px var(--k), inset 4px 0 0 var(--k); background: color-mix(in srgb, var(--k) 24%, var(--panel)); }
 .chip.tone { color: var(--ink); } .chip.tone b { color: var(--k); } .chip.tone[aria-pressed="true"] { background: color-mix(in srgb, var(--k) 26%, var(--panel)); border-color: var(--k); }
+
+/* Free accounts (the server adds data-level): the picture viewer without the hunting tools. The data is cut on the server; this only tidies the page. */
+.free-note { margin: 0; padding: 10px 16px; background: var(--panel2); border-bottom: 1px solid var(--line2); text-align: center; }
+[data-level="free"] :is(.side, #toolMeasure, #measureCard, #hud, #overlays, #authBtn) { display: none !important; }
+body[data-level="free"]:not(.ds) > .layout { grid-template-columns: minmax(0, 860px); justify-content: center; }
+
+/* ---- one filed report (report.html) ---- */
+.crumbs { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--mute); }
+.rep .head { align-items: center; } .rep .head p { overflow-wrap: anywhere; } .rep h2 { display: block; font-size: 16px; margin: 0; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.steps li { border-top: 3px solid var(--line2); padding: 8px 4px 0; color: var(--mute); font-size: 13px; } .steps li.on { border-color: var(--green); color: var(--ink); }
+.steps b { display: block; } .steps li.on b::before { content: "✓ "; color: var(--green); } .steps span { color: var(--mute); }
+.rep-cols { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); gap: 14px; align-items: start; } .rep-cols[hidden] { display: none; }
+.rep-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; } .rep-cols > * { min-width: 0; margin: 0; } .rep-cols figure img { width: 100%; border-radius: 8px; display: block; }
+.viewer { display: flex; flex-direction: column; gap: 10px; } .viewer .seg { overflow-x: auto; max-width: 100%; }
+.screen { position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--line2); background: #05070b; } .screen canvas { display: block; width: 100%; height: auto; cursor: crosshair; } .screen canvas:focus-visible { outline: 2px solid var(--amber); outline-offset: -2px; }
+.ctl { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 13px; color: var(--mute); } .ctl label { display: inline-flex; align-items: center; gap: 6px; } .ctl label[hidden] { display: none; } .ctl #play { min-width: 78px; } .ctl input[type="range"] { width: 92px; accent-color: var(--amber); } .ctl input[type="checkbox"] { accent-color: var(--amber); }
+.checks { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; } .checks li { display: grid; grid-template-columns: 24px 1fr; gap: 10px; --k: var(--mute); } .checks li.good { --k: var(--green); } .checks li.care { --k: var(--amber); }
+.checks i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 13px system-ui; color: var(--k); border: 1px solid var(--k); } .checks b { font-size: 14px; } .checks small { color: var(--k); margin-left: 8px; font-size: 12px; } .checks p { margin: 1px 0 0; font-size: 13px; color: var(--mute); }
+#chart { margin-top: 10px; } #chart svg { display: block; width: 100%; height: auto; } #chart text { fill: var(--mute); font: 12px system-ui; } #chart .gl { stroke: var(--line); } #chart .each { fill: var(--blue); opacity: .45; } #chart .sum { fill: none; stroke: var(--amber); stroke-width: 2.5; } #chart circle { fill: var(--amber); } #chart [data-k] { cursor: pointer; } #chart [data-k].on circle { r: 7px; fill: #fff; } #chart .luck { stroke: var(--red); stroke-dasharray: 6 5; } #chart .luckT { fill: var(--red); }
+.scroll { overflow: auto; max-height: 430px; margin-top: 8px; } #frames th { position: sticky; top: 0; background: var(--panel); } #frames tbody tr { cursor: pointer; } #frames tr:hover td { background: var(--panel2); } #frames tr.on td { background: color-mix(in srgb, var(--amber) 16%, var(--panel)); } #frames td { white-space: nowrap; }
+@media (max-width: 980px) { .rep-cols { grid-template-columns: minmax(0, 1fr); } } @media (max-width: 600px) { .steps { grid-template-columns: 1fr 1fr; } .rep .kv { grid-template-columns: 1fr 1fr; } }

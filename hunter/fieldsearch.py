@@ -36,7 +36,7 @@ from . import geometry as G
 from .config import StackSearchParams
 from .imaging import load_full
 from .preprocess import FrameStack, noise_map, temporal_noise
-from .stacksearch import StackHit, _clean_cube, _distinct, _streakiness
+from .stacksearch import StackHit, _clean_cube, _distinct, _streakiness, mark_specks, without_specks
 
 
 class _Orbit:
@@ -169,8 +169,8 @@ def _scan(cube: np.ndarray, wt: np.ndarray, hours: np.ndarray, tiles, size: int,
 
 
 def full_cube(stack: FrameStack, paths: Sequence[Path], usable: np.ndarray, box: tuple[int, int, int, int],
-              p: StackSearchParams) -> tuple[np.ndarray, np.ndarray] | None:
-    """Significance cube at the camera's own resolution for ``box`` (x0, y0,
+              p: StackSearchParams) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """Significance cube, weights and specks at the camera's own resolution for ``box`` (x0, y0,
     x1, y1 in pipeline pixels), or ``None`` if a frame has no full-size copy
     (cached by an older version, local fixtures)."""
     x0, y0, x1, y1 = box
@@ -188,10 +188,13 @@ def full_cube(stack: FrameStack, paths: Sequence[Path], usable: np.ndarray, box:
         r = np.where(sky[k], a[k] - med, 0.0).astype(np.float32)
         a[k] = ndi.gaussian_filter(r, p.psf_sigma) - ndi.gaussian_filter(r, p.bg_sigma)
     floor = temporal_noise(a, sky, 4.0)
+    specks = np.zeros(a.shape, bool)
     for k in range(stack.n):
-        a[k] = np.clip(a[k] / np.maximum(noise_map(a[k], sky[k], 64), floor), -p.clip, p.clip)
+        a[k] /= np.maximum(noise_map(a[k], sky[k], 64), floor)
+        specks[k] = mark_specks(a[k], p)
+        np.clip(a[k], -p.clip, p.clip, out=a[k])
     a[wt == 0] = 0.0
-    return a, wt
+    return a, wt, specks
 
 
 def field_search(stack: FrameStack, corridors: Sequence[G.Corridor], cam: G.Camera, sun: G.SunState, p: StackSearchParams,
@@ -201,7 +204,12 @@ def field_search(stack: FrameStack, corridors: Sequence[G.Corridor], cam: G.Came
     full-resolution frames it needs are not there. ``sky`` (from
     ``freefall.star_free_sky``) replaces the frames read here."""
     if sky is None:
+<<<<<<< HEAD
         cube, wt = _clean_cube(stack, dets, clutter, p)
+=======
+        specks = np.zeros(stack.data.shape, bool)
+        cube, wt = _clean_cube(stack, dets, clutter, p, specks=specks)
+>>>>>>> claude/any-path-ccor1
         h, w = stack.fov.shape
         yy, xx = np.mgrid[0:h, 0:w]
         inner = cam.radius_rsun(xx, yy, sun.rsun_arcsec) < stack.instrument.inner_rsun + p.inner_margin_rsun
@@ -210,7 +218,11 @@ def field_search(stack: FrameStack, corridors: Sequence[G.Corridor], cam: G.Came
     raw: dict[bool, list] = {False: [], True: []}
     k, off, ox, oy = 1.0, 0.0, 0, 0
     if sky is not None:
+<<<<<<< HEAD
         cube, wt, (ox, oy) = sky
+=======
+        cube, wt, specks, (ox, oy) = sky
+>>>>>>> claude/any-path-ccor1
         k, off = 2.0, 0.5
     elif p.full_res:
         if not paths:
@@ -231,7 +243,7 @@ def field_search(stack: FrameStack, corridors: Sequence[G.Corridor], cam: G.Came
         full = full_cube(stack, paths, wt, box, p)
         if full is None:
             return None
-        cube, wt = full
+        cube, wt, specks = full
         k, off = 2.0, 0.5                       # centre of binned pixel q lies at 2q + 0.5
     fov = wt.any(axis=0)
     size = int(p.tile_px * k)
@@ -257,6 +269,10 @@ def field_search(stack: FrameStack, corridors: Sequence[G.Corridor], cam: G.Came
             f = np.array([i for i in np.nonzero(on)[0] if wt[i, yi[i], xi[i]] > 0])
             if len(f) < p.min_frames:
                 continue
+            s, keep = without_specks(s, cube[f, yi[f], xi[f]], specks[f, yi[f], xi[f]], p)
+            if s < p.keep_sigma:
+                continue
+            f = f[keep]
             vals = cube[f, yi[f], xi[f]]
             pos = float((vals > 0).mean())
             streak = _streakiness(cube, wt, px, py, f)

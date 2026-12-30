@@ -15,9 +15,10 @@ from hunter.sources.base import FrameRef
 from hunter.timeutil import iso, parse_iso
 from hunter.triage import triage
 
+CAM = sys.argv[3]
 day, step = parse_iso(sys.argv[1] + "T00:00:00Z"), float(sys.argv[2])
 src = get_source("ccor_swpc", HttpClient("ONS_SOHOHUNTER/2.0"), root=None)
-refs = src.list_frames("CCOR2", day - timedelta(hours=9.1), day + timedelta(hours=24.1))
+refs = src.list_frames(CAM, day - timedelta(hours=9.1), day + timedelta(hours=24.1))
 def get(r):
     try: return r.time, src.fetch(r, Path("fr"))
     except Exception as e: print("skip", r.name, e); return None
@@ -48,7 +49,7 @@ while t < day + timedelta(hours=24):
     if len(S) >= 12:
         t0 = time.time(); side.clear(); st = Path("strips"); st.mkdir(exist_ok=True)
         try:
-            rep = run_window("CCOR2", [FrameRef("CCOR2", q, p.name, "") for q, p in S], [p for _, p in S], cfg, strips_dir=st, providers=[BrightStarProvider()], watched=watched, previous=prev).report
+            rep = run_window(CAM, [FrameRef(CAM, q, p.name, "") for q, p in S], [p for _, p in S], cfg, strips_dir=st, providers=[BrightStarProvider()], watched=watched, previous=prev).report
             watched, prev = (rep['stacked_search'] or {}).get('watch', []), rep['candidates']
         except Exception as e:
             print(iso(t), "failed", repr(e), flush=True); t += timedelta(hours=step); continue
@@ -59,8 +60,8 @@ while t < day + timedelta(hours=24):
             if c["look"] or "unconfirmed" in c["flags"]:
                 a, b = parse_iso(c["positions"][0]["t"]) - timedelta(hours=2), t
                 Q = [(q, p) for q, p in F if a <= q <= b]
-                ps = [p for _, p in Q]; g = header_geometry(ps, INSTRUMENTS["CCOR2"])
-                m = FU.measure(build_stack(ps, [q for q, _ in Q], INSTRUMENTS["CCOR2"], g["rsun_arcsec"], for_instrument(cfg, "CCOR2").detect, g), c["positions"], for_instrument(cfg, "CCOR2"))
+                ps = [p for _, p in Q]; g = header_geometry(ps, INSTRUMENTS[CAM])
+                m = FU.measure(build_stack(ps, [q for q, _ in Q], INSTRUMENTS[CAM], g["rsun_arcsec"], for_instrument(cfg, CAM).detect, g), c["positions"], for_instrument(cfg, CAM))
                 c["followup"] = {**m, "why": FU.verdict(m, c.get("method") == "stacked")}
             cs.append(c)
         out.append({"end": iso(t), "last": rep["window"]["end"], "sec": round(time.time() - t0), "stk": rep["stacked_search"], "side": {k: v for k, v in side.items() if k != "sky"}, "c": cs})

@@ -41,6 +41,10 @@ service cloud.firestore {
       }
     }
 
+    // ---- site settings and the owner's change log: server only -------------
+    match /site/{doc} { allow read, write: if false; }
+    match /admin_log/{id} { allow read, write: if false; }
+
     // ---- members: written only by the server at sign-in; a member may read their own record ----
     match /members/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
@@ -48,10 +52,11 @@ service cloud.firestore {
     }
 
     // ---- candidates: machine fields (auto) come from the pipeline only ------
+    // Open leads are private: only reviewers read them here. Members get a filtered list from the site.
     // Reviewers may set/replace the `review` map and nothing else.
     match /candidates/{id} {
-      allow get: if signedIn();
-      allow list: if signedIn() && request.query.limit <= 60;
+      allow get: if isReviewer();
+      allow list: if isReviewer() && request.query.limit <= 60;
       allow create: if isReviewer() && reviewOnly() && validReview();
       allow update: if isReviewer() && reviewOnly() && validReview()
                     && (!('auto' in resource.data) || request.resource.data.auto == resource.data.auto);
@@ -75,8 +80,8 @@ service cloud.firestore {
 
     // ---- annotations: append-only audit trail of every verdict ---------------
     match /annotations/{id} {
-      allow get: if signedIn();
-      allow list: if signedIn() && request.query.limit <= 50;
+      allow get: if isReviewer();
+      allow list: if isReviewer() && request.query.limit <= 50;
       allow create: if isReviewer()
                     && request.resource.data.keys().hasOnly(['candidateId', 'status', 'note', 'uid', 'byName', 'createdAt', 'score', 'tier'])
                     && request.resource.data.uid == request.auth.uid
@@ -119,19 +124,19 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // ---- run summaries: written by the pipeline, readable when signed in -----
+    // ---- run summaries: written by the pipeline, readable by reviewers --------
     match /runs/{id} {
-      allow get: if signedIn();
-      allow list: if signedIn() && request.query.limit <= 50;
+      allow get: if isReviewer();
+      allow list: if isReviewer() && request.query.limit <= 50;
       allow write: if false;
     }
 
     // ---- Deep-Sky Blink: Discovery Candidate Registry -------------------------
-    // Signed-in members only; every list is capped. Machine fields (auto, class, score, ...) are written
+    // Reviewers only; every list is capped. Machine fields (auto, class, score, ...) are written
     // only by the pipeline's service account. Reviewers may set the `review` map and nothing else.
     match /deep_sky_candidates/{id} {
-      allow get: if signedIn();
-      allow list: if signedIn() && request.query.limit <= 100;
+      allow get: if isReviewer();
+      allow list: if isReviewer() && request.query.limit <= 100;
       allow create, update: if isReviewer()
                             && request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys().hasOnly(['review'])
                             && validDeepReview(request.resource.data.review);

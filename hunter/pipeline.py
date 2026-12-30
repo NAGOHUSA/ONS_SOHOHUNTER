@@ -209,8 +209,13 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
             found = SS.leads(result, cfg.stacked)
             free = None
             if sky is not None:
+<<<<<<< HEAD
                 free = FF.freefall_search(sky[0], sky[1], stack, sky[2], stack.sun_center, stack.rsun_px,
                                           (drift.vx, drift.vy) if drift.measured else expected, cfg.stacked)
+=======
+                free = FF.freefall_search(sky[0], sky[1], stack, sky[3], stack.sun_center, stack.rsun_px,
+                                          (drift.vx, drift.vy) if drift.measured else expected, cfg.stacked, sky[2])
+>>>>>>> claude/any-path-ccor1
                 new = FF.add_leads(found, free, cfg.stacked)
                 result["hits"] = [h for h in result["hits"] if not any(FF.same(h, f) for f in new)] + new
                 found = found + new

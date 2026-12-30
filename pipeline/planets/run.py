@@ -135,7 +135,7 @@ def other_months(http, tic: int, sector: int, all_sectors: list[int], sig: dict)
                 against += [(k, s) for k in ("no_second", "odd_even", "on_star", "calm", "raw") if not v["checks"].get(k, [True])[0]]
         except (HttpError, OSError, ValueError) as e:
             errors += 1
-            print("repeat check failed", n, e)
+            print("repeat check failed", type(e).__name__)
     ok = [r for r in done if r["ok"]]
     # a month in which this dip should have stood out clearly, and did not
     clear = [r for r in done if not r["ok"] and sig["depth"] / max(r["err"], 1e-9) > 8]

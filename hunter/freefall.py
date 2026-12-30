@@ -24,11 +24,16 @@ from scipy import ndimage as ndi
 from .config import StackSearchParams
 from .fieldsearch import _tile, full_cube
 from .preprocess import FrameStack
+<<<<<<< HEAD
 from .stacksearch import StackHit, _clean_cube, _distinct, _streakiness
+=======
+from .stacksearch import StackHit, _clean_cube, _distinct, _streakiness, without_specks
+>>>>>>> claude/any-path-ccor1
 
 GM = 5.104                      # solar radii cubed per hour squared
 
 
+<<<<<<< HEAD
 def remove_stars(cube: np.ndarray, wt: np.ndarray, hours: np.ndarray, drift: tuple[float, float], mask_at: float = 1.5) -> None:
     """Take the star field out of ``cube``, in place. Stars all drift alike (``drift``, cube pixels per hour), so the
     frames lined up on the stars show even those far too faint for one frame. Each frame loses the average of the
@@ -39,6 +44,35 @@ def remove_stars(cube: np.ndarray, wt: np.ndarray, hours: np.ndarray, drift: tup
 
     def to_stars(a, k, sign):
         return ndi.shift(a, (sign * -drift[1] * t[k], sign * -drift[0] * t[k]), order=1, mode="constant", cval=0.0)
+=======
+def star_path(paths, cam) -> np.ndarray | None:
+    """Where the star field stands in each frame, (n, 2) pipeline pixels from its mean place, from the satellite
+    positions in the frame headers. CCOR-1 circles the Earth once a day: seen from there the Sun sways 60 arcsec
+    against the stars, and their drift changes between about 3.4 and 4.4 px/h. ``None`` without the headers."""
+    from .sources.ccor_swpc import load_sidecar
+    obs = [(load_sidecar(q) or {}).get("observer_hae_au") for q in paths]
+    if not all(obs):
+        return None
+    to_sun = -np.array(obs, float)
+    lon, lat = np.unwrap(np.arctan2(to_sun[:, 1], to_sun[:, 0])), np.arcsin(to_sun[:, 2] / np.linalg.norm(to_sun, axis=1))
+    x, y = cam.offsets_to_pixel(-(lon - lon.mean()), -(lat - lat.mean()))
+    return np.column_stack([x - np.mean(x), y - np.mean(y)])
+
+
+def remove_stars(cube: np.ndarray, wt: np.ndarray, hours: np.ndarray, drift: tuple[float, float], mask_at: float = 1.5,
+                 path: np.ndarray | None = None) -> None:
+    """Take the star field out of ``cube``, in place. Stars all drift alike (``drift``, cube pixels per hour, or ``path``,
+    cube pixels for every frame), so the
+    frames lined up on the stars show even those far too faint for one frame. Each frame loses the average of the
+    *others* at its own place; where a star is bright (``mask_at`` sigma on average) the pixel no longer counts."""
+    n = len(hours)
+    if path is None:
+        path = (hours - hours.mean())[:, None] * np.array(drift, float)[None, :]
+    total, count = np.zeros(cube.shape[1:], np.float32), np.zeros(cube.shape[1:], np.float32)
+
+    def to_stars(a, k, sign):
+        return ndi.shift(a, (sign * -path[k, 1], sign * -path[k, 0]), order=1, mode="constant", cval=0.0)
+>>>>>>> claude/any-path-ccor1
 
     lined = []
     for k in range(n):
@@ -58,7 +92,11 @@ def remove_stars(cube: np.ndarray, wt: np.ndarray, hours: np.ndarray, drift: tup
 
 
 def star_free_sky(stack: FrameStack, paths, cam, sun, drift: tuple[float, float], p: StackSearchParams, dets=None, clutter=None):
+<<<<<<< HEAD
     """``(cube, wt, origin)`` of the whole picture at full resolution without its stars, or ``None``."""
+=======
+    """``(cube, wt, specks, origin)`` of the whole picture at full resolution without its stars, or ``None``."""
+>>>>>>> claude/any-path-ccor1
     if not paths:
         return None
     _, wt = _clean_cube(stack, dets, clutter, p)
@@ -69,7 +107,12 @@ def star_free_sky(stack: FrameStack, paths, cam, sun, drift: tuple[float, float]
     full = full_cube(stack, paths, wt, (0, top, w, top + stack.instrument.native[1]), p)
     if full is None:
         return None
+<<<<<<< HEAD
     remove_stars(*full, stack.hours, (2.0 * drift[0], 2.0 * drift[1]))
+=======
+    sway = star_path(paths, cam) if p.star_sway else None
+    remove_stars(full[0], full[1], stack.hours, (2.0 * drift[0], 2.0 * drift[1]), path=None if sway is None else 2.0 * sway)
+>>>>>>> claude/any-path-ccor1
     return (*full, (0, top))
 
 
@@ -89,7 +132,12 @@ def velocities(rel: np.ndarray, scale: float, step: float, v_min: float, drift: 
 
 
 def freefall_search(cube: np.ndarray, wt: np.ndarray, stack: FrameStack, origin: tuple[float, float], sun: tuple[float, float],
+<<<<<<< HEAD
                     rsun_px: float, drift: tuple[float, float], p: StackSearchParams) -> dict[str, Any]:
+=======
+                    rsun_px: float, drift: tuple[float, float], p: StackSearchParams,
+                    specks: np.ndarray | None = None) -> dict[str, Any]:
+>>>>>>> claude/any-path-ccor1
     """``cube``/``wt`` from ``star_free_sky`` for a box starting at ``origin`` (pipeline pixels). ``p.any_mask`` is blanked in them."""
     k, off = 2.0, 0.5
     n, h, w = cube.shape
@@ -147,6 +195,14 @@ def freefall_search(cube: np.ndarray, wt: np.ndarray, stack: FrameStack, origin:
         f = np.array([i for i in ks if 0 <= xi[i] < w and 0 <= yi[i] < h and wt[i, yi[i], xi[i]] > 0])
         if len(f) < p.min_frames:
             continue
+<<<<<<< HEAD
+=======
+        if specks is not None:
+            s, keep = without_specks(s, cube[f, yi[f], xi[f]], specks[f, yi[f], xi[f]], p)
+            if s < p.any_keep_sigma:
+                continue
+            f = f[keep]
+>>>>>>> claude/any-path-ccor1
         vals = cube[f, yi[f], xi[f]]
         pos = float((vals > 0).mean())
         if pos < p.min_positive:

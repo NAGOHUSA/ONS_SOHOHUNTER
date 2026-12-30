@@ -43,7 +43,7 @@ _FILE = re.compile(r"CCOR(\d)_1[AB]_(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)_V\d+_
 # counts (2e-13 MSB -> 2), which is the range every threshold in the pipeline was tuned in.
 SCALE = 1.0e13
 BIN = 2
-FULL_RES = ("CCOR2",)           # cameras whose frames also keep a full-resolution copy (~4 MB each)
+FULL_RES = ("CCOR1", "CCOR2")           # cameras whose frames also keep a full-resolution copy (~4 MB each)
 OBLIQUITY_DEG = 23.4392911
 
 

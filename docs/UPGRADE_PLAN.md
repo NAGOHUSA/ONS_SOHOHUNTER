@@ -520,3 +520,39 @@ ready-written e-mails. The old advice to ask on ExoFOP is gone (closed to unpubl
 and `hunt.yml` keeps only the 6 newest data caches. (2) CCOR-2 searches the whole picture and the Kracht and Marsden families; see `docs/CCOR.md`.
 (3) Matching: a comet's positions are taken from all runs that saw it, not only the best one, and `same_fall` in `hunter/triage.py` ties a report to a track up to
 16 h away or on another camera by checking that the change of speed is the Sun's pull.
+
+**2026-12-30, member levels and admin page (step 1 of paid memberships).** `/admin` opens only for the owner's Google accounts (hashes in `firebase/functions/members.js`).
+Two switches, both off at deploy, so nothing changes for members until the owner presses them: *Keep open leads private* (members get no unfiled lead in any file) and
+*Free and supporter levels* (new members get pictures, counts and filed reports only; everyone who joined before the first switch-on keeps full access). All rules are in
+`firebase/functions/lib/access.js` and are applied on the server. Settings: Firestore `site/config`; log: `admin_log`. Direct Firestore reads of candidates, runs and annotations
+are now for reviewers only. Before levels go on: Stripe, and the public `site-data` artifact must stop carrying open leads.
+
+**2026-12-30, Supporter memberships through Stripe (step 2).** Checkout, membership page and webhook live in `firebase/functions/lib/billing.js`; $5 a month or $40 a year.
+Closed until `scripts/setup_stripe.sh` has stored the keys in Secret Manager (first a test key, then a live one; no deploy needed). In test mode only the owner can try the
+checkout, and test payments open nothing. The Stripe account also serves other projects, so only customers this site created are ever looked at.
+
+**2026-12-30, time-lapses of Greg's own reports.** `python scripts/report_media.py` fetches the original SOHO C2 frames of every report in `web/submitted/reports.json` that has no
+`lapse` block yet, writes the picture sheets to `web/submitted/` (also the `-stack` and `-track` pictures if missing) and adds the block: frame times, path, crop, signal after each frame.
+The live stream's Comet Time-lapse screen reads it through `stream.json`. **Run it whenever a report is added to the list**, then commit `web/submitted/`. About 1 to 2 minutes a report; C2 only.
+It checks the filed positions against `frames` and `first` in the list and stops if they differ. Files stay under the 400 KB CI limit.
+
+**2026-12-30, GitHub Pages copy switched off (Greg said yes).** Repository variable `PUBLISH_PAGES` = `false`, Pages unpublished. The `github-pages` artifact
+that `restore_artifact` needs is gone with it, so every publish now compares its archive with the private bucket first and takes a lost one back
+(`scripts/heal_from_bucket.sh`).
+
+**2026-12-30, a page for every filed report.** Cards under Reported open `report.html?id=...` (sign-in as on the other pages) instead of the Sungrazer site; the official report is linked at the top.
+Viewer with five views of the original frames, zoom, contrast and pointer position, the signal chart, automatic checks (`web/js/lapse.js`), all positions and NASA's original files.
+Data: `lapse` (made by `scripts/report_media.py`) and `review` (by hand: `control`, `controls`, `orbit_px`, `notes` as [good | care | none, title, text, link]) in `web/submitted/reports.json`.
+`each` is the signal of one frame without a cap; in the sums a frame counts for at most `cap`.
+
+**2026-12-30, cosmic rays in the faint-comet search.** A "LOOK NOW" alert for C2-20261230-0924-0274-0546 owed its last push over the bar to a cosmic ray: 59 sigma
+in one frame, clipped to 5, on a path with 1 to 4 sigma elsewhere. A frame with such a speck (`stacked.speck_sigma`) is now left out and the path judged again without it,
+in the reversed-motion control too. Replay: the eight C2 comets Greg filed (2026-04-29 to 12-15, two windows each) keep the same lead, score and sigma; the
+false one falls from 8.4 to 6.4 and is gone; one other weak lead on 2026-07-26 went as well; CCOR-2 on 2026-12-30 is unchanged.
+
+**2026-12-30, public logs no longer show leads.** Deep-sky and planet runs go to their publish job through the Actions cache instead of a downloadable
+artifact, copies to and from the bucket run through `scripts/quiet.sh`, and logs and run summaries give no lead id, star, tile or coordinates
+(`tests/test_public_logs.py`).
+
+**2026-12-30, `site-data` is locked.** The artifact is one encrypted file, `site-data.enc` (`scripts/lock_site_data.sh`). The certificate in `config/` can
+only lock; the key is in Greg's Claude project (`claude/site-data-key.md`), where the scheduled comet check reads it.

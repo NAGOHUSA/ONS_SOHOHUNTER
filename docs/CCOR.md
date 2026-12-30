@@ -126,6 +126,13 @@ frames, the two are flagged in the frames of 14:30 and 05:30. A window every 4 h
 report, all of 6.8-7.4 sigma and gone an hour later, so a lead under `sure_sigma` (7.6) now waits for a second run that finds the path
 in newer frames. Comets of no family (12-09, 12-29 03:30) are still only found once they show in single frames.
 
+**2026-12-30, any path (`hunter/freefall.py`).** A stacked search over the newest 4 h that assumes no comet family: from every
+full-resolution pixel, every sky speed up to free fall within 60 degrees of the way to the Sun, with the curvature gravity gives
+(about 6.7 billion paths). It only works because the stars are taken out first: frames lined up on the star drift, averaged, and
+that average taken off each frame (`remove_stars`). The family search uses the same star-free frames. A lead under 8 sigma waits
+until the path goes on in frames 40 minutes newer. Reports that move faster than free fall (12-29 03:30, 19 px/h where 15 is the
+limit) are not searched for.
+
 What had been hiding comets in C2: the field was cut at 6.6 solar radii and the whole timestamp was boxed out,
 which is where winter Kreutz comets come in; and noise sized on 32 px tiles was too low in the bright corner
 rings, so they filled with false peaks and the clutter mask removed them, comets included.

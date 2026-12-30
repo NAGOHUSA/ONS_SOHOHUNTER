@@ -48,6 +48,7 @@ drawing conclusions from small differences.
 | `stacked.min_sigma` | CCOR-2 6.7, C2 7.6, CCOR-1 7.0 | more faint leads, and flukes: reversed-motion paths reach 6.4 (CCOR-2) and 7.8 (C2) in 1 window of 30 | only the brighter stacked comets |
 | `stacked.strong_sigma` | CCOR-2 6.7, C2 8.0 | phone alerts on weaker leads | leads stay on the list without an alert |
 | `detect.noise_temporal` | on | (off) noise from 32 px tiles only: false peaks in the C2 corner rings and beside the CCOR pylon | |
+| `stacked.speck_sigma` | 15 | (0 = off) cosmic rays count towards faint paths again | a comet that flares in one frame loses that frame |
 | `stacked.max_streak` | 0.28 | comets lying on a streamer are lost | streamer edges and detector columns come through (they start near 0.33) |
 
 Per-camera overrides go in `[C2.detect]`, `[C2.track]`, `[C3.score]`, and so on.

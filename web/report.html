@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Comet report · Sky Hunt · Our Night Sky</title>
+<meta name="description" content="One reported comet up close: the original SOHO pictures as a time-lapse, how the signal builds up, the checks and every position.">
+<meta name="theme-color" content="#070b12">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23070b12'/%3E%3Ccircle cx='40' cy='24' r='7' fill='%23ffb347'/%3E%3Cpath d='M36 29 12 54' stroke='%23ffb347' stroke-width='5' stroke-linecap='round' opacity='.55'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <a class="live" href="https://live.ournightsky.us/">‹ <span>Our Night Sky </span>live</a>
+  <a class="brand" href="./" aria-label="Comet Hunter home">
+    <svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true"><circle cx="40" cy="24" r="8" fill="#ffb347"/><path d="M35 30 10 56" stroke="#ffb347" stroke-width="6" stroke-linecap="round" opacity=".5"/></svg>
+    <span><b>Sky Hunt</b><small>Comet report</small></span>
+  </a>
+  <nav class="seg sitenav" aria-label="Section">
+    <a href="detections.html" aria-current="page">All detections</a>
+    <a href="./">Comets</a>
+    <a href="planets.html">Planets</a>
+    <a href="deepsky.html">Deep sky</a>
+  </nav>
+</header>
+
+<main class="all rep" id="main">
+  <nav class="crumbs" aria-label="Reports"><a href="detections.html#filed">‹ All reports</a><span id="walk"></span></nav>
+  <section class="head tone filed" id="head">
+    <div><h1 id="title">Loading the report…</h1><p id="sub" role="status"></p></div>
+    <a class="btn" id="official" target="_blank" rel="noopener" hidden>Official Sungrazer report ↗</a>
+  </section>
+  <ol class="steps" id="steps" aria-label="Progress"></ol>
+
+  <div class="rep-cols" id="body" hidden>
+    <div class="rep-side">
+    <section class="card viewer" id="viewer" aria-label="Time-lapse">
+      <div class="card-h"><div class="seg" id="modes" role="group" aria-label="View"></div></div>
+      <div class="screen" id="screen"><canvas id="cv" width="1056" height="594" tabindex="0" aria-label="Time-lapse of the original pictures. Space plays or pauses, left and right arrows step one picture."></canvas><span class="stamp" id="stamp"></span><span class="hud" id="hud" hidden></span></div>
+      <div class="scrub"><input type="range" id="pos" min="0" step="1" aria-label="Picture"><div class="ticks" id="ticks"></div></div>
+      <div class="ctl">
+        <button class="btn" id="play">Pause</button><button class="btn ghost" id="prev" aria-label="Previous picture">‹</button><button class="btn ghost" id="next" aria-label="Next picture">›</button>
+        <label>Speed <select id="speed"><option value="2">Slow</option><option value="4" selected>Normal</option><option value="9">Fast</option></select></label>
+        <label id="zoomL">Zoom <select id="zoom"><option value="1">Off</option><option value="2">2×</option><option value="4">4×</option></select></label>
+        <label id="ringL"><input type="checkbox" id="ring" checked> Circle</label><label id="pathL"><input type="checkbox" id="path"> Path</label>
+        <label>Contrast <input type="range" id="contrast" min="1" max="3" step="0.1" value="1"></label>
+      </div>
+      <p class="muted" id="explain"></p>
+    </section>
+
+    <section class="card"><h2>Signal as pictures are added</h2><div id="chart"></div><p class="muted" id="chartNote"></p></section>
+    <section class="card"><div class="card-h"><h2>Every picture</h2><button class="btn ghost" id="copy">Copy filed positions</button></div>
+      <div class="scroll"><table class="t" id="frames"></table></div><p class="muted">Positions are pixels in SOHO's 1024 × 1024 picture, counted from the upper left. "Original" opens NASA's own file. Click a row to see that picture.</p></section>
+    </div>
+
+    <div class="rep-side">
+      <section class="card"><h2>Does it hold up?</h2><ul class="checks" id="checks"></ul></section>
+      <section class="card"><h2>What it could be</h2><p id="family"></p><dl class="kv" id="facts"></dl><p class="muted">Speeds and distances are lower limits, because a picture shows only the sideways part of the motion.</p></section>
+    </div>
+
+  </div>
+  <div id="plain" hidden></div>
+</main>
+
+<footer class="foot">
+  <span>Pictures: SOHO/LASCO (ESA &amp; NASA). Reports: Sungrazer Project (NASA/NRL).</span>
+  <span><a href="https://sungrazer.nrl.navy.mil/reports" target="_blank" rel="noopener">Sungrazer reports</a> · <a href="https://ournightsky.us" target="_blank" rel="noopener">Our Night Sky</a></span>
+</footer>
+<script type="module" src="js/report.js"></script>
+<script type="module" src="js/support.js"></script>
+</body>
+</html>

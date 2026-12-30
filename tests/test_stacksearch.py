@@ -77,7 +77,7 @@ def _faint(end_h, s, x0=400.0):
     t0 = datetime(2026, 12, 20, 8, tzinfo=timezone.utc)
     times = [t0 + timedelta(hours=end_h - 8 + 0.25 * i) for i in range(33)]
     h = np.array([(t - t0).total_seconds() / 3600 for t in times])
-    return N(times=times), N(s=s, x=x0 + h, y=700.0 - 12 * h, frames=np.arange(33))
+    return N(times=times), N(s=s, x=x0 + h, y=700.0 - 12 * h, frames=np.arange(33), free=False)
 
 
 def test_early_watch_needs_the_same_path_in_a_later_run():
@@ -90,9 +90,46 @@ def test_early_watch_needs_the_same_path_in_a_later_run():
     st2, h2 = _faint(9, 5.6)
     assert [n for _, n in SS.update_watch(w, [h2], st2, p)[1]] == [2]
     assert h2.confirmed and not h.confirmed                                 # goes on in frames an hour newer
+    w7, _ = SS.update_watch([], [_faint(8, 7.2)[1]], st, p)
+    for minutes, sure in ((30, False), (45, True)):                         # any-path finds have to hold out longer, and give no early watch
+        st6, h6 = _faint(8 + minutes / 60, 7.2)
+        h6.free = True
+        early = SS.update_watch(w7, [h6], st6, p)[1]
+        assert h6.confirmed is sure and not early
     st3, h3 = _faint(9, 5.6, x0=430.0)
     assert not SS.update_watch(w, [h3], st3, p)[1]                          # another path
     st4, h4 = _faint(9, 5.3)
     assert not SS.update_watch(w, [h4], st4, p)[1]                          # never strong enough
     st5, h5 = _faint(12, 5.6)
     assert not SS.update_watch(w, [h5], st5, p)[1]                          # too long ago
+
+
+def test_a_cosmic_ray_does_not_count_towards_a_faint_path():
+    p = replace(CFG.stacked, clip=5.0, min_frames=6)
+    # C2, 2026-12-30: seven frames, 8.4 sigma, one of them a cosmic ray of 59 sigma (clipped to 5)
+    faint, hit = np.array([5.0, 3.5, 1.8, 3.6, 1.2, 1.9, 5.0]), np.array([False] * 6 + [True])
+    s, keep = SS.without_specks(8.4, faint, hit, p)
+    assert 6.5 < s < 7.6 and keep.sum() == 6                               # judged again without it: no lead
+    assert SS.without_specks(8.4, faint, np.zeros(7, bool), p)[0] == 8.4   # nothing to leave out
+    bright = np.array([5.0, 4.8, 5.0, 4.1, 5.0, 5.0, 5.0])
+    s, keep = SS.without_specks(12.0, bright, np.ones(7, bool) & (bright == 5.0), p)
+    assert s == 12.0 and keep.all()                                        # a bright comet is no cosmic ray
+    assert SS.without_specks(8.4, faint[1:], hit[1:], p)[0] == 0.0         # too few frames left to judge
+
+
+def test_specks_are_marked_where_one_frame_is_far_too_bright():
+    z = np.zeros((9, 9), np.float32)
+    z[4, 4], z[1, 7] = 40.0, 9.0
+    m = SS.mark_specks(z, CFG.stacked)
+    assert m[3:6, 3:6].all() and m.sum() == 9
+    assert not SS.mark_specks(z, replace(CFG.stacked, speck_sigma=0.0)).any()
+
+
+def test_a_comet_hit_by_a_cosmic_ray_is_still_found():
+    stack, cors, cam, sun, x, y = scene(amp=1.8)
+    k = 12
+    stack.data[k, int(round(y[k])), int(round(x[k]))] += 60.0
+    found = SS.leads(SS.stacked_search(stack, cors, cam, sun, P), P)
+    assert len(found) == 1 and k not in found[0].frames
+    f = found[0].frames
+    assert np.median(np.hypot(found[0].x[f] - x[f], found[0].y[f] - y[f])) < 1.5

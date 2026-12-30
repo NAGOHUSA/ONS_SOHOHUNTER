@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sky Hunt today | Our Night Sky</title><meta name="theme-color" content="#070b12">
+<link rel="stylesheet" href="/styles.css">
+<style>
+main{max-width:1000px;width:100%;margin:0 auto;padding:20px 16px 48px}h1{font-size:26px;margin:8px 0 4px}h2{font-size:18px;margin:32px 0 12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.big{font-size:34px;font-weight:700;margin:6px 0 0}
+.cards img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#05070b}.cards .card{margin:0}
+</style>
+</head>
+<body>
+<header class="top"><a class="live" href="https://live.ournightsky.us/">‹ Our Night Sky live</a><a class="brand" href="/"><span><b>Sky Hunt</b><small>Free account</small></span></a>
+  <nav class="seg sitenav" aria-label="Section"><a href="/detections" aria-current="page">Today</a><a href="/">Sun pictures</a><a href="/account">Account</a></nav></header>
+<main>
+  <h1>What the hunt is finding</h1><p class="muted" id="when">Loading…</p>
+  <div class="cards" id="now"></div>
+  <h2>Reports sent to the experts</h2><div class="cards" id="reports"></div>
+  <h2>Do the hunting yourself</h2>
+  <div class="card"><p>Supporters see coordinates and times, measure objects, and get ready-to-send reports.</p><p id="buy">Supporter memberships are not open yet.</p>
+    <p class="muted">A candidate is a lead, not a discovery. The Sungrazer Project confirms comets.</p></div>
+</main>
+<footer class="foot"><span>Images: SOHO/LASCO consortium (ESA &amp; NASA), NOAA. <a href="/privacy">Privacy</a></span></footer>
+<script type="module">
+const $ = (s) => document.querySelector(s), n = (v) => (v == null ? "-" : Number(v).toLocaleString());
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const card = (...kids) => { const c = el("div", null, "card"); c.append(...kids); return c; };
+const get = async (u) => { const r = await fetch(u); if (r.status === 401) location.reload(); if (!r.ok) throw new Error(r.status); return r.json(); };
+get("/api/me").then((m) => { if (!m.open) return; const a = el("a", "Become a supporter", "btn"); a.href = "/account"; $("#buy").replaceChildren(a); }).catch(() => {});
+try {
+  const o = await get("/api/overview");
+  $("#when").textContent = o.generated_at ? `Last scan ${new Date(o.generated_at).toLocaleString()}` : "";
+  $("#now").append(
+    card(el("h3", "Comet candidates"), el("p", n(o.comets.open), "big"), el("p", o.comets.open ? `Last 2 days. Best score ${o.comets.best} of 100.` : "Nothing new in the last 2 days.", "muted")),
+    card(el("h3", "Comet tracks checked"), el("p", n(o.comets.checked), "big"), el("p", `${n(o.comets.reported)} matched filed reports, ${n(o.comets.known)} were known objects.`, "muted")),
+    card(el("h3", "Stars searched for planets"), el("p", n(o.planets.stars), "big"), el("p", `${n(o.planets.refound)} known planets found again. ${n(o.planets.open)} new leads.`, "muted")),
+    card(el("h3", "Deep-sky areas searched"), el("p", n(o.deepsky.tiles), "big"), el("p", `${n(o.deepsky.open)} open leads.`, "muted")));
+} catch { $("#when").textContent = "The numbers could not be loaded. Reload the page to try again."; }
+try {
+  for (const r of (await get("/submitted/reports.json")).reports) {
+    const img = el("img"); img.src = `/${r.image}`; img.alt = "Stacked picture of the reported object"; img.loading = "lazy";
+    const a = el("a", "Official report"); a.href = /^https:/.test(r.url) ? r.url : "#"; a.target = "_blank"; a.rel = "noopener";
+    const p = el("p"); p.append(a);
+    $("#reports").append(card(img, el("p", `${r.status === "confirmed" ? "" : "Possible "}${r.group ? `${r.group} ` : ""}comet`), el("p", `${r.camera}, ${r.last.slice(0, 10)}. ${r.status === "confirmed" ? "Confirmed." : "Waiting for confirmation."}`, "muted"), p));
+  }
+} catch { $("#reports").append(el("p", "The reports could not be loaded.", "muted")); }
+</script>
+</body></html>
