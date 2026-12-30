@@ -195,6 +195,7 @@ class StackSearchParams:
     any_confirm_min: float = 40.0   # like confirm_min
     any_max_streak: float = 0.25
     any_mask: tuple[tuple[int, int, int, int], ...] = ()    # x0, y0, x1, y1 in pipeline pixels: left out of this search
+    star_sway: bool = False         # the stars' drift changes over the day (CCOR-1 circles the Earth): follow the headers
     clean_stars: bool = False       # let the family search use the star-free frames too
     max_threshold: float = 99.0     # a lucky reversed path can raise the bar no further than this
     strong_sigma: float = 7.5       # a lead this good scores ``ScoreParams.strong`` (70): worth an alert
@@ -221,7 +222,10 @@ INSTRUMENT_DEFAULTS: dict[str, dict[str, dict[str, Any]]] = {
     # CCOR-1's noisy detector columns used to reach 8.6 sigma. With the noise measured pixel by pixel the
     # reversed-motion control stays at or below 5.4 (16 windows, 2026-12-14..21), so 9 sigma came down to 7.
     "CCOR1": {"detect": {"edge_erode": 12, "k_detect": 5.0}, "track": {"min_points": 6},
-              "stacked": {"enabled": True, "min_sigma": 7.0, "strong_sigma": 7.0}},
+              # as CCOR-2, with speeds scaled to its finer pixels (38.7 instead of 48.5 arcsec)
+              "stacked": {"enabled": True, "watch_sigma": 5.8, "watch_best_sigma": 6.2, "sure_sigma": 7.6, "field": True, "full_res": True, "groups": ("Kreutz", "Kracht", "Marsden"), "psf_sigma": 0.8, "bg_sigma": 3.5,
+                          "min_frames": 10, "min_sigma": 6.7, "strong_sigma": 6.7, "max_threshold": 7.2, "any_path": True, "clean_stars": True, "star_sway": True, "span_dv": (2.5, 2.5),
+                          "any_step": 0.47, "any_min_speed": 6.3, "keep_sigma": 4.7}},
     "CCOR2": {"detect": {"edge_erode": 4, "k_detect": 5.0}, "track": {"min_points": 6},
               "stacked": {"enabled": True, "watch_sigma": 5.8, "watch_best_sigma": 6.2, "sure_sigma": 7.6, "field": True, "full_res": True, "groups": ("Kreutz", "Kracht", "Marsden"), "psf_sigma": 0.8, "bg_sigma": 3.5,
                           "min_frames": 10, "min_sigma": 6.7, "strong_sigma": 6.7, "max_threshold": 7.2, "any_path": True, "clean_stars": True, "span_dv": (2.0, 2.0),
