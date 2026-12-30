@@ -535,3 +535,7 @@ checkout, and test payments open nothing. The Stripe account also serves other p
 `lapse` block yet, writes the picture sheets to `web/submitted/` (also the `-stack` and `-track` pictures if missing) and adds the block: frame times, path, crop, signal after each frame.
 The live stream's Comet Time-lapse screen reads it through `stream.json`. **Run it whenever a report is added to the list**, then commit `web/submitted/`. About 1 to 2 minutes a report; C2 only.
 It checks the filed positions against `frames` and `first` in the list and stops if they differ. Files stay under the 400 KB CI limit.
+
+**2026-12-30, GitHub Pages copy switched off (Greg said yes).** Repository variable `PUBLISH_PAGES` = `false`, Pages unpublished. The `github-pages` artifact
+that `restore_artifact` needs is gone with it, so every publish now compares its archive with the private bucket first and takes a lost one back
+(`scripts/heal_from_bucket.sh`).

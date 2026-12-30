@@ -14,6 +14,12 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Take a lost archive back from the bucket
+      if: inputs.members-bucket != ''
+      shell: bash
+      env:
+        BUCKET: ${{ inputs.members-bucket }}
+      run: scripts/heal_from_bucket.sh "$BUCKET" data
     - name: Withdraw ruled-out deep-sky leads
       shell: bash
       run: python scripts/withdraw_deepsky.py data/deepsky
