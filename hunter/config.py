@@ -182,6 +182,20 @@ class StackSearchParams:
     spans_h: tuple[float, ...] = (8.0, 4.0)     # lengths of time added up
     span_dv: tuple[float, ...] = (1.25, 1.25)   # px/h either way from the orbit's motion, for each span
     smear_px: float = 0.5           # largest drift off the true path at the ends of a span
+    # Search along any path gravity allows, no family needed (hunter/freefall.py). Speeds in px/h.
+    any_path: bool = False
+    any_span_h: float = 4.0
+    any_step: float = 0.375
+    any_min_speed: float = 5.0      # slower things are leftovers of stars and corona
+    any_cone_deg: float = 60.0      # largest angle between the motion and the way to the Sun
+    any_tile_px: int = 128          # full-resolution pixels
+    any_keep_sigma: float = 5.3
+    any_min_sigma: float = 7.0
+    any_sure_sigma: float = 8.0     # like sure_sigma
+    any_confirm_min: float = 40.0   # like confirm_min
+    any_max_streak: float = 0.25
+    any_mask: tuple[tuple[int, int, int, int], ...] = ()    # x0, y0, x1, y1 in pipeline pixels: left out of this search
+    clean_stars: bool = False       # let the family search use the star-free frames too
     max_threshold: float = 99.0     # a lucky reversed path can raise the bar no further than this
     strong_sigma: float = 7.5       # a lead this good scores ``ScoreParams.strong`` (70): worth an alert
 
@@ -210,7 +224,9 @@ INSTRUMENT_DEFAULTS: dict[str, dict[str, dict[str, Any]]] = {
               "stacked": {"enabled": True, "min_sigma": 7.0, "strong_sigma": 7.0}},
     "CCOR2": {"detect": {"edge_erode": 4, "k_detect": 5.0}, "track": {"min_points": 6},
               "stacked": {"enabled": True, "watch_sigma": 5.8, "watch_best_sigma": 6.2, "sure_sigma": 7.6, "field": True, "full_res": True, "groups": ("Kreutz", "Kracht", "Marsden"), "psf_sigma": 0.8, "bg_sigma": 3.5,
-                          "min_frames": 10, "min_sigma": 6.7, "strong_sigma": 6.7, "max_threshold": 7.2, "keep_sigma": 4.7}},
+                          "min_frames": 10, "min_sigma": 6.7, "strong_sigma": 6.7, "max_threshold": 7.2, "any_path": True, "clean_stars": True, "span_dv": (2.0, 2.0),
+                          # both edges of the occulter's arm: 8 of the 12 false leads of 2026-12-06..29 ran along them
+                          "any_mask": ((430, 0, 460, 400), (562, 0, 592, 400)), "keep_sigma": 4.7}},
 }
 
 
