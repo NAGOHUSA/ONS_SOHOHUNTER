@@ -13,6 +13,7 @@ from PIL import Image
 
 from . import geometry as G
 from . import fieldsearch as FS
+from . import freefall as FF
 from . import stacksearch as SS
 from .catalog import FieldContext, KnownObject, KnownObjectProvider, match_known
 from .clutter import apply_mask, busy_mask
@@ -198,12 +199,27 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
     stacked_info = None
     if stacked and cfg.stacked.enabled and stack.n >= cfg.stacked.min_frames:
         try:
-            result = FS.field_search(stack, corridors, cam, sun, cfg.stacked, dets, clutter, paths) if cfg.stacked.field else None
+            sky = None
+            if cfg.stacked.any_path:
+                sky = FF.star_free_sky(stack, paths, cam, sun, (drift.vx, drift.vy) if drift.measured else expected, cfg.stacked, dets, clutter)
+            result = FS.field_search(stack, corridors, cam, sun, cfg.stacked, dets, clutter, paths,
+                                     sky if cfg.stacked.clean_stars else None) if cfg.stacked.field else None
             if result is None:
                 result = SS.stacked_search(stack, corridors, cam, sun, cfg.stacked, dets, clutter)
             found = SS.leads(result, cfg.stacked)
+            free = None
+            if sky is not None:
+                free = FF.freefall_search(sky[0], sky[1], stack, sky[2], stack.sun_center, stack.rsun_px,
+                                          (drift.vx, drift.vy) if drift.measured else expected, cfg.stacked)
+                new = FF.add_leads(found, free, cfg.stacked)
+                result["hits"] = [h for h in result["hits"] if not any(FF.same(h, f) for f in new)] + new
+                found = found + new
+                del sky
             stacked_info = {"threshold": result["threshold"], "control": result["control"], "orbits": result["orbits"],
                             "best": round(result["hits"][0].s, 2) if result["hits"] else None, "leads": len(found)}
+            if free:
+                stacked_info["any_path"] = {"threshold": free["threshold"], "control": free["control"], "paths": free["paths"],
+                                            "best": round(free["hits"][0].s, 2) if free["hits"] else None, "leads": len(new)}
             stacked_info["watch"], early = SS.update_watch(watched, result["hits"], stack, cfg.stacked)
             strong_enough = {id(h) for h in found}
             early = {id(h): runs for h, runs in early if id(h) not in strong_enough}
@@ -217,7 +233,7 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
                     c["early"] = early[id(h)]
                     c["tier"] = "possible"
                     c["flags"].append("early_watch")
-                elif h.s < cfg.stacked.sure_sigma and not h.confirmed:
+                elif h.s < (cfg.stacked.any_sure_sigma if h.free else cfg.stacked.sure_sigma) and not h.confirmed:
                     c["tier"], c["score"] = "possible", min(c["score"], cfg.score.strong - 1.0)     # below any confirmed run
                     c["flags"].append("unconfirmed")
                 hit = match_known([stack.times[int(f)] for f in h.frames], h.x[h.frames], h.y[h.frames], known, tol_known)

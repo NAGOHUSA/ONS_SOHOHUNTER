@@ -195,18 +195,24 @@ def full_cube(stack: FrameStack, paths: Sequence[Path], usable: np.ndarray, box:
 
 
 def field_search(stack: FrameStack, corridors: Sequence[G.Corridor], cam: G.Camera, sun: G.SunState, p: StackSearchParams,
-                 dets=None, clutter: np.ndarray | None = None, paths: Sequence[Path] | None = None) -> dict[str, Any] | None:
+                 dets=None, clutter: np.ndarray | None = None, paths: Sequence[Path] | None = None,
+                 sky: tuple | None = None) -> dict[str, Any] | None:
     """Same result as :func:`stacksearch.stacked_search`. ``None`` if the
-    full-resolution frames it needs are not there."""
-    cube, wt = _clean_cube(stack, dets, clutter, p)
-    h, w = stack.fov.shape
-    yy, xx = np.mgrid[0:h, 0:w]
-    inner = cam.radius_rsun(xx, yy, sun.rsun_arcsec) < stack.instrument.inner_rsun + p.inner_margin_rsun
-    cube[:, inner] = 0.0
-    wt[:, inner] = 0.0
+    full-resolution frames it needs are not there. ``sky`` (from
+    ``freefall.star_free_sky``) replaces the frames read here."""
+    if sky is None:
+        cube, wt = _clean_cube(stack, dets, clutter, p)
+        h, w = stack.fov.shape
+        yy, xx = np.mgrid[0:h, 0:w]
+        inner = cam.radius_rsun(xx, yy, sun.rsun_arcsec) < stack.instrument.inner_rsun + p.inner_margin_rsun
+        cube[:, inner] = 0.0
+        wt[:, inner] = 0.0
     raw: dict[bool, list] = {False: [], True: []}
     k, off, ox, oy = 1.0, 0.0, 0, 0
-    if p.full_res:
+    if sky is not None:
+        cube, wt, (ox, oy) = sky
+        k, off = 2.0, 0.5
+    elif p.full_res:
         if not paths:
             return None
         near = np.zeros((h, w), bool)
