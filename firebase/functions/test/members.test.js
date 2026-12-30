@@ -111,12 +111,6 @@ test("held leads never reach a member, in any file, and reach the owner", async 
   assert.deepEqual(await ids("planets/registry.json", "items"), ["wasp"]);
   for (const p of ["strips/ruled-out.png", "deepsky/strips/ceres.webp", "planets/curves/wasp.json", "frames/C3/a.webp"]) assert.equal((await call(w.app, `/data/${p}`, as("neu"))).code, 200, p);
 });
-test("the private folder is the owner's, whatever the switches say", async () => {
-  for (const cfg of [{}, { holdLeads: true }, { levels: true, levelsSince: 1 }]) {
-    const w = world({ files: { "private/lead_key": "K" }, cfg }); w.members.boss = { email: "owner@x" }; w.members.neu = { createdAt: NOW };
-    assert.equal((await call(w.app, "/data/private/lead_key", as("neu"))).code, 403); assert.equal((await call(w.app, "/data/private/lead_key", as("boss"))).code, 200);
-  }
-});
 test("the owner releases a lead", async () => {
   const w = setup({ holdLeads: true });
   assert.equal((await call(w.app, "/data/strips/SECRET-live.png", as("neu"))).code, 403);

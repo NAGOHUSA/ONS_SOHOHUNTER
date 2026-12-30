@@ -545,8 +545,7 @@ Viewer with five views of the original frames, zoom, contrast and pointer positi
 Data: `lapse` (made by `scripts/report_media.py`) and `review` (by hand: `control`, `controls`, `orbit_px`, `notes` as [good | care | none, title, text, link]) in `web/submitted/reports.json`.
 `each` is the signal of one frame without a cap; in the sums a frame counts for at most `cap`.
 
-**2026-12-30, no open lead in public files.** The `site-data` artifact is now one file, `summary.json` (`scripts/lead_summary.py`): codes, days and quality numbers, no ids, times or
-positions. The codes' key is `data/private/lead_key`. `deepsky-run` is deleted after each publish, and the scan's public log and summary no longer say which tile had a find.
+**2026-12-30, less in public files.** `deepsky-run` holds positions, so it is deleted after each publish, and the scan's public log and summary no longer say which tile had a find.
 Checkout no longer sends `client_reference_id`: another site on a shared Stripe account would take it for one of its own members.
 
 **2026-12-30, cosmic rays in the faint-comet search.** A "LOOK NOW" alert for C2-20261230-0924-0274-0546 owed its last push over the bar to a cosmic ray: 59 sigma

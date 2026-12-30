@@ -92,7 +92,6 @@ function createApp(deps) {
       const { level, cfg } = await access(req);
       if (!level) return json(res, 401, { error: "sign_in" });
       if (level === "blocked") return json(res, 403, { error: "blocked" });
-      if (path.startsWith("private/") && level !== "admin") return json(res, 403, { error: "held" });
       if (level === "free") rule = A.freeRule(path);
       else if (level === "full" && cfg.holdLeads) rule = A.fullRule(path, A.visibleIds(await lists(), cfg.released, now()));
       if (!rule) return json(res, 403, { error: level === "free" ? "supporters_only" : "held" });
