@@ -520,3 +520,9 @@ ready-written e-mails. The old advice to ask on ExoFOP is gone (closed to unpubl
 and `hunt.yml` keeps only the 6 newest data caches. (2) CCOR-2 searches the whole picture and the Kracht and Marsden families; see `docs/CCOR.md`.
 (3) Matching: a comet's positions are taken from all runs that saw it, not only the best one, and `same_fall` in `hunter/triage.py` ties a report to a track up to
 16 h away or on another camera by checking that the change of speed is the Sun's pull.
+
+**2026-12-30, member levels and admin page (step 1 of paid memberships).** `/admin` opens only for the owner's Google accounts (hashes in `firebase/functions/members.js`).
+Two switches, both off at deploy, so nothing changes for members until the owner presses them: *Keep open leads private* (members get no unfiled lead in any file) and
+*Free and supporter levels* (new members get pictures, counts and filed reports only; everyone who joined before the first switch-on keeps full access). All rules are in
+`firebase/functions/lib/access.js` and are applied on the server. Settings: Firestore `site/config`; log: `admin_log`. Direct Firestore reads of candidates, runs and annotations
+are now for reviewers only. Before levels go on: Stripe, and the public `site-data` artifact must stop carrying open leads.

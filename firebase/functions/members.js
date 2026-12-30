@@ -18,7 +18,13 @@ const DATA_BUCKET = defineString("DATA_BUCKET");            // private bucket th
 // The site's own addresses. Sign-in and sign-out are refused from anywhere else.
 const SITES = ["https://comets.ournightsky.us", "https://nagoh-comethunter.web.app"];
 
+// Owner accounts that may open /admin: SHA-256 of the Google address in lower case (this repository is public).
+//   printf %s name@example.com | sha256sum
+const ADMINS = ["0b1ef142b6957abdc401cc3456a8a57403ef4a310e3692db1e2088a44f726a6f", "672e0e084ba5544d49c938cd211e7030c488c0ae71fb0d70f75453469df6e1d8"];
+
 const db = () => getFirestore();
+const ms = (t) => t?.toMillis?.() ?? null;
+const record = (d) => ({ ...d.data(), uid: d.id, createdAt: ms(d.get("createdAt")), lastLoginAt: ms(d.get("lastLoginAt")) });
 
 const store = {
   async touchMember(uid, profile) {
@@ -28,6 +34,14 @@ const store = {
       t.set(ref, { ...profile, lastLoginAt: FieldValue.serverTimestamp(), ...(isNew && { createdAt: FieldValue.serverTimestamp() }) }, { merge: true });
     });
   },
+  async member(uid) { const d = await db().doc(`members/${uid}`).get(); return d.exists ? record(d) : null; },
+  async members() { return (await db().collection("members").orderBy("createdAt", "desc").limit(1000).get()).docs.map(record); },
+  setMember: (uid, change) => db().doc(`members/${uid}`).update(change),
+  async config() { return (await db().doc("site/config").get()).data() || {}; },
+  setConfig: (change) => db().doc("site/config").set(change, { merge: true }),
+  release: (id, on) => db().doc("site/config").set({ released: on ? FieldValue.arrayUnion(id) : FieldValue.arrayRemove(id) }, { merge: true }),
+  addLog: (entry) => db().collection("admin_log").add({ ...entry, at: FieldValue.serverTimestamp() }),
+  async log() { return (await db().collection("admin_log").orderBy("at", "desc").limit(50).get()).docs.map((d) => ({ by: d.get("by"), change: d.get("change"), at: ms(d.get("at")) })); },
 };
 const files = {
   async read(p) {
@@ -42,8 +56,8 @@ exports.members = onRequest(
   (req, res) => {
     if (!app) {
       const read = (n) => fs.readFileSync(path.join(__dirname, "pages", `${n}.html`), "utf8");
-      app = createApp({ auth: getAuth(), store, files, sites: SITES, monitorKey: () => MONITOR_KEY.value(), log: logger,
-        pages: { welcome: read("welcome"), index: read("index"), detections: read("detections"), deepsky: read("deepsky"), planets: read("planets") } });
+      app = createApp({ auth: getAuth(), store, files, sites: SITES, admins: ADMINS, monitorKey: () => MONITOR_KEY.value(), log: logger,
+        pages: { welcome: read("welcome"), index: read("index"), detections: read("detections"), deepsky: read("deepsky"), planets: read("planets"), free: read("free"), admin: read("admin") } });
     }
     return app(req, res);
   });

@@ -111,6 +111,13 @@
         }
       },
       {
+        "source": "/admin",
+        "function": {
+          "functionId": "members",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/api/**",
         "function": {
           "functionId": "members",
