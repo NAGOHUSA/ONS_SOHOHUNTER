@@ -562,3 +562,6 @@ crosses one is left out, with the whole streak (everything above 3 sigma joined 
 hour before or after its own stretch (only with 6 positions or more, and 5 usable frames there with some on each side). Replay on original frames: Greg's eight filed C2 comets pass unchanged (9.2 to 14.0 sigma,
 no frame left out), and so do thirteen reported comet tracks of 2026-12-20 to 12-30 in C2, C3, CCOR-1 and CCOR-2 (some are one comet in two cameras; weakest 6.3). The false one falls from 6.5 to 4.7 with 1.2 outside and is rejected. Of the
 other eight faint leads one more goes, a C2 one seen in six frames, one of them a cosmic ray. The limits were chosen on these same cases.
+
+**2026-12-30, memberships open.** Stripe runs with a live key of the Our Night Sky account (never the Nagohcreative one) and "Free and supporter levels" is on
+(both set by Greg's OK). Members who joined before the switch keep full access. Checked: both live checkout pages show the right price and name; no real payment made.
