@@ -15,7 +15,7 @@ const PROGRAM = Object.fromEntries(PROGRAMS), LABEL = Object.fromEntries(STATES)
 const ABOUT = {
   you: "Passed every automatic check. A person has to look before anything is reported.",
   watch: "Pending. The software is still checking these or waiting for proof, so there is nothing to do yet.",
-  filed: "Reports Greg has filed. Open one for its time-lapse, checks and every position. None is a confirmed discovery until the experts say so.",
+  filed: "Reports Greg has filed. Teal: another comet hunter has endorsed it. Violet: no endorsement yet. Open one for its time-lapse, checks and every position. None is a confirmed discovery until the experts say so.",
   known: "Real objects that are already on a list. Finding them again shows the search works.",
   out: "Did not hold up. The reason is on each card.",
   all: "Everything still open first, then the finished ones, newest first.",
@@ -51,7 +51,7 @@ function card(i) {
   if (i.ext) { a.target = "_blank"; a.rel = "noopener"; }
   const tags = i.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("") + (i.verdict ? `<span class="tag ${esc(i.verdict)}">${esc(markName(i.verdict))}</span>` : "");
   a.innerHTML = `<span class="dot"><small>no picture</small><i ${picture(i.pic)}></i></span>
-    <span class="txt"><span class="l0"><i class="flag">${i.fresh ? (OWNER ? "Look now" : LABEL.you) : i.state === "you" ? (OWNER ? "To do" : LABEL.you) : LABEL[i.state]}</i>${PROGRAM[i.program]}${i.score != null ? `<span class="sc" title="Score out of 100">${i.score}</span>` : ""}</span>
+    <span class="txt"><span class="l0"><i class="flag">${i.fresh ? (OWNER ? "Look now" : LABEL.you) : i.state === "you" ? (OWNER ? "To do" : LABEL.you) : i.endorsed ? "Endorsed" : LABEL[i.state]}</i>${PROGRAM[i.program]}${i.score != null ? `<span class="sc" title="Score out of 100">${i.score}</span>` : ""}</span>
     <span class="l1"><b>${esc(i.title)}</b>${tags}</span>
     <span class="l2">${esc([when(i), i.line].filter(Boolean).join(" · "))}</span>
     <span class="l3">${esc(i.note)}</span></span>`;

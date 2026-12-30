@@ -1,6 +1,7 @@
 // One filed report up close: report.html?id=report_gh_...  Data: submitted/reports.json and the picture sheets named in its `lapse` block
 // (scripts/report_media.py). The same pictures play on the live stream. A report without `lapse` shows its two still pictures.
 import { LEVEL } from "./data.js";
+import { report, tone } from "./items.js";
 import { checks, filedAt, hours, lines, motion, original, span, sunDist } from "./lapse.js";
 
 const $ = (s) => document.querySelector(s);
@@ -115,7 +116,7 @@ function header(all) {
   const i = all.indexOf(R), ok = R.status === "confirmed", f = filedAt(R.id), name = `${ok ? "" : "Possible "}${R.group ? `${R.group} ` : ""}comet, ${day(R.first)}`, who = R.endorsed_by || [];
   $("#title").textContent = name; document.title = `${name} · Sky Hunt`;
   $("#sub").textContent = `${R.camera} · ${ut(R.first)} to ${ut(R.last)} UT · ${R.frames} pictures · ${R.id}`;
-  $("#head").className = `head tone ${ok ? "known" : "filed"}`;
+  $("#head").className = `head ${tone(report(R))}`;
   const url = secure(R.url); if (url) { $("#official").href = url; $("#official").hidden = false; }
   const go = (r, t) => (r ? `<a href="report.html?id=${encodeURIComponent(r.id)}">${t}</a>` : "");
   $("#walk").innerHTML = [go(all[i - 1], "‹ Newer"), `Report ${i + 1} of ${all.length}`, go(all[i + 1], "Older ›")].filter(Boolean).join(" · ");
