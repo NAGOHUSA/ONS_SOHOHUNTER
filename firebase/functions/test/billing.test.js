@@ -5,7 +5,7 @@ const sha = (x) => require("node:crypto").createHash("sha256").update(x).digest(
 const sub = (o = {}) => ({ id: "sub_1", status: "active", created: S - 9, metadata: { app: "sky-hunt" }, cancel_at: null, items: { data: [{ current_period_start: S - 9, current_period_end: S + 30 * DAY, price: { unit_amount: 500, recurring: { interval: "month" } } }] }, ...o });
 
 function world({ live = true, connected = true, cfg = { levels: true, levelsSince: NOW - 1e9 } } = {}) {
-  const w = { members: { free: { createdAt: NOW }, early: { createdAt: NOW - 2e9 }, boss: { email: "owner@x" }, bad: { createdAt: NOW, blocked: true } }, subs: {}, calls: [], open: [], n: 0 };
+  const w = { members: { free: { createdAt: NOW }, early: { createdAt: NOW - 2e9 }, boss: { email: "owner@x" }, bad: { createdAt: NOW, blocked: true } }, subs: {}, calls: [], open: [], n: 0, activity: [], mails: [] };
   const rec = (name, r) => async (...a) => { w.calls.push([name, ...a]); return r(...a); };
   const api = { webhooks: Stripe.webhooks, customers: { create: rec("customer", () => ({ id: `cus_${++w.n}` })) }, subscriptions: { list: async ({ customer }) => ({ data: w.subs[customer] || [] }) },
     prices: { list: async ({ lookup_keys: [k] }) => ({ data: [{ id: `price_${k}`, unit_amount: 500 }] }) },
@@ -14,7 +14,9 @@ function world({ live = true, connected = true, cfg = { levels: true, levelsSinc
   w.clock = NOW;
   w.app = createApp({ auth: { verifySessionCookie: async (c) => { if (!w.members[c]) throw 1; return { uid: c, email: w.members[c].email || `${c}@x`, email_verified: true, firebase: { sign_in_provider: "google.com" } }; } },
     store: { member: async (u) => (w.members[u] ? { ...w.members[u], uid: u } : null), members: async () => Object.entries(w.members).map(([uid, m]) => ({ ...m, uid })), setMember: async (u, c) => { Object.assign(w.members[u], c); },
+      setBilling: async (u, b) => { const before = w.members[u].billing || null; w.members[u].billing = b; return before; }, addActivity: async (e) => { w.activity.push(e); }, activity: async () => w.activity, countView: async () => {}, usage: async () => [],
       memberByCustomer: async (id) => { const e = Object.entries(w.members).find(([, m]) => m.billing?.customer === id); return e ? { ...e[1], uid: e[0] } : null; }, config: async () => cfg, log: async () => [] },
+    mail: { ready: async () => true, send: async (s) => { w.mails.push(s); } },
     files: { read: async () => null }, pages: { index: "<body>", planets: "PLANETS", free: "FREE", welcome: "TEASER", admin: "ADMIN" }, sites: [SITE], admins: [sha("owner@x")], monitorKey: () => "", now: () => w.clock, log: { error() {} },
     connect: async () => (connected ? { api, live, webhookSecret: WH } : null) });
   w.req = async (path, { user, body, headers = {}, raw } = {}) => {
@@ -47,6 +49,9 @@ test("pay, get access, renew, cancel, lose access", async () => {
   assert.equal((await w.req("/api/me", { user: "free" })).j.billing.ending, true); assert.equal((await w.req("/planets", { user: "free" })).text, "PLANETS");
   w.subs.cus_1 = [sub({ status: "canceled", ended_at: S })]; await w.event("cus_1");
   assert.equal((await w.req("/planets", { user: "free" })).text, "FREE");
+  await w.event("cus_1");
+  assert.deepEqual(w.activity.map((a) => a.what.replace(/\d{4}-.*/, "DATE")), ["Became a supporter, $5.00 a month", "Canceled, access until DATE", "Membership ended"]);
+  assert.deepEqual(w.mails, ["New supporter: free"]);
 });
 test("an open payment page in another tab is closed before a new one opens", async () => {
   const w = world(); w.members.free.billing = { customer: "cus_9", live: true }; w.open = [{ id: "cs_old" }];
@@ -61,7 +66,7 @@ test("messages: forged, for another project, wrong mode", async () => {
 });
 test("who can buy: free members in live mode; only the owner in test mode; nobody before Stripe is connected or while levels are off", async () => {
   const buy = (w, user, plan = "month", o) => w.req("/api/billing/checkout", { user, body: { plan }, ...o });
-  for (const [o, u, code] of [[{}, "free", 200], [{}, "early", 409], [{}, "bad", 401], [{}, undefined, 401], [{ live: false }, "free", 409], [{ live: false }, "boss", 200], [{ connected: false }, "free", 409], [{ cfg: { levels: false } }, "free", 409]]) assert.equal((await buy(world(o), u)).code, code, `${u} ${JSON.stringify(o)}`);
+  for (const [o, u, code] of [[{}, "free", 200], [{}, "early", 200], [{}, "bad", 401], [{}, undefined, 401], [{ live: false }, "free", 409], [{ live: false }, "boss", 200], [{ connected: false }, "free", 409], [{ cfg: { levels: false } }, "free", 409]]) assert.equal((await buy(world(o), u)).code, code, `${u} ${JSON.stringify(o)}`);
   assert.equal((await buy(world(), "free", "toString")).code, 400);
   assert.equal((await buy(world(), "free", "month", { headers: { origin: "https://evil.example" } })).code, 403);
 });

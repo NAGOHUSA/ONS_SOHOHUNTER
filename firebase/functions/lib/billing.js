@@ -26,13 +26,13 @@ function income(members, live, now) {
     ending: on.filter((b) => b.ending).length, started: B.filter((b) => b.started > now - 30 * DAY).length, ended: B.filter((b) => b.ended > now - 30 * DAY).length };
 }
 
-/** deps: connect() -> {api, live, webhookSecret} or null, store, now(), onChange(uid) */
+/** deps: connect() -> {api, live, webhookSecret} or null, store, now(), onChange(uid, before, after) */
 function createBilling({ connect, store, now, onChange }) {
   async function sync(uid, customer, { api, live }) {
     const subs = await api.subscriptions.list({ customer, status: "all", limit: 20 });
     const state = { customer, ...billingState(subs.data, live, now()) };
-    await store.setMember(uid, { billing: state });
-    onChange(uid);
+    // Stripe sends several messages at once: the swap is atomic, so only one of them sees the change and reports it.
+    await onChange(uid, await store.setBilling(uid, state), state);
     return state;
   }
   const customerOf = (m, s) => (m?.billing?.customer && m.billing.live === s.live ? m.billing.customer : null);
@@ -49,7 +49,7 @@ function createBilling({ connect, store, now, onChange }) {
     } else {
       customer = (await api.customers.create({ email: user.email, metadata: { app: APP, uid: user.uid } }, { idempotencyKey: `${APP}-${s.live}-${user.uid}` })).id;
       await store.setMember(user.uid, { billing: { customer, live: s.live, paid: false, status: null } });      // saved before paying, so the payment message finds the member
-      onChange(user.uid);
+      await onChange(user.uid);
     }
     const price = (await api.prices.list({ lookup_keys: [PLANS[plan]], active: true, limit: 1 })).data[0];
     if (!price) return { code: 503, error: "not_open" };

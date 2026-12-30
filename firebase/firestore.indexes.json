@@ -7,5 +7,8 @@
     { "collectionGroup": "annotations", "queryScope": "COLLECTION",
       "fields": [{ "fieldPath": "candidateId", "order": "ASCENDING" }, { "fieldPath": "createdAt", "order": "DESCENDING" }] }
   ],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    { "collectionGroup": "activity", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "usage", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
+  ]
 }
