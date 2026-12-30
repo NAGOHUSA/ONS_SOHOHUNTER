@@ -565,3 +565,8 @@ other eight faint leads one more goes, a C2 one seen in six frames, one of them 
 
 **2026-12-30, memberships open.** Stripe runs with a live key of the Our Night Sky account (never the Nagohcreative one) and "Free and supporter levels" is on
 (both set by Greg's OK). Members who joined before the switch keep full access. Checked: both live checkout pages show the right price and name; no real payment made.
+
+**2026-12-30, no early members, usage and activity log, sign-up e-mail.** Greg: everyone but support@nagoh.us is on the free level (his second account too, for testing);
+only paying or access given on `/admin` opens the rest. `/admin` shows pages opened per member and day (`usage`) and a log of sign-ups, sign-ins, sign-outs, membership changes and
+tries to open `/admin` (`activity`), next to his own changes (`admin_log`). Both are deleted after 400 days by Firestore TTL on `expireAt`; no IP addresses are kept.
+E-mail to Greg goes out at sign-up and when someone becomes a supporter, once `scripts/setup_email.sh` has stored an app password (secret `ALERT_MAIL`).

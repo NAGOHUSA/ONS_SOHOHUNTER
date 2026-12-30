@@ -72,7 +72,8 @@ async function refresh() {
 }
 async function signIn() {
   const { au, auth } = await ready;
-  const cred = await au.signInWithPopup(auth, new au.GoogleAuthProvider());
+  const google = new au.GoogleAuthProvider(); google.setCustomParameters({ prompt: "select_account" });      // lets people with two accounts choose
+  const cred = await au.signInWithPopup(auth, google);
   await post("/api/login", { idToken: await cred.user.getIdToken() });
   return refresh();
 }

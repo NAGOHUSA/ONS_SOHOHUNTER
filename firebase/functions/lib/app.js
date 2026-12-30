@@ -4,6 +4,7 @@ const zlib = require("node:zlib");
 const crypto = require("node:crypto");
 const A = require("./access");
 const B = require("./billing");
+const U = require("./activity");
 
 // The only data anyone may read: two summaries written for the live stream, and the pictures they name.
 const OPEN = /^public\/(?:(?:planets|stream)\.json|img\/[0-9a-f]{16}\.webp)$/;
@@ -15,7 +16,8 @@ const KEEP_MS = 60e3;                   // settings, member records and the lead
 const PAGES = { "/": "index", "/index.html": "index", "/detections": "detections", "/detections.html": "detections",
   "/deepsky": "deepsky", "/deepsky.html": "deepsky", "/planets": "planets", "/planets.html": "planets", "/report": "report", "/report.html": "report", "/admin": "admin" };
 
-/** deps: connect() (Stripe, see lib/billing.js), auth (firebase-admin Auth), store, files, pages, sites, admins (SHA-256 of e-mails), monitorKey(), now(), log */
+/** deps: connect() (Stripe, see lib/billing.js), auth (firebase-admin Auth), store, files, pages, sites, admins (SHA-256 of e-mails), monitorKey(), now(), log,
+ *  mail: {ready(), send(subject, text)} */
 function createApp(deps) {
   const { auth, store, files, pages, sites, admins, monitorKey, log } = deps;
   const now = deps.now || Date.now;
@@ -41,7 +43,7 @@ function createApp(deps) {
     value.catch(() => kept.delete(key));          // a failure is never remembered
     return value;
   }
-  const config = () => keep("config", async () => ({ levels: false, holdLeads: false, levelsSince: null, released: [], ...(await store.config()) }));
+  const config = () => keep("config", async () => ({ levels: false, holdLeads: false, released: [], ...(await store.config()) }));
   const readJson = async (p) => { const b = await files.read(p); return b ? JSON.parse(b) : null; };
   const lists = () => keep("lists", async () => {
     const [detections, registry, held, planets] = await Promise.all(["detections.json", "deepsky/registry.json", "deepsky/held.json", "planets/registry.json"].map(readJson));
@@ -49,7 +51,26 @@ function createApp(deps) {
   });
 
   const connect = deps.connect || (async () => null);
-  const billing = B.createBilling({ connect, store, now, onChange: (uid) => kept.delete(`m:${uid}`) });
+  // ---- activity log, use and e-mail. None of these may ever stop a member from getting in. ----
+  const mail = deps.mail || { ready: async () => false, send: async () => {} };
+  const quiet = async (what, f) => { try { return await f(); } catch (e) { log.error(what, { error: String(e && e.message) }); return null; } };
+  const note = (kind, uid, who, what) => quiet("activity log", () => store.addActivity({ kind, uid: uid || null, who: who || null, what, expireAt: now() + U.KEEP }));
+  async function tell(subject, text) {
+    if (!(await quiet("mail", () => mail.ready()))) return;
+    try { await mail.send(subject, `${text}\n\nDashboard: ${sites[0]}/admin\n`); }
+    catch (e) { log.error("mail", { error: String(e && (e.code || e.name)) }); await note("site", null, null, `E-mail to you failed: ${subject}`); }
+  }
+  const count = (uid, name) => quiet("usage", () => store.countView(uid, U.dayOf(now()), name, now() + U.KEEP));
+
+  async function billingChanged(uid, before, after) {
+    kept.delete(`m:${uid}`);
+    const what = after && U.billingChange(before, after);
+    if (!what) return;
+    const m = await quiet("member", () => store.member(uid)), who = m?.email || uid;
+    await note("payment", uid, who, what);
+    if (after.live && after.paid && !(before?.paid && before.live)) await tell(`New supporter: ${m?.displayName || who}`, `${m?.displayName || "Someone"} (${who})\n${what}`);
+  }
+  const billing = B.createBilling({ connect, store, now, onChange: billingChanged });
   const memberOf = (uid) => keep(`m:${uid}`, () => store.member(uid));
 
   /** {user, level, cfg}. level: null (signed out), blocked, free, full, admin. */
@@ -74,9 +95,11 @@ function createApp(deps) {
     if (path === "/account") return res.status(200).send(pages.welcome);
     const name = PAGES[path];
     if (!name) return res.status(404).send("Not found");
-    const { level } = await access(req);
+    const { user, level } = await access(req);
     if (!level || level === "blocked") return res.status(200).send(pages.welcome);
-    if (name === "admin") return level === "admin" ? res.status(200).send(pages.admin) : res.status(404).send("Not found");
+    if (name === "admin" && level !== "admin") { await note("security", user.uid, user.email, "Tried to open the admin page"); return res.status(404).send("Not found"); }
+    if (name === "admin") return res.status(200).send(pages.admin);
+    if (level !== "admin") await count(user.uid, name);
     if (level === "free") return res.status(200).send(name === "index" ? pages.index.replace("<body>", `<body data-level="free">${FREE_NOTE}`) : pages.free);
     return res.status(200).send(level === "admin" ? pages[name].replace("</nav>", '<a href="/admin">Admin</a></nav>') : pages[name]);
   }
@@ -113,9 +136,17 @@ function createApp(deps) {
     try { t = await auth.verifyIdToken(String(req.body?.idToken || "")); } catch { return json(res, 401, { error: "bad_token" }); }
     if (t.firebase?.sign_in_provider !== "google.com") return json(res, 403, { error: "google_only" });
     if (now() / 1000 - t.auth_time > 300) return json(res, 401, { error: "sign_in_again" });
-    await store.touchMember(t.uid, { googleSub: t.firebase.identities?.["google.com"]?.[0] || null, email: t.email || null, displayName: t.name || null });
+    const isNew = await store.touchMember(t.uid, { googleSub: t.firebase.identities?.["google.com"]?.[0] || null, email: t.email || null, displayName: t.name || null });
     const ms = SESSION_DAYS * 864e5;
     res.set("Set-Cookie", sessionCookie(await auth.createSessionCookie(req.body.idToken, { expiresIn: ms }), ms / 1000));
+    await note("member", t.uid, t.email, isNew ? "Signed up" : "Signed in");
+    if (isNew) await tell(`New sign-up: ${t.name || t.email || "someone"}`, `${t.name || "Someone"} (${t.email || "no address"}) just signed up for Sky Hunt.`);
+    return json(res, 200, { ok: true });
+  }
+  async function logout(req, res) {
+    const user = await currentUser(req);
+    if (user) await note("member", user.uid, user.email, "Signed out");
+    res.set("Set-Cookie", sessionCookie("", 0));
     return json(res, 200, { ok: true });
   }
 
@@ -155,11 +186,12 @@ function createApp(deps) {
     if (level !== "admin") return json(res, 404, { error: "not_found" });
     const b = req.body || {};
     if (path === "/api/admin" && req.method === "GET") {
-      const [members, L, log, stripe] = await Promise.all([store.members(), lists(), store.log(), connect().catch(() => null)]);
+      const [members, L, log, stripe, activity, rows, mailReady] = await Promise.all([store.members(), lists(), store.log(), connect().catch(() => null),
+        quiet("activity log", () => store.activity()), quiet("usage", () => store.usage(U.dayOf(now() - 29 * U.DAY))), quiet("mail", () => mail.ready())]);
       const live = Boolean(stripe?.live);
-      return json(res, 200, { config: cfg, log, stripe: { mode: stripe ? (live ? "live" : "test") : null, webhook: Boolean(stripe?.webhookSecret), ...B.income(members, live, now()) }, leads: A.openLeads(L, now()).map((l) => ({ ...l, released: cfg.released.includes(l.id) })),
+      return json(res, 200, { config: cfg, log, activity: activity || [], usage: U.usage(rows || [], now()), mail: Boolean(mailReady), stripe: { mode: stripe ? (live ? "live" : "test") : null, webhook: Boolean(stripe?.webhookSecret), ...B.income(members, live, now()) }, leads: A.openLeads(L, now()).map((l) => ({ ...l, released: cfg.released.includes(l.id) })),
         members: members.map((m) => ({ uid: m.uid, name: m.displayName || null, email: m.email || null, createdAt: m.createdAt || null, lastLoginAt: m.lastLoginAt || null,
-          comp: Boolean(m.comp), blocked: Boolean(m.blocked), founder: A.isFounder(m, cfg), owner: A.isAdmin({ email: m.email, email_verified: true, firebase: { sign_in_provider: "google.com" } }, admins),
+          comp: Boolean(m.comp), blocked: Boolean(m.blocked), owner: A.isAdmin({ email: m.email, email_verified: true, firebase: { sign_in_provider: "google.com" } }, admins),
           billing: m.billing?.status && m.billing.live === live ? { customer: m.billing.customer, paying: m.billing.paid, status: m.billing.status, plan: m.billing.plan, until: m.billing.until, ending: m.billing.ending, live } : null,
           level: A.levelFor(m, cfg, now()) })) });
     }
@@ -174,8 +206,7 @@ function createApp(deps) {
       change = `${b.field === "comp" ? (b.value ? "Gave full access to" : "Took back given access from") : b.value ? "Blocked" : "Unblocked"} ${m.email || b.uid}`;
     } else if (path === "/api/admin/setting") {
       if (!["levels", "holdLeads"].includes(b.field) || typeof b.value !== "boolean") return json(res, 400, { error: "bad_request" });
-      // The date of the first switch-on is kept for good: everyone who joined before it keeps full access.
-      await store.setConfig({ [b.field]: b.value, ...(b.field === "levels" && b.value && !cfg.levelsSince && { levelsSince: now() }) });
+      await store.setConfig({ [b.field]: b.value });
       kept.delete("config");
       change = `${b.field === "levels" ? "Free and supporter levels" : "Keep open leads private"}: ${b.value ? "on" : "off"}`;
     } else if (path === "/api/admin/lead") {
@@ -183,6 +214,11 @@ function createApp(deps) {
       await store.release(b.id, b.release);
       kept.delete("config");
       change = `${b.release ? "Released" : "Held back"} lead ${b.id}`;
+    } else if (path === "/api/admin/mailtest") {
+      if (!(await mail.ready())) return json(res, 409, { error: "mail_not_set_up" });
+      try { await mail.send("Test: Sky Hunt e-mails work", `You will get a message like this when someone signs up or becomes a supporter.\n\nDashboard: ${sites[0]}/admin\n`); }
+      catch (e) { log.error("mail", { error: String(e && (e.code || e.name)) }); return json(res, 502, { error: "mail_failed" }); }
+      change = "Sent a test e-mail";
     } else return json(res, 404, { error: "not_found" });
     await store.addLog({ by: user.email, change });
     return json(res, 200, { ok: true });
@@ -204,7 +240,7 @@ function createApp(deps) {
         }
         if (!sameOrigin(req)) return json(res, 403, { error: "origin" });
         if (path === "/api/login") return await login(req, res);
-        if (path === "/api/logout") { res.set("Set-Cookie", sessionCookie("", 0)); return json(res, 200, { ok: true }); }
+        if (path === "/api/logout") return await logout(req, res);
         if (path.startsWith("/api/billing/")) return await pay(req, res, path);
         if (path.startsWith("/api/admin")) return await admin(req, res, path);
         return json(res, 404, { error: "not_found" });

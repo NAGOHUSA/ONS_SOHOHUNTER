@@ -6,19 +6,25 @@ const PIC = "public/img/0123456789abcdef.webp", OPEN = ["public/planets.json", "
 
 const sha = (x) => require("node:crypto").createHash("sha256").update(x).digest("hex");
 function world({ files = FILES, cfg = {} } = {}) {
-  const members = {}, clock = { t: NOW }, log = [];
+  const members = {}, clock = { t: NOW }, log = [], activity = [], views = {}, mails = [], errors = [], broken = new Set();
+  const store = {
+    touchMember: async (u, p) => { const isNew = !members[u]; members[u] = { ...members[u], ...p }; return isNew; }, member: async (u) => (members[u] ? { ...members[u], uid: u } : null),
+      members: async () => Object.entries(members).map(([uid, m]) => ({ ...m, uid })), setMember: async (u, c) => { Object.assign(members[u], c); },
+      config: async () => ({ ...cfg }), setConfig: async (c) => { Object.assign(cfg, c); }, release: async (id, on) => { cfg.released = [...(cfg.released || []).filter((x) => x !== id), ...(on ? [id] : [])]; },
+      addLog: async (e) => { log.push(e); }, log: async () => log ,
+      addActivity: async (e) => { if (broken.has("activity")) throw new Error("x"); activity.push(e); }, activity: async () => activity,
+      countView: async (uid, day, page) => { if (broken.has("usage")) throw new Error("x"); const r = (views[`${day}_${uid}`] ||= { day, uid, views: {}, at: clock.t }); r.views[page] = (r.views[page] || 0) + 1; }, usage: async () => Object.values(views) };
+
   const app = createApp({
+    mail: { ready: async () => !broken.has("nomail"), send: async (s, t) => { if (broken.has("mail")) throw new Error("x"); mails.push([s, t]); } },
     auth: { verifySessionCookie: async (c) => { if (!members[c]) throw 1; return { uid: c, email: members[c].email || "g@x", email_verified: members[c].verified !== false, firebase: { sign_in_provider: "google.com" } }; },
       verifyIdToken: async (t) => { const [uid, prov, age] = t.split("|"); if (!uid) throw 1; return { uid, email: "g@x", auth_time: NOW / 1000 - Number(age || 0), firebase: { sign_in_provider: prov, identities: { "google.com": ["sub1"] } } }; },
       createSessionCookie: async (t) => t.split("|")[0] },
-    store: { touchMember: async (u, p) => { members[u] = { ...members[u], ...p }; }, member: async (u) => (members[u] ? { ...members[u], uid: u } : null),
-      members: async () => Object.entries(members).map(([uid, m]) => ({ ...m, uid })), setMember: async (u, c) => { Object.assign(members[u], c); },
-      config: async () => ({ ...cfg }), setConfig: async (c) => { Object.assign(cfg, c); }, release: async (id, on) => { cfg.released = [...(cfg.released || []).filter((x) => x !== id), ...(on ? [id] : [])]; },
-      addLog: async (e) => { log.push(e); }, log: async () => log },
+    store,
     admins: [sha("owner@x")],
     files: { read: async (p) => (OPEN.includes(p) || p === "public/img-used.json" ? Buffer.from("{}") : p in files ? Buffer.from(JSON.stringify(files[p])) : null) }, sites: [SITE], monitorKey: () => KEY,
-    pages: { welcome: "TEASER", index: "<body>APP", free: "FREE", admin: "ADMIN", detections: "DET", deepsky: "DEEP", planets: "PLANETS", report: "REPORT" }, now: () => clock.t, log: { info() {}, error() {} } });
-  return { app, members, cfg, clock, log };
+    pages: { welcome: "TEASER", index: "<body>APP", free: "FREE", admin: "ADMIN", detections: "DET", deepsky: "DEEP", planets: "PLANETS", report: "REPORT" }, now: () => clock.t, log: { info() {}, error: (...a) => errors.push(a) } });
+  return { app, members, cfg, clock, log, activity, views, mails, errors, broken };
 }
 async function call(handler, path, { method = "GET", headers = {}, body } = {}) {      // real HTTP, same res helpers as Cloud Functions
   const srv = http.createServer(async (req, res) => {
@@ -118,7 +124,7 @@ test("the owner releases a lead", async () => {
   assert.equal((await call(w.app, "/data/strips/SECRET-live.png", as("neu"))).code, 200);
   assert.match(w.log[0].change, /Released lead/);
 });
-test("free accounts: pictures and counts, no ids, no coordinates; early and given members keep full access", async () => {
+test("free accounts: pictures and counts, no ids, no coordinates; joining early gives nothing, given access does", async () => {
   const w = setup({ levels: true, levelsSince: NOW - 1e6 });
   assert.match((await call(w.app, "/", as("neu"))).text, /^<body data-level="free">.*APP/); assert.equal((await call(w.app, "/planets", as("neu"))).text, "FREE");
   for (const p of Object.keys(DATA)) { const r = await call(w.app, `/data/${p}`, as("neu")); assert.ok(!/SECRET|ruled-out|filed|ceres|wasp/.test(r.text), p); }
@@ -127,7 +133,7 @@ test("free accounts: pictures and counts, no ids, no coordinates; early and give
   const o = await call(w.app, "/api/overview", as("neu"));
   assert.ok(!o.text.includes("SECRET")); assert.deepEqual([JSON.parse(o.text).comets.open, JSON.parse(o.text).comets.best], [1, 93]);
   assert.equal((await call(w.app, "/api/overview")).code, 401);
-  assert.equal((await call(w.app, "/planets", as("old"))).text, "PLANETS");
+  assert.equal((await call(w.app, "/planets", as("old"))).text, "FREE");
   await call(w.app, "/api/admin/member", post("boss", { uid: "neu", field: "comp", value: true }));
   assert.equal((await call(w.app, "/planets", as("neu"))).text, "PLANETS");
 });
@@ -146,12 +152,44 @@ test("admin is for the owner's verified account only, and refuses other sites an
     assert.equal((await call(w.app, `/api/admin/${p}`, post("boss", b))).code, 400, p);
   assert.deepEqual(w.cfg, {});
 });
-test("switching levels on keeps today's members, blocking stops a member, the first date is kept", async () => {
+test("levels on: everyone who does not pay is free; blocking stops a member", async () => {
   const w = setup({});
   await call(w.app, "/api/admin/setting", post("boss", { field: "levels", value: true }));
-  assert.equal(w.cfg.levelsSince, NOW); assert.equal((await call(w.app, "/planets", as("neu"))).text, "PLANETS");
-  w.clock.t += 1e6; for (const value of [false, true]) await call(w.app, "/api/admin/setting", post("boss", { field: "levels", value }));
-  assert.equal(w.cfg.levelsSince, NOW);
+  assert.deepEqual(w.cfg, { levels: true });
+  for (const u of ["neu", "old"]) assert.equal((await call(w.app, "/planets", as(u))).text, "FREE");
   await call(w.app, "/api/admin/member", post("boss", { uid: "neu", field: "blocked", value: true }));
   assert.equal((await call(w.app, "/", as("neu"))).text, "TEASER"); assert.equal((await call(w.app, "/data/status.json", as("neu"))).code, 403);
+});
+
+// ---- activity, use, mail --------------------------------------------------------
+test("a sign-up is logged and mailed once; later sign-ins are logged only", async () => {
+  const w = world();
+  for (let i = 0; i < 2; i++) assert.equal((await call(w.app, "/api/login", login("n|google.com"))).code, 200);
+  await call(w.app, "/api/logout", { method: "POST", headers: { origin: SITE, cookie: "__session=n" } });
+  assert.deepEqual(w.activity.map((a) => a.what), ["Signed up", "Signed in", "Signed out"]);
+  assert.equal(w.mails.length, 1); assert.match(w.mails[0][0], /New sign-up/); assert.match(w.mails[0][1], /g@x/);
+});
+test("broken mail, log or counter never keeps a member out", async () => {
+  const w = world(); w.broken.add("mail");
+  assert.equal((await call(w.app, "/api/login", login("n|google.com"))).code, 200);
+  assert.match(w.activity.at(-1).what, /^E-mail to you failed/);
+  w.broken.add("activity"); w.broken.add("usage");
+  assert.equal((await call(w.app, "/api/login", login("m|google.com"))).code, 200); assert.equal((await call(w.app, "/", as("n"))).text, "<body>APP");
+  assert.ok(w.errors.length >= 3);
+});
+test("usage: members are counted per page and day, the owner is not, and only the owner sees it", async () => {
+  const w = setup({});
+  for (const [p, u] of [["/", "neu"], ["/", "neu"], ["/planets", "old"], ["/", "boss"]]) await call(w.app, p, as(u));
+  w.clock.t += 864e5; await call(w.app, "/", as("neu"));
+  await call(w.app, "/admin", as("neu"));
+  const d = JSON.parse((await call(w.app, "/api/admin", as("boss"))).text);
+  assert.deepEqual([d.usage.today, d.usage.week, d.usage.weekViews, d.usage.pages], [1, 2, 4, { index: 3, planets: 1 }]);
+  assert.deepEqual([d.usage.members.neu.views, d.usage.members.neu.days, d.usage.members.boss], [3, 2, undefined]);
+  assert.equal(d.usage.days.length, 30); assert.deepEqual(d.usage.days.slice(0, 2).map((x) => [x.day, x.people, x.views]), [["2026-12-28", 1, 1], ["2026-12-27", 2, 3]]);
+  assert.deepEqual(d.activity.map((a) => [a.kind, a.what]), [["security", "Tried to open the admin page"]]);
+});
+test("test mail: only the owner, and it says when mail is not set up or fails", async () => {
+  const w = setup({}), go = (u) => call(w.app, "/api/admin/mailtest", post(u, {}));
+  assert.equal((await go("neu")).code, 404); assert.equal((await go("boss")).code, 200); assert.equal(w.mails.length, 1);
+  w.broken.add("mail"); assert.equal((await go("boss")).code, 502); w.broken.add("nomail"); assert.equal((await go("boss")).code, 409);
 });
