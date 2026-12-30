@@ -38,7 +38,7 @@ concurrency:
 jobs:
   hunt:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40   # normally 5-9; a slow runner took 21 on 2026-12-30
     environment:
       name: github-pages
       url: ${{ steps.publish.outputs.url }}
