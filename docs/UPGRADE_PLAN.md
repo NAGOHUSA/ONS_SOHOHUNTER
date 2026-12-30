@@ -553,3 +553,6 @@ false one falls from 8.4 to 6.4 and is gone; one other weak lead on 2026-07-26 w
 **2026-12-30, public logs no longer show leads.** Deep-sky and planet runs go to their publish job through the Actions cache instead of a downloadable
 artifact, copies to and from the bucket run through `scripts/quiet.sh`, and logs and run summaries give no lead id, star, tile or coordinates
 (`tests/test_public_logs.py`).
+
+**2026-12-30, `site-data` is locked.** The artifact is one encrypted file, `site-data.enc` (`scripts/lock_site_data.sh`). The certificate in `config/` can
+only lock; the key is in Greg's Claude project (`claude/site-data-key.md`), where the scheduled comet check reads it.
