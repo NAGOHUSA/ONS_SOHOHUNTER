@@ -544,3 +544,8 @@ that `restore_artifact` needs is gone with it, so every publish now compares its
 Viewer with five views of the original frames, zoom, contrast and pointer position, the signal chart, automatic checks (`web/js/lapse.js`), all positions and NASA's original files.
 Data: `lapse` (made by `scripts/report_media.py`) and `review` (by hand: `control`, `controls`, `orbit_px`, `notes` as [good | care | none, title, text, link]) in `web/submitted/reports.json`.
 `each` is the signal of one frame without a cap; in the sums a frame counts for at most `cap`.
+
+**2026-12-30, cosmic rays in the faint-comet search.** A "LOOK NOW" alert for C2-20261230-0924-0274-0546 owed its last push over the bar to a cosmic ray: 59 sigma
+in one frame, clipped to 5, on a path with 1 to 4 sigma elsewhere. A frame with such a speck (`stacked.speck_sigma`) is now left out and the path judged again without it,
+in the reversed-motion control too. Replay: the eight C2 comets Greg filed (2026-04-29 to 12-15, two windows each) keep the same lead, score and sigma; the
+false one falls from 8.4 to 6.4 and is gone; one other weak lead on 2026-07-26 went as well; CCOR-2 on 2026-12-30 is unchanged.

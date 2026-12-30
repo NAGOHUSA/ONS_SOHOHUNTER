@@ -61,3 +61,12 @@ def test_speeds_stay_within_what_gravity_allows():
     s = np.hypot(*v.T)
     assert s.max() <= 1.03 * np.sqrt(2 * FF.GM / 20.0) * 40.56 and s.min() >= 10.0
     assert (v[:, 1] < 0).all() and (a[:, 1] < 0).all()                    # towards the Sun, and pulled there
+
+
+def test_a_cosmic_ray_on_the_path_is_left_out():
+    cube, wt, x, y = sky(amp=2.6)
+    specks = np.zeros(cube.shape, bool)
+    i, j, k = int(round(x[9])), int(round(y[9])), 9
+    cube[k, j - 1:j + 2, i - 1:i + 2], specks[k, j - 1:j + 2, i - 1:i + 2] = 4.0, True
+    top = FF.freefall_search(cube, wt, STACK, (0.0, 0.0), SUN, RSUN, DRIFT, P, specks)["hits"][0]
+    assert np.median(np.hypot(2 * top.x + 0.5 - x, 2 * top.y + 0.5 - y)) < 3.0 and k not in top.frames

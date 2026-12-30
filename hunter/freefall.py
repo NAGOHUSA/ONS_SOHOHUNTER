@@ -24,7 +24,7 @@ from scipy import ndimage as ndi
 from .config import StackSearchParams
 from .fieldsearch import _tile, full_cube
 from .preprocess import FrameStack
-from .stacksearch import StackHit, _clean_cube, _distinct, _streakiness
+from .stacksearch import StackHit, _clean_cube, _distinct, _streakiness, without_specks
 
 GM = 5.104                      # solar radii cubed per hour squared
 
@@ -58,7 +58,7 @@ def remove_stars(cube: np.ndarray, wt: np.ndarray, hours: np.ndarray, drift: tup
 
 
 def star_free_sky(stack: FrameStack, paths, cam, sun, drift: tuple[float, float], p: StackSearchParams, dets=None, clutter=None):
-    """``(cube, wt, origin)`` of the whole picture at full resolution without its stars, or ``None``."""
+    """``(cube, wt, specks, origin)`` of the whole picture at full resolution without its stars, or ``None``."""
     if not paths:
         return None
     _, wt = _clean_cube(stack, dets, clutter, p)
@@ -69,7 +69,7 @@ def star_free_sky(stack: FrameStack, paths, cam, sun, drift: tuple[float, float]
     full = full_cube(stack, paths, wt, (0, top, w, top + stack.instrument.native[1]), p)
     if full is None:
         return None
-    remove_stars(*full, stack.hours, (2.0 * drift[0], 2.0 * drift[1]))
+    remove_stars(full[0], full[1], stack.hours, (2.0 * drift[0], 2.0 * drift[1]))
     return (*full, (0, top))
 
 
@@ -89,7 +89,8 @@ def velocities(rel: np.ndarray, scale: float, step: float, v_min: float, drift: 
 
 
 def freefall_search(cube: np.ndarray, wt: np.ndarray, stack: FrameStack, origin: tuple[float, float], sun: tuple[float, float],
-                    rsun_px: float, drift: tuple[float, float], p: StackSearchParams) -> dict[str, Any]:
+                    rsun_px: float, drift: tuple[float, float], p: StackSearchParams,
+                    specks: np.ndarray | None = None) -> dict[str, Any]:
     """``cube``/``wt`` from ``star_free_sky`` for a box starting at ``origin`` (pipeline pixels). ``p.any_mask`` is blanked in them."""
     k, off = 2.0, 0.5
     n, h, w = cube.shape
@@ -147,6 +148,11 @@ def freefall_search(cube: np.ndarray, wt: np.ndarray, stack: FrameStack, origin:
         f = np.array([i for i in ks if 0 <= xi[i] < w and 0 <= yi[i] < h and wt[i, yi[i], xi[i]] > 0])
         if len(f) < p.min_frames:
             continue
+        if specks is not None:
+            s, keep = without_specks(s, cube[f, yi[f], xi[f]], specks[f, yi[f], xi[f]], p)
+            if s < p.any_keep_sigma:
+                continue
+            f = f[keep]
         vals = cube[f, yi[f], xi[f]]
         pos = float((vals > 0).mean())
         if pos < p.min_positive:

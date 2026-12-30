@@ -22,6 +22,9 @@ tried, so a high sum is expected by luck alone. Two things keep it honest:
   2026-12-10..17 was one).
 * **Persistence.** The signal has to be there in every part of the stretch
   of frames used, not in one lucky frame (values are clipped first).
+* **No cosmic rays.** Clipping still leaves a cosmic ray a full ``clip``
+  sigma. A frame far brighter than the rest of the path is left out and the
+  sum is judged again without it (``without_specks``).
 
 A result is a lead to check by eye. Its positions are read off the fitted
 path, not measured frame by frame.
@@ -66,11 +69,12 @@ class StackHit:
 
 
 def _clean_cube(stack: FrameStack, dets: Sequence[Detections] | None, clutter: np.ndarray | None,
-                p: StackSearchParams, star_radius: int = 2) -> tuple[np.ndarray, np.ndarray]:
+                p: StackSearchParams, star_radius: int = 2, specks: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Per-frame significance with stars, drop-outs and the area outside the
     field zeroed (second return: 1 where a pixel counts). The filter is
     sharper than the detector's: on six faint reported CCOR-2 comets
-    (2026-12-11..17) 0.65 / 2.5 px collected more signal than 0.8 / 3.5."""
+    (2026-12-11..17) 0.65 / 2.5 px collected more signal than 0.8 / 3.5.
+    ``specks`` (bool, same shape) is filled in with ``mark_specks``."""
     ok = np.broadcast_to(stack.fov, stack.data.shape) & ~stack.missing
     ok = ok.copy()
     if clutter is not None:
@@ -88,9 +92,31 @@ def _clean_cube(stack: FrameStack, dets: Sequence[Detections] | None, clutter: n
         cube[k] = ndi.gaussian_filter(res, p.psf_sigma) - ndi.gaussian_filter(res, p.bg_sigma)
     floor = temporal_noise(cube, stack.fov & ~stack.missing) if stack.n >= 12 else 0.0
     for k in range(stack.n):
-        cube[k] = np.clip(cube[k] / np.maximum(noise_map(cube[k], stack.valid(k), 32), floor), -p.clip, p.clip)
+        cube[k] /= np.maximum(noise_map(cube[k], stack.valid(k), 32), floor)
+        if specks is not None:
+            specks[k] = mark_specks(cube[k], p)
+        np.clip(cube[k], -p.clip, p.clip, out=cube[k])
     cube[~ok] = 0.0
     return cube, ok.astype(np.float32)
+
+
+def mark_specks(z: np.ndarray, p: StackSearchParams) -> np.ndarray:
+    """Pixels in or next to something brighter than ``speck_sigma`` in one frame (``z``: significance before clipping)."""
+    return ndi.maximum_filter(z, 3) >= p.speck_sigma if p.speck_sigma > 0 else np.zeros(z.shape, bool)
+
+
+def without_specks(s: float, vals: np.ndarray, speck: np.ndarray, p: StackSearchParams) -> tuple[float, np.ndarray]:
+    """Judge a path again without the frames in which it crosses a speck.
+
+    ``vals`` are the clipped values on the path, ``speck`` says where it meets
+    one. Returns the new significance and which frames stay. A comet that is
+    itself bright keeps all of them: there the other frames are bright too."""
+    keep = ~speck
+    if keep.all() or (keep.sum() and np.median(vals[keep]) >= 0.6 * p.clip) or vals.sum() <= 0:
+        return s, np.ones(len(vals), bool)
+    if keep.sum() < p.min_frames:
+        return 0.0, keep
+    return s * float(vals[keep].sum() / math.sqrt(keep.sum()) / (vals.sum() / math.sqrt(len(vals)))), keep
 
 
 def _scan(cube, wt, hours, corridor: G.Corridor, p, reverse: bool) -> list[tuple]:
@@ -193,7 +219,7 @@ def _streakiness(cube, wt, x, y, frames) -> float:
     return worst / peak
 
 
-def _to_hit(raw, cube, wt, hours, p: StackSearchParams, reverse: bool) -> StackHit | None:
+def _to_hit(raw, cube, wt, hours, p: StackSearchParams, reverse: bool, specks: np.ndarray) -> StackHit | None:
     s, cor, tau, ox, oy, dvx, dvy, lo, hi = raw
     n = len(hours)
     tref = 0.5 * (hours[0] + hours[-1])
@@ -212,9 +238,12 @@ def _to_hit(raw, cube, wt, hours, p: StackSearchParams, reverse: bool) -> StackH
             vals.append(float(cube[k, yi, xi])); frames.append(k); qs.append(int(quarter[k]))
     if len(frames) < 3:
         return None
-    vals, qs = np.array(vals), np.array(qs)
+    vals, qs, f = np.array(vals), np.array(qs), np.array(frames)
+    s, keep = without_specks(s, vals, specks[f, np.rint(y[f]).astype(int), np.rint(x[f]).astype(int)], p)
+    if s <= 0:
+        return None
+    vals, qs, f = vals[keep], qs[keep], f[keep]
     parts = tuple(float(vals[qs == q].sum() / math.sqrt(max((qs == q).sum(), 1))) for q in range(lo, hi))
-    f = np.array(frames)
     vx, vy = (float(np.polyfit(hours[f], a[f], 1)[0]) for a in (x, y))
     return StackHit(_penalised(s, ox, oy, dvx, dvy, p), s, x, y, f, vx, vy, cor.des, -tau / 24.0, parts, float((vals > 0).mean()),
                     _streakiness(cube, wt, x, y, f),
@@ -253,7 +282,8 @@ def stacked_search(stack: FrameStack, corridors: Sequence[G.Corridor], cam: G.Ca
                    dets: Sequence[Detections] | None = None, clutter: np.ndarray | None = None) -> dict[str, Any]:
     """Returns ``hits`` (best first), ``control`` (best reversed-motion
     results, same treatment) and the ``threshold`` a hit had to beat."""
-    cube, wt = _clean_cube(stack, dets, clutter, p)
+    specks = np.zeros(stack.data.shape, bool)
+    cube, wt = _clean_cube(stack, dets, clutter, p, specks=specks)
     h, w = stack.fov.shape
     yy, xx = np.mgrid[0:h, 0:w]
     inner = cam.radius_rsun(xx, yy, sun.rsun_arcsec) < stack.instrument.inner_rsun + p.inner_margin_rsun
@@ -266,7 +296,7 @@ def stacked_search(stack: FrameStack, corridors: Sequence[G.Corridor], cam: G.Ca
         raw.sort(key=lambda r: -_penalised(r[0], *r[3:7], p))
         hits: list[StackHit] = []
         for r in raw[:p.max_checked]:
-            hit = _to_hit(r, cube, wt, stack.hours, p, reverse)
+            hit = _to_hit(r, cube, wt, stack.hours, p, reverse, specks)
             if hit and hit.s > 0 and hit.frac_positive >= p.min_positive and hit.streak <= p.max_streak:
                 hits.append(hit)
         res[reverse] = _distinct(hits)
