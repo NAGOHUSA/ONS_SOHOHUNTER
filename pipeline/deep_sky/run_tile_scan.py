@@ -48,6 +48,11 @@ class LockedBudget(JplBudget):
         self.lock = threading.Lock()
 
 
+def log_error(e: Exception) -> None:
+    """Where it failed, without the message: that can hold a sky position, and the logs are public."""
+    log(f"{type(e).__name__}\n" + "".join(traceback.format_tb(e.__traceback__)))
+
+
 def log(msg: str) -> None:
     print(f"[{datetime.now(timezone.utc).strftime('%H:%M:%S')}] {msg}", flush=True)
 
@@ -180,7 +185,7 @@ def scan_tile(tile: dict, http: SurveyHttp, cfg: dict, jpl: LockedBudget, run_di
                 name, info, cands, ne = fut.result()
             except Exception as e:
                 summary["errors"].append(f"archive crashed: {type(e).__name__}: {e}")
-                traceback.print_exc()
+                log_error(e)
                 continue
             summary["archives"][name] = info
             candidates += cands
@@ -223,13 +228,13 @@ def recheck_held(data: Path, http: SurveyHttp, cfg: dict) -> list[dict]:
                                            hwidth_deg=cfg["tile_deg"] / 2 + 0.02, obs_code=mid["obs_code"])
                 bodies = fields[key]
             r = recheck(c, http, cfg, bodies)
-        except SurveyError as e:
-            log(f"re-check {c['id']}: still no answer ({str(e)[:100]})")
+        except SurveyError:
+            log("re-check: still no answer")
             continue
         except Exception as e:                             # one odd old record never stops the scan
-            log(f"re-check {c['id']}: {type(e).__name__}: {e}")
+            log(f"re-check: {type(e).__name__}")
             continue
-        log(f"re-check {c['id']}: {r['class']} {(r.get('match') or {}).get('designation', '')}")
+        log(f"re-check: {r['class']}")
         out.append(r)
     return out
 
@@ -246,16 +251,16 @@ def redraw_held(data: Path, run_dir: Path, http: SurveyHttp, deadline: float) ->
             break
         try:
             (run_dir / c["strip"]["file"]).write_bytes(redraw.draw(c, http))
-            log(f"  {c['id']}: drawn")
+            log("  drawn")
             down = 0
-        except SurveyError as e:
-            log(f"  {c['id']}: no answer from the archive ({str(e)[-120:]})")
+        except SurveyError:
+            log("  no answer from the archive")
             down += 1
             if down == 2:
                 log("the archive is down, the next run tries again")
                 break
         except Exception as e:                             # one that can't be drawn never stops the others
-            log(f"  {c['id']}: {type(e).__name__}: {str(e)[:160]}")
+            log(f"  not drawn: {type(e).__name__}")
 
 
 # ---------------------------------------------------------------------------- commands
@@ -280,7 +285,7 @@ def cmd_scan(a, cfg) -> int:
         ra, dec = (float(v) for v in a.at.split(","))
         tiles = [tg.tile_at(ra, dec)]
         positions = []
-        log(f"manual tile {tiles[0]['id']} at RA {tiles[0]['ra']:.4f} Dec {tiles[0]['dec']:.4f}")
+        log("manual tile")
     else:
         positions = cursor.claim(cfg["tiles_per_run"], owner)
         if not positions:
@@ -293,7 +298,7 @@ def cmd_scan(a, cfg) -> int:
             t["position"] = p
             t["tier"] = tg.tier(t["flat"])
             tiles.append(t)
-        log(f"claimed {len(tiles)} tile(s) from the {cursor.backend} cursor: " + ", ".join(t["id"] for t in tiles))
+        log(f"claimed {len(tiles)} tile(s) from the {cursor.backend} cursor")
     http = SurveyHttp(cache_dir=Path(a.cache) if a.cache else None, max_requests=a.max_requests)
     jpl = LockedBudget(cfg["jpl_budget"])
     done, failed, summaries, cands, rejected, epochs_checked = [], [], [], [], [], 0
@@ -301,15 +306,15 @@ def cmd_scan(a, cfg) -> int:
         cands += recheck_held(data, http, cfg)
     for t in tiles:
         if time.time() > deadline:
-            log(f"time budget reached; re-queueing {t['id']}")
+            log("time budget reached; re-queueing a tile")
             if "position" in t:
                 failed.append(t["position"])
             continue
-        log(f"tile {t['id']} RA {t['ra']:.4f} Dec {t['dec']:+.4f} (tier {t.get('tier', '-')})")
+        log(f"tile {len(summaries) + 1} of {len(tiles)}")
         try:
             r = scan_tile(t, http, cfg, jpl, run_dir, deadline)
         except Exception as e:
-            traceback.print_exc()
+            log_error(e)
             r = {"summary": {"id": t["id"], "ra": t["ra"], "dec": t["dec"], "ok": False, "scanned_at": now_iso(),
                              "errors": [f"{type(e).__name__}: {e}"], "archives": {}}, "candidates": []}
         s = r["summary"]
@@ -319,8 +324,8 @@ def cmd_scan(a, cfg) -> int:
         epochs_checked += s.get("epochs_checked", 0)
         for name, info in s.get("archives", {}).items():
             log(f"  {name}: planned {info['planned']} fetched {info['fetched']} frames {info['frames']} "
-                f"epochs {len(info['epochs'])} | " + " | ".join(info["log"][-3:]) + (f" | errors {len(info['errors'])}" if info["errors"] else ""))
-        log(f"  -> {s.get('candidates', 0)} candidate(s), {s.get('uncataloged', 0)} uncataloged, {len(s.get('held', {}))} held back, {s.get('duration_s', '?')} s")
+                f"epochs {len(info['epochs'])}" + (f" | errors {len(info['errors'])}" if info["errors"] else ""))
+        log(f"  {s.get('duration_s', '?')} s")
         if s.get("ok"):
             done.append(t)
         elif "position" in t:
@@ -363,7 +368,7 @@ def cmd_merge(a, cfg) -> int:
                     c["review"] = reviews[c["id"]]
             reg_p.write_text(json.dumps(reg, separators=(",", ":")))
     log(f"published: registry {status['registry']['total']} ({status['registry']['by_class']}), "
-        f"cursor at {status['cursor'].get('current_tile_id')}, {status['data_mb']} MB")
+        f"{status['data_mb']} MB")
     return 0
 
 

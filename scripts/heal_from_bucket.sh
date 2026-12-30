@@ -15,7 +15,7 @@ fi
 if [ $(( here * 2 )) -lt "$there" ]; then
   echo "::warning::this run had lost most of the archive; restoring it from the bucket"
   old=$(mktemp -d)
-  gcloud storage rsync "gs://$BUCKET/data" "$old" --recursive
+  "$(dirname "$0")/quiet.sh" gcloud storage rsync "gs://$BUCKET/data" "$old" --recursive
   python "$(dirname "$0")/restore_archive.py" "$old" "$DATA"
   rm -rf "$old"
 fi

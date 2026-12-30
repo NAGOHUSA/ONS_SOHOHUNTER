@@ -33,8 +33,9 @@ A lead is never made while any catalogue failed to load.
 signal, to spot the same dip on two stars), `alerted.json`. `data/public/planets.json` is readable without a sign-in
 (`PUBLIC_FEED` in `firebase/functions/lib/app.js`): counts and already known planets; a lead appears without its star.
 `proof/<id>.<lead|held>.json` + `proof/index.json`: the dated reports, see "Team up".
-Anyone with a GitHub account can download this repository's artifacts, so `site-data` leaves out `data/planets` and
-`next_steps.json`, the old GitHub Pages copy leaves them out too, and `planets-run` (which must name the stars) is deleted at the end of each publish. A failed run keeps it for up to 3 days.
+Artifacts and logs of this public repository can be read by others, so `site-data` leaves out `data/planets` and
+`next_steps.json`, the run is handed
+to the publish job through the Actions cache, and the logs name no star.
 
 ## Measured on real data, 2026-12-27
 | Test | Result |

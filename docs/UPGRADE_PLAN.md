@@ -549,3 +549,7 @@ Data: `lapse` (made by `scripts/report_media.py`) and `review` (by hand: `contro
 in one frame, clipped to 5, on a path with 1 to 4 sigma elsewhere. A frame with such a speck (`stacked.speck_sigma`) is now left out and the path judged again without it,
 in the reversed-motion control too. Replay: the eight C2 comets Greg filed (2026-04-29 to 12-15, two windows each) keep the same lead, score and sigma; the
 false one falls from 8.4 to 6.4 and is gone; one other weak lead on 2026-07-26 went as well; CCOR-2 on 2026-12-30 is unchanged.
+
+**2026-12-30, public logs no longer show leads.** Deep-sky and planet runs go to their publish job through the Actions cache instead of a downloadable
+artifact, copies to and from the bucket run through `scripts/quiet.sh`, and logs and run summaries give no lead id, star, tile or coordinates
+(`tests/test_public_logs.py`).
