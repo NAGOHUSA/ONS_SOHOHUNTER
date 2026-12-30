@@ -38,17 +38,16 @@ runs:
         test -s data/index.json && test -s data/status.json || { echo "::error::data/ looks empty; refusing to sync"; exit 1; }
         scripts/quiet.sh gcloud storage rsync data "gs://$BUCKET/data" --recursive --exclude='^(index|status|detections)\.json$|^(deepsky|planets)/(registry|status)\.json$|^public/[^/]*\.json$'
         scripts/quiet.sh gcloud storage rsync data "gs://$BUCKET/data" --recursive --delete-unmatched-destination-objects
-    # The site's data needs a sign-in. The owner's scheduled comet check has no sign-in, so it reads
-    # this copy (text files only, no pictures) with `gh run download`. See docs/UPGRADE_PLAN.md.
-    - name: Keep the JSON for scheduled checks
+    # The site's data needs a sign-in. The owner's scheduled comet check has no sign-in, so it reads this copy
+    # (text files only) with `gh run download`. It is locked: anyone with a GitHub account can download it.
+    - name: Lock the JSON for scheduled checks
+      shell: bash
+      run: scripts/lock_site_data.sh data "$RUNNER_TEMP/site-data/site-data.enc"
+    - name: Keep the locked JSON for scheduled checks
       uses: actions/upload-artifact@v4
       with:
         name: site-data
-        # Planet leads name their star, and anyone with a GitHub account can download this copy.
-        path: |
-          data/**/*.json
-          !data/planets/**
-          !data/next_steps.json
+        path: ${{ runner.temp }}/site-data/site-data.enc
         retention-days: 2
         overwrite: true
         if-no-files-found: error
