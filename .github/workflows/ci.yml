@@ -45,6 +45,10 @@ jobs:
         run: |
           (cd firebase/functions && npm ci --no-audit --no-fund)
           node --test firebase/functions/test/*.test.js
+      - name: Same menu and footer on every page
+        run: python scripts/shell.py --check
+      - name: Members site builds
+        run: bash scripts/build_members.sh
       - name: Web modules parse
         run: |
           for f in web/config.js web/js/*.js tests/js/*.mjs; do node --input-type=module --check < "$f"; done

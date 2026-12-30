@@ -556,3 +556,24 @@ artifact, copies to and from the bucket run through `scripts/quiet.sh`, and logs
 
 **2026-12-30, `site-data` is locked.** The artifact is one encrypted file, `site-data.enc` (`scripts/lock_site_data.sh`). The certificate in `config/` can
 only lock; the key is in Greg's Claude project (`claude/site-data-key.md`), where the scheduled comet check reads it.
+
+**2026-12-30, follow-up scan, version 2.** The same false lead (C2-20261230-0924-0274-0546) had also passed the follow-up scan, which still counted cosmic rays. Now a frame where the path
+crosses one is left out, with the whole streak (everything above 3 sigma joined to a pixel above `stacked.speck_sigma`), and a find under 6 sigma also has to show at least 1.5 sigma in the
+hour before or after its own stretch (only with 6 positions or more, and 5 usable frames there with some on each side). Replay on original frames: Greg's eight filed C2 comets pass unchanged (9.2 to 14.0 sigma,
+no frame left out), and so do thirteen reported comet tracks of 2026-12-20 to 12-30 in C2, C3, CCOR-1 and CCOR-2 (some are one comet in two cameras; weakest 6.3). The false one falls from 6.5 to 4.7 with 1.2 outside and is rejected. Of the
+other eight faint leads one more goes, a C2 one seen in six frames, one of them a cosmic ray. The limits were chosen on these same cases.
+
+**2026-12-30, memberships open.** Stripe runs with a live key of the Our Night Sky account (never the Nagohcreative one) and "Free and supporter levels" is on
+(both set by Greg's OK). Members who joined before the switch keep full access. Checked: both live checkout pages show the right price and name; no real payment made.
+
+**2026-12-30, no early members, usage and activity log, sign-up e-mail.** Greg: everyone but support@nagoh.us is on the free level (his second account too, for testing);
+only paying or access given on `/admin` opens the rest. `/admin` shows pages opened per member and day (`usage`) and a log of sign-ups, sign-ins, sign-outs, membership changes and
+tries to open `/admin` (`activity`), next to his own changes (`admin_log`). Both are deleted after 400 days by Firestore TTL on `expireAt`; no IP addresses are kept.
+E-mail to Greg goes out at sign-up and when someone becomes a supporter, once `scripts/setup_email.sh` has stored an app password (secret `ALERT_MAIL`).
+
+**2026-12-30, one menu, one layout, and free pages that show the tool.** Greg asked for a free level that proves the value and the same navigation in every tool.
+The menu is Overview, Comets, Planets, Deep sky, with Upgrade / Admin / Account on the right; it and the footer are written into every page by `scripts/shell.py` (CI runs `--check`).
+Every tool has the same frame: title and scan light, tabs (Results, extras, Scan log, How it works), work area, one amber main button at the top of an open result.
+The server writes `data-level` (out, free, full, admin) on `<body>`; `data-for` shows a part to some levels only. Data is still cut on the server.
+Free members get `free.html`, `free-planets.html` and `free-deepsky.html` (demos in `js/demo.js`: a real reported comet, planet or impostor, find the moving dot) and may open the report pages,
+where positions are not shown. That is page layout, not a lock: `submitted/reports.json` is public, like the official reports. The `support.js` popup is gone; the coffee link is in the footer.

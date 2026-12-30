@@ -21,11 +21,10 @@ function isAdmin(user, hashes) {
   return hashes.includes(crypto.createHash("sha256").update(user.email.trim().toLowerCase()).digest("hex"));
 }
 
-/** member: Firestore record with createdAt in ms. cfg: {levels, levelsSince}. */
-const isFounder = (member, cfg) => Boolean(cfg.levelsSince && member?.createdAt && member.createdAt < cfg.levelsSince);
+/** Full access is paid for or given by the owner. Joining early gives nothing (Greg, 2026-12-30). */
 function levelFor(member, cfg, now = Date.now()) {
   if (member?.blocked) return "blocked";
-  if (!cfg.levels || member?.comp || isFounder(member, cfg) || isPaying(member?.billing, now)) return "full";
+  if (!cfg.levels || member?.comp || isPaying(member?.billing, now)) return "full";
   return "free";
 }
 
@@ -105,4 +104,4 @@ function overview({ detections, registry, planets, status, planetStatus, skyStat
   };
 }
 
-module.exports = { cleanPath, isAdmin, isFounder, levelFor, openLeads, visibleIds, fullRule, freeRule, overview };
+module.exports = { cleanPath, isAdmin, levelFor, openLeads, visibleIds, fullRule, freeRule, overview };

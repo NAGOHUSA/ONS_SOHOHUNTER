@@ -1,5 +1,6 @@
 // One filed report up close: report.html?id=report_gh_...  Data: submitted/reports.json and the picture sheets named in its `lapse` block
 // (scripts/report_media.py). The same pictures play on the live stream. A report without `lapse` shows its two still pictures.
+import { LEVEL } from "./data.js";
 import { checks, filedAt, hours, lines, motion, original, span, sunDist } from "./lapse.js";
 
 const $ = (s) => document.querySelector(s);
@@ -94,11 +95,19 @@ function chart() {
   $("#chart").onclick = (e) => { const k = e.target.closest("[data-k]")?.dataset.k; if (k != null) { play(false); show(+k); } };
 }
 function table() {
+  if (LEVEL === "free") {                                  // free members get the pictures and the signal; positions are part of the supporter tools
+    $("#frames").innerHTML = `<thead><tr><th>#</th><th>Time (UT)</th><th>Alone</th><th>Added</th></tr></thead><tbody>${L.t.map((t, i) => `<tr data-k="${i}"><td>${i + 1}</td><td>${ut(t)}</td><td>${L.each?.[i] == null ? "n/a" : `${L.each[i].toFixed(1)}σ`}</td><td>${L.signal[i].toFixed(1)}σ</td></tr>`).join("")}</tbody>`;
+    $("#frames").parentElement.nextElementSibling.innerHTML = `Click a row to see that picture. Supporters also get the position in every picture, ready to paste into a report. <a href="account#plans">Compare accounts</a>`;
+    return rows();
+  }
   const at = new Map((L.filed || []).map(([t, x, y]) => [Date.parse(t), [x, y]]));
   $("#frames").innerHTML = `<thead><tr><th>#</th><th>Time (UT)</th><th>Filed x, y</th><th>Smooth path</th><th>From the Sun</th><th>Alone</th><th>Added</th><th></th></tr></thead><tbody>${L.t.map((t, i) => {
     const f = at.get(Date.parse(t));
     return `<tr data-k="${i}"><td>${i + 1}</td><td>${ut(t)}</td><td>${f ? f.join(", ") : "none"}</td><td>${L.x[i].toFixed(1)}, ${L.y[i].toFixed(1)}</td><td>${sunDist(L, L.x[i], L.y[i]).toFixed(2)} R☉</td><td>${L.each?.[i] == null ? "n/a" : `${L.each[i].toFixed(1)}σ`}</td><td>${L.signal[i].toFixed(1)}σ</td><td><a href="${original(t)}" target="_blank" rel="noopener">Original ↗</a></td></tr>`;
   }).join("")}</tbody>`;
+  rows();
+}
+function rows() {
   $("#frames").onclick = (e) => { if (e.target.closest("a")) return; const k = e.target.closest("tr[data-k]")?.dataset.k; if (k != null) { play(false); show(+k); $("#viewer").scrollIntoView({ behavior: "smooth", block: "nearest" }); } };
 }
 
@@ -139,7 +148,7 @@ function controls() {
   });
   cv.onpointermove = (e) => {
     const b = cv.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * cv.width, y = ((e.clientY - b.top) / b.height) * cv.height, p = panes().find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
-    $("#hud").hidden = !p; if (!p) return;
+    $("#hud").hidden = !p || LEVEL === "free"; if (!p) return;
     const px = p.sx + ((x - p.x) / p.w) * p.sw, py = p.sy + ((y - p.y) / p.h) * p.sh;
     $("#hud").textContent = `x ${px.toFixed(0)}  y ${py.toFixed(0)}\n${sunDist(L, px, py).toFixed(2)} R☉`;
   };

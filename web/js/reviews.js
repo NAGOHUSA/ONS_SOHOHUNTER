@@ -1,14 +1,15 @@
-// Review state for candidates: Confirmed / Probable / Artifact / Duplicate.
+// Your marks on results. The stored ids are confirmed / probable / artifact / duplicate; people see the labels below.
 // Three layers, later wins: published reviews.json (everyone) < Firestore (signed-in reviewers) < this browser.
 const KEY = "ons-hunter-reviews-v2";
 const BM_KEY = "ons-hunter-bookmarks-v2";
 
 export const STATUSES = [
-  { id: "confirmed", label: "Confirmed", hint: "Real object, verified in the frames", key: "1" },
-  { id: "probable", label: "Probable", hint: "Looks real, needs more frames or a second opinion", key: "2" },
-  { id: "artifact", label: "Artifact", hint: "Cosmic ray, blob, CME, star, noise", key: "3" },
-  { id: "duplicate", label: "Duplicate", hint: "Same object as another candidate or an existing report", key: "4" },
+  { id: "confirmed", label: "Looks real", hint: "There in five or more pictures in a row", key: "1" },
+  { id: "probable", label: "Maybe", hint: "Needs more pictures or a second opinion", key: "2" },
+  { id: "artifact", label: "Not real", hint: "A particle hit, a cloud from the Sun, a star or noise", key: "3" },
+  { id: "duplicate", label: "Duplicate", hint: "Same object as another result or an existing report", key: "4" },
 ];
+export const markName = (id) => STATUSES.find((s) => s.id === id)?.label || id;
 
 function read(key) {
   try { return JSON.parse(localStorage.getItem(key) || "{}"); } catch { return {}; }

@@ -23,9 +23,9 @@ export function comet(d, verdict, now) {
     line: `${d.r[0].toFixed(1)} → ${d.r[1].toFixed(1)} R☉ · ${d.speed.toFixed(1)} px/h · ${d.n} frames`, tags: [d.stacked && `stacked ${d.stacked.sigma}σ`, d.group && `${d.group}-like`].filter(Boolean) };
   if (d.class !== "candidate") return { ...base, state: "known", note: d.same_as ? `Same comet as the one reported from ${CAMS[d.same_as.instrument]}` : d.match?.kind === "report" ? "Filed with the Sungrazer Project" : `Known object: ${d.match?.name}` };
   const why = d.why.slice(0, 2).join("; ");
-  if (verdict === "artifact" || verdict === "duplicate") return { ...base, state: "out", note: `You marked this as ${verdict === "artifact" ? "an artifact" : "a duplicate"}` };
+  if (verdict === "artifact" || verdict === "duplicate") return { ...base, state: "out", note: `You marked this as ${verdict === "artifact" ? "not real" : "a duplicate"}` };
   const passed = d.followup?.state === "passed", liked = verdict === "confirmed" || verdict === "probable";
-  if ((d.look && passed) || liked) return { ...base, state: "you", fresh: true, note: `${passed ? `Passed the follow-up scan (${d.followup.sigma}σ over ${d.followup.usable} frames). ` : `You marked this ${verdict}. `}Blink the frames. If the dot is there in 5 or more in a row, report it.` };
+  if ((d.look && passed) || liked) return { ...base, state: "you", fresh: true, note: `${passed ? `Passed the follow-up scan (${d.followup.sigma}σ over ${d.followup.usable} frames). ` : `You marked this ${verdict === "confirmed" ? "as looking real" : "as maybe real"}. `}Blink the frames. If the dot is there in 5 or more in a row, report it.` };
   if (d.look) return { ...base, state: "watch", note: "Looks good so far. The follow-up scan has not finished." };
   if (d.early && now - ms(d.last) <= WATCH_H * 36e5) return { ...base, state: "watch", note: `Same faint path in ${d.early} scans, too weak to report yet. Closed if it gets no stronger within a day.` };
   return { ...base, state: "out", note: d.early ? "Faint path that never got stronger" : cap(why) };
@@ -37,7 +37,7 @@ export function deepSky(c, verdict) {
   const base = { id: c.id, program: "deepsky", title: c.match?.designation || `${ARCHIVES[c.archive] || c.archive} spot`, score: Math.round(c.score), at: ms(when), found: when, href: `deepsky.html#${encodeURIComponent(c.id)}`,
     pic: c.strip?.file ? { kind: "sky", src: `deepsky/${c.strip.file}`, cell: c.strip.cell, gap: c.strip.gap, n: c.strip.n, i: Math.max(0, (c.strip.cells || []).findIndex((x) => x.det)) } : null,
     line: `${ARCHIVES[c.archive] || c.archive} · ${skyMove(c)} · seen ${c.epochs.length}×`, tags: [] };
-  if (review === "artifact" || c.class === "ARTIFACT_SUSPECT") return { ...base, state: "out", note: verdict === "artifact" ? "You marked this as an artifact" : "Looks like a flaw in the pictures" };
+  if (review === "artifact" || c.class === "ARTIFACT_SUSPECT") return { ...base, state: "out", note: verdict === "artifact" ? "You marked this as not real" : "Looks like a flaw in the pictures" };
   if (c.class.startsWith("KNOWN") || review === "known") return { ...base, state: "known", note: c.class === "KNOWN_VARIABLE" ? "Known variable star" : c.class === "KNOWN_HIGH_PM_STAR" ? "Known fast-moving star" : "Known asteroid or comet, re-found" };
   if (review === "submitted") return { ...base, state: "filed", note: "Filed and waiting for an answer." };
   if (c.held) return { ...base, state: "watch", note: `Unproven: ${c.held}.` };
