@@ -595,3 +595,7 @@ when none of up to 200 parallel paths 9 to 45 px beside it, searched the same wa
 never counts against a find**: many reported comets are too faint for it or out of view. Results are kept in `data/second_camera.json`. An alert closed by hand stays closed.
 Measured on original frames: 13 reports of CCOR comets of Dec 7 to 30 are seen, about half of those with a usable view (several reports are of the same comet); of 66 chance paths with a usable view none is
 seen; in simulated noise 2 of 1,000 pass. Limits: the rule was set while looking at one of these comets, so this is not a blind test. SOHO C2 and C3 finds are not checked.
+
+**2026-12-31, archive search.** `archive_search.yml` (manual) runs the C2 sweep, both the normal detector and the stacked family search, over months or years: 15 days per machine
+(`scripts/archive_chunk.py`), at most 6 machines at once, on free standard runners. Logs show counts only; each share leaves one locked artifact (`archive-<first day>`, 30 days). It never touches
+the site. Before a find is filed: check it by hand, and look for it in the Sungrazer reports and in the SOHO group's messages of its own date.
