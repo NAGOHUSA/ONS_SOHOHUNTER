@@ -7,7 +7,7 @@ const c = (id, x = {}) => ({ id, instrument: "C2", class: "candidate", look: fal
 const sky = (id, x = {}) => ({ id, class: "UNCATALOGED_CANDIDATE", score: 75, archive: "ZTF", regime: "fast", motion: { rate: 3, unit: "arcsec/h" }, epochs: [{}], first_registered: "2026-10-01T00:00:00Z", review: { status: "unreviewed" }, ...x });
 const dip = (id, k) => ({ id, class: k, why: "The star's size is not known", star: { tic: 1 }, period: 3, depth_ppm: 900, found: "2026-10-01T00:00:00Z" });
 const src = {
-  detections: { detections: [c("passed", { look: true, followup: { state: "passed", sigma: 9, usable: 8 } }), c("pending", { look: true }), c("early", { early: 2 }), c("faded", { early: 2, last: "2026-12-27T09:00:00Z" }),
+  detections: { detections: [c("passed", { look: true, followup: { state: "passed", sigma: 9, usable: 8 } }), c("pending", { look: true }), c("twocam", { instrument: "CCOR1", look: true, early: 2, followup: { state: "failed" }, second: { camera: "CCOR2", state: "seen", sigma: 4.5, paths: 201 } }), c("early", { early: 2 }), c("faded", { early: 2, last: "2026-12-27T09:00:00Z" }),
     c("weak"), c("old", { last: "2026-12-01T00:00:00Z" }), c("known", { class: "known", match: { name: "SOHO-1" } }), c("mine", { look: true, followup: { state: "passed" } })] },
   registry: { candidates: [sky("ds-lead"), sky("ds-known", { class: "KNOWN_SOLAR_SYSTEM_BODY", match: { designation: "9098" } }), sky("both")] },
   held: { held: [sky("ds-held", { held: "only 3 detections, 4 needed" }), sky("both", { held: "x" })] },
@@ -18,8 +18,8 @@ const src = {
 const items = buildItems(src, { now, verdictOf: (id) => (id === "mine" ? "artifact" : undefined) });
 const ids = (f) => pick(items, { state: "all", program: "all", cam: "", days: 7, ...f }, now).map((i) => i.id).sort();
 
-assert.deepEqual(ids({ state: "you" }), ["both", "ds-lead", "hand-By hand", "p-lead", "passed"]);
-assert.equal(total(pick(items, { state: "you", program: "all", days: 7 }, now)), 6);              // "By hand" counts twice
+assert.deepEqual(ids({ state: "you" }), ["both", "ds-lead", "hand-By hand", "p-lead", "passed", "twocam"]);
+assert.equal(total(pick(items, { state: "you", program: "all", days: 7 }, now)), 7);              // "By hand" counts twice
 assert.deepEqual(ids({ state: "watch" }), ["ds-held", "early", "p-held", "pending"]);              // months old, still listed
 assert.deepEqual(ids({ state: "filed" }), ["r1"]);
 const rep = (x) => tone(report({ id: "r", camera: "SOHO C2", r: [7, 6], ...x }));                       // an endorsed report has its own color until it is confirmed

@@ -27,6 +27,13 @@ def test_reported_old_and_unlikely_ones_stay_quiet():
     assert not A.new_leads(ds, [], NOW)
 
 
+def test_the_second_camera_is_mentioned():
+    say = lambda s: A.compose(A.new_leads([det(1, method="stacked", second=s)], [], NOW))[0][1]
+    assert "both NOAA cameras" in say({"camera": "CCOR1", "state": "seen", "sigma": 4.5, "paths": 201}) and "201 paths" in say({"camera": "CCOR1", "state": "seen", "sigma": 4.5, "paths": 201})
+    assert "does not rule it out" in say({"camera": "CCOR1", "state": "not_seen"})
+    assert "CCOR-1" not in say({"camera": "CCOR1", "state": "no_view"})
+
+
 def test_a_flood_is_one_calm_message():
     msgs = A.compose(A.new_leads([det(i) for i in range(6)], [], NOW))
     assert len(msgs) == 1 and "camera" in msgs[0][0]

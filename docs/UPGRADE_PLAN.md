@@ -588,3 +588,10 @@ repository is public). `clear_checked()` in `hunter/triage.py` takes them off th
 
 **2026-12-31, endorsements every hour.** `report_status.yml` (started by the timer) reads the Sungrazer page of every filed report with `scripts/report_status.py`, commits new
 endorser names to `web/submitted/reports.json`, deploys, and tells Greg's phone. Confirmations, retractions and new reports stay with the daily check at 9:39 PM Eastern.
+
+**2026-12-31, second camera.** NOAA runs two coronagraphs, CCOR-1 on GOES-19 and CCOR-2 on SOLAR-1. `hunter/twocam.py` takes the path of a stacked CCOR find and adds up the light along it in the
+other camera. The header pointing of the two disagrees by several report pixels, so the background stars in pictures of the same minute give the shift first. The path counts as seen at 4 sigma or more
+when none of up to 200 parallel paths 9 to 45 px beside it, searched the same way, is as bright. A find that is seen goes on the work list, also from the watch list or after a failed follow-up. **"Not seen"
+never counts against a find**: many reported comets are too faint for it or out of view. Results are kept in `data/second_camera.json`. An alert closed by hand stays closed.
+Measured on original frames: 13 reports of CCOR comets of Dec 7 to 30 are seen, about half of those with a usable view (several reports are of the same comet); of 66 chance paths with a usable view none is
+seen; in simulated noise 2 of 1,000 pass. Limits: the rule was set while looking at one of these comets, so this is not a blind test. SOHO C2 and C3 finds are not checked.

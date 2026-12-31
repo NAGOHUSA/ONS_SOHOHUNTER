@@ -228,6 +228,6 @@ def test_a_cleared_alert_leaves_the_work_list(tmp_path):
     f.write_text(json.dumps({"cleared": {hashlib.sha256(b"a").hexdigest(): "checked by hand"}}))
     es = [{"id": "a", "class": "candidate", "look": True, "early": 2, "why": []}, {"id": "b", "class": "candidate", "look": True, "why": []}]
     assert clear_checked(es, f) == 1
-    assert es[0] == {"id": "a", "class": "candidate", "look": False, "why": ["checked by hand"]}
+    assert es[0] == {"id": "a", "class": "candidate", "look": False, "why": ["checked by hand"], "cleared": True}
     assert es[1]["look"]
     assert clear_checked(es, tmp_path / "missing.json") == 0

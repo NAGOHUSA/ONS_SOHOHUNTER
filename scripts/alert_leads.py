@@ -63,6 +63,13 @@ def compose(leads: list[tuple[str, dict]]) -> list[tuple[str, str]]:
             sure = d.get("method") == "stacked" and d["instrument"] in ("C2", "CCOR2")
             odds = ("This is the kind worth submitting: in a replay of a whole month, all but one of the leads this strong from this camera were real comets."
                     if sure else "This one was found by the ordinary search, which is fooled more often (glare, stars). Only submit it if it is a clean moving dot.")
+            two = d.get("second") or {}
+            cam = {"CCOR1": "CCOR-1", "CCOR2": "CCOR-2"}.get(two.get("camera"), "")
+            if two.get("state") == "seen":
+                odds = (f"It is in both NOAA cameras: {cam} shows it too, {two['sigma']} sigma along the matching path, more than any of "
+                        f"{two['paths']} paths beside it. That makes noise or a camera fault very unlikely.")
+            elif two.get("state") == "not_seen":
+                odds += f" {cam} does not show it. That is common for faint comets and does not rule it out."
             text = (f"**Unreported comet lead in {d['instrument']}. Please look now, other hunters see the same pictures.** {odds}\n\n"
                     f"{link}\n\n{STEPS}\n\nThis is an unconfirmed lead until Sungrazer confirms it.")
         else:

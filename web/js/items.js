@@ -24,8 +24,8 @@ export function comet(d, verdict, now) {
   if (d.class !== "candidate") return { ...base, state: "known", note: d.same_as ? `Same comet as the one reported from ${CAMS[d.same_as.instrument]}` : d.match?.kind === "report" ? "Filed with the Sungrazer Project" : `Known object: ${d.match?.name}` };
   const why = d.why.slice(0, 2).join("; ");
   if (verdict === "artifact" || verdict === "duplicate") return { ...base, state: "out", note: `You marked this as ${verdict === "artifact" ? "not real" : "a duplicate"}` };
-  const passed = d.followup?.state === "passed", liked = verdict === "confirmed" || verdict === "probable";
-  if ((d.look && passed) || liked) return { ...base, state: "you", fresh: true, note: `${passed ? `Passed the follow-up scan (${d.followup.sigma}σ over ${d.followup.usable} frames). ` : `You marked this ${verdict === "confirmed" ? "as looking real" : "as maybe real"}. `}Blink the frames. If the dot is there in 5 or more in a row, report it.` };
+  const both = d.second?.state === "seen", passed = both || d.followup?.state === "passed", liked = verdict === "confirmed" || verdict === "probable";
+  if ((d.look && passed) || liked) return { ...base, state: "you", fresh: true, note: `${both ? `Both NOAA cameras show it: ${d.second.sigma}σ in ${CAMS[d.second.camera]}, more than any of ${d.second.paths} paths beside it. ` : passed ? `Passed the follow-up scan (${d.followup.sigma}σ over ${d.followup.usable} frames). ` : `You marked this ${verdict === "confirmed" ? "as looking real" : "as maybe real"}. `}Blink the frames. If the dot is there in 5 or more in a row, report it.` };
   if (d.look) return { ...base, state: "watch", note: "Looks good so far. The follow-up scan has not finished." };
   if (d.early && now - ms(d.last) <= WATCH_H * 36e5) return { ...base, state: "watch", note: `Same faint path in ${d.early} scans, too weak to report yet. Closed if it gets no stronger within a day.` };
   return { ...base, state: "out", note: d.early ? "Faint path that never got stronger" : cap(why) };
