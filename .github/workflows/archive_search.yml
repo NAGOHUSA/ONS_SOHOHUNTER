@@ -1,0 +1,70 @@
+name: Archive search (C2)
+
+# Searches old SOHO C2 images for comets nobody reported: the normal detector (any direction) and the stacked family
+# search, 15 days per machine, at most 6 machines at once so that NASA's archive is not crowded. Manual only.
+# Standard runners in a public repository cost nothing. The results name unreported finds, so the logs stay quiet and
+# the only artifact is locked (scripts/lock_site_data.sh). It does not touch the site or its data.
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "First day (UTC), e.g. 2012-01-01"
+        required: true
+      end:
+        description: "Last day (UTC), at most about 10 years later"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: archive-search
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      chunks: ${{ steps.chunks.outputs.chunks }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: chunks
+        env:
+          START: ${{ inputs.start }}
+          END: ${{ inputs.end }}
+        run: echo "chunks=$(python3 scripts/archive_chunk.py plan "$START" "$END")" >> "$GITHUB_OUTPUT"
+
+  search:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        chunk: ${{ fromJSON(needs.plan.outputs.chunks) }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install --disable-pip-version-check -q -r requirements.txt
+      - name: Search
+        env:
+          CHUNK: ${{ matrix.chunk }}
+        run: python scripts/archive_chunk.py run "$CHUNK" archive
+      - name: Lock the results
+        if: always()
+        run: scripts/lock_site_data.sh archive "$RUNNER_TEMP/out/site-data.enc"
+      - name: Keep the locked results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: archive-${{ matrix.chunk }}
+          path: ${{ runner.temp }}/out/site-data.enc
+          retention-days: 30
+          overwrite: true
+          if-no-files-found: error
