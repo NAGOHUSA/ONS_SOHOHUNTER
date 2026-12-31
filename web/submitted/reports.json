@@ -4,7 +4,10 @@
   {
    "id": "report_gh_20261231075154",
    "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261231075154",
-   "status": "submitted",
+   "status": "endorsed",
+   "endorsed_by": [
+    "Jiangao Ruan"
+   ],
    "checked": "2026-12-31",
    "camera": "SOHO C2",
    "group": "Meyer",
@@ -70,7 +73,11 @@
   {
    "id": "report_gh_20261230164801",
    "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261230164801",
-   "status": "submitted",
+   "status": "endorsed",
+   "endorsed_by": [
+    "Mikolaj Kaszczyk",
+    "Peter Berrett"
+   ],
    "checked": "2026-12-30",
    "camera": "SOHO C2",
    "group": "Meyer",
@@ -138,7 +145,11 @@
   {
    "id": "report_gh_20261230164751",
    "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261230164751",
-   "status": "submitted",
+   "status": "endorsed",
+   "endorsed_by": [
+    "Mikolaj Kaszczyk",
+    "Peter Berrett"
+   ],
    "checked": "2026-12-30",
    "camera": "SOHO C2",
    "group": "Meyer",
@@ -206,7 +217,10 @@
   {
    "id": "report_gh_20261230164743",
    "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261230164743",
-   "status": "submitted",
+   "status": "endorsed",
+   "endorsed_by": [
+    "Peter Berrett"
+   ],
    "checked": "2026-12-30",
    "camera": "SOHO C2",
    "group": "Meyer",

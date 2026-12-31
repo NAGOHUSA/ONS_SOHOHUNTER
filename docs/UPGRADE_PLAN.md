@@ -582,3 +582,6 @@ where positions are not shown. That is page layout, not a lock: `submitted/repor
 **2026-12-31, swapped rows in a Sungrazer report.** `report_bb_20261230175550` lists 20:12 before 20:00. The parser took every step back in time for midnight and put the other seven positions
 on the next day, so the reported Kracht comet C2-20261230-1824-0714-0333 stayed "new". Now only a step back of more than 6 hours is a new day, and rows are put in time order
 (`frame_times` in `hunter/catalog/sungrazer.py`, used by the live check and by both late matchers). Replay on the 1,317 tracks and 100 newest reports of that evening: that one track changes, nothing else.
+
+**2026-12-31, closing an alert by hand.** `config/cleared_comets.json` lists comet alerts a person has checked and closed (by the SHA-256 of the id, because the
+repository is public). `clear_checked()` in `hunter/triage.py` takes them off the work list, the menu number and the phone alerts and shows them under Ruled out with the reason.

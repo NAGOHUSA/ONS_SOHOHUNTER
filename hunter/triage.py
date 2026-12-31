@@ -9,6 +9,7 @@ that week that the detector had found (CCOR-1 and CCOR-2).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import math
@@ -342,6 +343,26 @@ def link_cameras(entries: list[dict[str, Any]], positions: dict[str, list[dict]]
     return n
 
 
+CLEARED = Path(__file__).resolve().parents[1] / "config" / "cleared_comets.json"
+
+
+def clear_checked(entries: list[dict[str, Any]], path: Path = CLEARED) -> int:
+    """Alerts a person has checked and closed: no longer a lead or on watch, with the reason."""
+    try:
+        cleared = json.loads(Path(path).read_text())["cleared"]
+    except (OSError, ValueError, KeyError) as e:
+        log.warning("cleared alerts not read (%s)", e)
+        return 0
+    n = 0
+    for e in entries:
+        why = cleared.get(hashlib.sha256(e["id"].encode()).hexdigest())
+        if why and e["class"] == "candidate":
+            e["look"], e["why"] = False, [why]
+            e.pop("early", None)
+            n += 1
+    return n
+
+
 KEEP = ("id", "instrument", "class", "tier", "score", "n", "opportunities", "span_min", "first", "last", "method", "stacked", "early")
 
 
@@ -398,6 +419,7 @@ def build_detections(root: Path, days: float = 30.0, reports=(), check=None) -> 
         late_reports(out, whole, reports)
         fallen_reports(out, whole, cals, reports)
     link_cameras(out, whole, cals)
+    clear_checked(out)
     if check:
         try:
             log.info("follow-up scan: %s", check(out, pos))
