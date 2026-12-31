@@ -357,7 +357,7 @@ def clear_checked(entries: list[dict[str, Any]], path: Path = CLEARED) -> int:
     for e in entries:
         why = cleared.get(hashlib.sha256(e["id"].encode()).hexdigest())
         if why and e["class"] == "candidate":
-            e["look"], e["why"] = False, [why]
+            e["look"], e["why"], e["cleared"] = False, [why], True
             e.pop("early", None)
             n += 1
     return n

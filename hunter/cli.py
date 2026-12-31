@@ -21,6 +21,7 @@ from pathlib import Path
 from . import geometry as G
 from .config import INSTRUMENTS, load_config
 from .followup import follow_up, make_loader
+from .twocam import second_look
 from .http import HttpClient, HttpError
 from .pipeline import mirror_frame, run_window
 from .report import write_json
@@ -185,8 +186,12 @@ def cmd_hunt(args) -> int:
         write_json(out / "reviews.json", {"generated_at": status["generated_at"], "reviews": {}})
     try:
         load = make_loader(lambda i, a, b: _gather(sources, i, a, b, cache)[:2], lambda i, t: _sun(http, t, args.offline, i), cfg)
-        listed = build_detections(out, args.keep_days, _filed_reports(http, args),
-                                  check=lambda entries, pos: follow_up(out, entries, pos, load, cfg))["detections"]
+
+        def check(entries, pos):
+            done = follow_up(out, entries, pos, load, cfg)
+            log.info("second camera: %s", second_look(out, entries, pos, lambda i, a, b: _gather(sources, i, a, b, cache)[:2], load, cfg))
+            return done
+        listed = build_detections(out, args.keep_days, _filed_reports(http, args), check=check)["detections"]
         fixed = write_back(out, listed)
         for v in status["instruments"].values():     # the alert and the status page read these counts
             v.update(fixed.get(v.get("run_id"), {}))
