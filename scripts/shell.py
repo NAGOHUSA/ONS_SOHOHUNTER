@@ -53,6 +53,7 @@ def footer(credit: str | None) -> str:
     return f"""<footer class="foot">
 {pictures}  <span>A candidate is a lead, not a discovery. Official programs confirm what is real.</span>
   <span><a href="https://live.ournightsky.us/hunt/">What is Sky Hunt?</a> · <a href="https://buymeacoffee.com/ournightsky" target="_blank" rel="noopener">Buy Greg a coffee</a> · <a href="privacy">Privacy</a> · <a href="terms">Terms</a></span>
+  <span>Site design by <a href="https://nagoh.us" target="_blank" rel="noopener">Nagoh Creative</a> &middot; <a href="mailto:support@nagoh.us">Site Support</a></span>
 </footer>"""
 
 
