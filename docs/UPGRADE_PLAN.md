@@ -585,3 +585,6 @@ on the next day, so the reported Kracht comet C2-20261230-1824-0714-0333 stayed 
 
 **2026-12-31, closing an alert by hand.** `config/cleared_comets.json` lists comet alerts a person has checked and closed (by the SHA-256 of the id, because the
 repository is public). `clear_checked()` in `hunter/triage.py` takes them off the work list, the menu number and the phone alerts and shows them under Ruled out with the reason.
+
+**2026-12-31, endorsements every hour.** `report_status.yml` (started by the timer) reads the Sungrazer page of every filed report with `scripts/report_status.py`, commits new
+endorser names to `web/submitted/reports.json`, deploys, and tells Greg's phone. Confirmations, retractions and new reports stay with the daily check at 9:39 PM Eastern.
