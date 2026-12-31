@@ -36,6 +36,8 @@ Leave it if it is a streak, sits still, or jumps around."""
 def level(d: dict) -> str | None:
     if d["class"] != "candidate" or d.get("same_as"):
         return None
+    if d["look"] and (d.get("followup") or {}).get("for") == "later":      # faint: not before the frames taken since show it too
+        return None
     return "LOOK NOW" if d["look"] else "Early watch" if d.get("early") else None
 
 

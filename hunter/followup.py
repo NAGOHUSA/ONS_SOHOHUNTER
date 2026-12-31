@@ -4,12 +4,15 @@ The hunt judges a track from the one 8 h window that found it, and a track is
 by construction a path through the brightest specks. This check starts over
 from the original frames with a wider window around the track, measures the
 light at the predicted place in *every* usable frame (also those where nothing
-was detected), and asks five things:
+was detected), and asks six things:
 
 * does it add up to a signal,
 * is that signal stronger than on the same path laid over the sky next to it,
 * is it still there without its two best frames (a cosmic ray is not),
 * if it is faint: does it go on just before or just after the stretch it was found in,
+* if it came from the faint-comet search, is not clearly strong and is still far enough from the Sun
+  not to burn up: is it still there in the frames
+  taken since? Until about two hours of them are in, it waits (``"for": "later"``) and no alert goes out,
 * are there enough usable frames (not under the date, the glare or a drop-out).
 
 Frames in which the path crosses a cosmic ray are left out first: clipping alone
@@ -40,7 +43,7 @@ from .timeutil import iso, parse_iso
 
 log = logging.getLogger("hunter")
 
-VERSION = 2             # raise it to have every kept verdict worked out again
+VERSION = 3             # raise it to have every kept verdict worked out again
 BEFORE_H, AFTER_H = 2.0, 3.0
 MIN_USABLE = 5
 MIN_SIGMA = 5.0
@@ -51,6 +54,12 @@ FAINT = 6.0             # only finds weaker than this have to go on outside thei
 OUTSIDE_H = 1.0         # how far before and after to look, at most half the track's own length
 MIN_OUTSIDE = 1.5       # the better side must reach this (faintest reported comets with enough frames: 2.2 and 2.5; the false one of 2026-12-30: 1.2)
 MIN_OUTSIDE_FRAMES = 5  # fewer usable frames than this, both sides together, say nothing
+WAIT_BELOW = 8.0        # stacked finds weaker than this have to show up in the frames taken since as well
+FADE_R = 8.0            # solar radii: a comet found closer in than this may really be gone two hours later (Greg's of 2025-10-14 was), so it is not asked
+LATER_H = 2.0           # how far past the last frame of the find to look
+MIN_LATER = 2.0         # what the path carried on must add up to there
+MIN_LATER_FRAMES = 6    # usable frames needed there before anything is said
+WAIT_H = 4.0            # after this long without them (data gap, glare, edge) the other tests decide alone
 SETTLED_H = 6.0         # frames older than this no longer change
 
 
@@ -128,6 +137,17 @@ def _outside(sky: _Sky, times: list[datetime], positions: list[dict[str, Any]], 
     return {"outside": round(max(sides), 1), "outside_frames": n} if len(sides) == 2 else {}
 
 
+def _later(sky: _Sky, times: list[datetime], positions: list[dict[str, Any]], t1: datetime, dx: int, dy: int) -> dict[str, Any]:
+    """The path carried on into the frames taken after the find. The search picks the best of billions of paths, so a
+    chance alignment looks fine on the frames it was picked from; frames it was not picked from tell the two apart."""
+    ks = np.array([k for k, t in enumerate(times) if timedelta(minutes=1) < t - t1 <= timedelta(hours=LATER_H, minutes=1)], int)
+    if len(ks) == 0:
+        return {"later_frames": 0}
+    x, y = path_at(positions, [times[k] for k in ks])
+    s, v, *_ = sky.best(ks, x, y, dx, dy, least=3)
+    return {"later": round(s, 1), "later_frames": len(v)} if len(v) else {"later_frames": 0}
+
+
 def measure(stack: FrameStack, positions: list[dict[str, Any]], cfg: HunterConfig) -> dict[str, Any]:
     p = cfg.stacked
     cube, wt = _clean_cube(stack, None, None, replace(p, clip=1e6))
@@ -152,6 +172,8 @@ def measure(stack: FrameStack, positions: list[dict[str, Any]], cfg: HunterConfi
                 beside.append(c)
     # carrying a short track on is guesswork: only paths well pinned down are asked to go on
     more = _outside(sky, stack.times, positions, t0, t1, dx, dy) if len(positions) >= 6 else {}
+    if len(positions) >= 6:
+        more.update(_later(sky, stack.times, positions, t1, dx, dy))
     return {**res, "sigma": round(s, 1), "rest": round(_sum(rest), 1),
             "beside": round(float(np.percentile(beside, 98)), 1) if len(beside) >= 20 else None, **more}
 
@@ -172,7 +194,15 @@ def verdict(m: dict[str, Any], stacked: bool = False) -> list[str]:
         why.append("only one or two frames carry it, like cosmic rays")
     if not why and m["sigma"] < FAINT and m.get("outside_frames", 0) >= MIN_OUTSIDE_FRAMES and m["outside"] < MIN_OUTSIDE:
         why.append("faint, and gone just before and after the stretch it was found in")
+    if not why and stacked and m["sigma"] < WAIT_BELOW and m.get("later_frames", 0) >= MIN_LATER_FRAMES and m["later"] < MIN_LATER:
+        why.append("faint, and gone in the frames taken since")
     return why
+
+
+def too_early(m: dict[str, Any], stacked: bool, age: timedelta) -> bool:
+    """A faint find that passed so far, but whose next two hours of frames are not in yet."""
+    return (stacked and "later_frames" in m and m["sigma"] < WAIT_BELOW and m["later_frames"] < MIN_LATER_FRAMES
+            and age < timedelta(hours=WAIT_H))
 
 
 Load = Callable[[str, datetime, datetime], "FrameStack | None"]
@@ -226,6 +256,8 @@ def follow_up(root: Path, entries: list[dict[str, Any]], positions: dict[str, li
                 if stack is None:
                     raise ValueError("frames not available")
                 m = measure(stack, pos, cfg)
+                if e.get("method") != "stacked" or min(e.get("r") or [0.0]) < FADE_R:
+                    m = {k: v for k, v in m.items() if not k.startswith("later")}
             except Exception as err:            # no frames is not evidence either way: leave the label, say it is unchecked
                 log.warning("follow-up of %s not possible: %s", e["id"], err)
                 count["waiting"] += 1
@@ -238,6 +270,9 @@ def follow_up(root: Path, entries: list[dict[str, Any]], positions: dict[str, li
         if rec["why"]:
             e["look"], e["why"] = False, [f"follow-up scan: {w}" for w in rec["why"]]
             count["removed"] += 1
+        elif too_early(rec, e.get("method") == "stacked", now - last):
+            e["followup"].update(state="waiting", **{"for": "later"})
+            count["waiting"] += 1
         else:
             count["passed"] += 1
     write_json(store, {"generated_at": iso(now), "checks": out})

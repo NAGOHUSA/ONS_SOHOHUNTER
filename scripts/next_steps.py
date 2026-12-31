@@ -47,11 +47,12 @@ def comets(det: dict, now: datetime) -> tuple[list[dict], int]:
                 "link": f"./#inst={quote(d['instrument'])}&id={quote(d['id'])}&run={quote(d['run'], safe='')}"}
         cam = CAMS.get(d["instrument"], d["instrument"])
         if d["look"]:
-            passed = (d.get("followup") or {}).get("state") == "passed"
+            scan = d.get("followup") or {}
+            passed, later = scan.get("state") == "passed", scan.get("for") == "later"
             out.append({**base, "owner": "you" if passed else "auto", "title": f"Possible comet in {cam}, score {round(d['score'])}",
-                        "why": f"Seen in {d['n']} frames, closing in on the Sun. " + ("It passed the follow-up scan." if passed else "The follow-up scan has not finished."),
+                        "why": f"Seen in {d['n']} frames, closing in on the Sun. " + ("It passed the follow-up scan." if passed else "It is faint, so it has to show up in the next two hours of frames too." if later else "The follow-up scan has not finished."),
                         "action": "Blink the frames. If the dot is there in 5 or more in a row, report it to Sungrazer." if passed
-                                  else "Nothing yet. The original frames are being fetched and checked again."})
+                                  else "Nothing yet. You are alerted if it is still there." if later else "Nothing yet. The original frames are being fetched and checked again."})
         elif d.get("early"):
             if _hours_old(d["last"], now) > WATCH_H:
                 faded += 1

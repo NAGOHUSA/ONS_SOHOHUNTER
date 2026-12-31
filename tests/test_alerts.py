@@ -27,6 +27,13 @@ def test_reported_old_and_unlikely_ones_stay_quiet():
     assert not A.new_leads(ds, [], NOW)
 
 
+def test_a_faint_find_is_not_announced_before_later_frames_show_it_too():
+    wait = {"followup": {"state": "waiting", "for": "later"}}
+    assert not A.new_leads([det(1, **wait)], [], NOW)
+    assert [x[0] for x in A.new_leads([det(1, followup={"state": "passed"})], [], NOW)] == ["LOOK NOW"]
+    assert A.new_leads([det(1, followup={"state": "waiting"})], [], NOW)      # frames could not be fetched: he is told anyway
+
+
 def test_a_flood_is_one_calm_message():
     msgs = A.compose(A.new_leads([det(i) for i in range(6)], [], NOW))
     assert len(msgs) == 1 and "camera" in msgs[0][0]

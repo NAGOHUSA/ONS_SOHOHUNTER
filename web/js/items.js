@@ -26,7 +26,7 @@ export function comet(d, verdict, now) {
   if (verdict === "artifact" || verdict === "duplicate") return { ...base, state: "out", note: `You marked this as ${verdict === "artifact" ? "not real" : "a duplicate"}` };
   const passed = d.followup?.state === "passed", liked = verdict === "confirmed" || verdict === "probable";
   if ((d.look && passed) || liked) return { ...base, state: "you", fresh: true, note: `${passed ? `Passed the follow-up scan (${d.followup.sigma}σ over ${d.followup.usable} frames). ` : `You marked this ${verdict === "confirmed" ? "as looking real" : "as maybe real"}. `}Blink the frames. If the dot is there in 5 or more in a row, report it.` };
-  if (d.look) return { ...base, state: "watch", note: "Looks good so far. The follow-up scan has not finished." };
+  if (d.look) return { ...base, state: "watch", note: d.followup?.for === "later" ? "Faint. It has to show up in the next two hours of frames too, then you are alerted." : "Looks good so far. The follow-up scan has not finished." };
   if (d.early && now - ms(d.last) <= WATCH_H * 36e5) return { ...base, state: "watch", note: `Same faint path in ${d.early} scans, too weak to report yet. Closed if it gets no stronger within a day.` };
   return { ...base, state: "out", note: d.early ? "Faint path that never got stronger" : cap(why) };
 }

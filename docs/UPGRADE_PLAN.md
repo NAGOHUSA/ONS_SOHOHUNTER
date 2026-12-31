@@ -582,3 +582,11 @@ where positions are not shown. That is page layout, not a lock: `submitted/repor
 **2026-12-31, swapped rows in a Sungrazer report.** `report_bb_20261230175550` lists 20:12 before 20:00. The parser took every step back in time for midnight and put the other seven positions
 on the next day, so the reported Kracht comet C2-20261230-1824-0714-0333 stayed "new". Now only a step back of more than 6 hours is a new day, and rows are put in time order
 (`frame_times` in `hunter/catalog/sungrazer.py`, used by the live check and by both late matchers). Replay on the 1,317 tracks and 100 newest reports of that evening: that one track changes, nothing else.
+
+**2026-12-31, follow-up scan, version 3: faint finds have to show up in the next two hours too.** A false CCOR-1 lead passed version 2 at 5.9 to 6.0 sigma, right at the limit of its before-and-after test.
+The search picks the best of billions of paths, so chance alignments look fine on the frames they were picked from. Now a find of the faint-comet search under 8 sigma that ends 8 solar radii or more from the Sun
+waits until 6 usable frames of the next two hours are in (at most 4 hours) and must add up to 2 sigma there. While it waits it is under Watching and no alert goes out (`"for": "later"`).
+Finds closer to the Sun are not asked, because comets burn up there: without that limit Greg's filed Kreutz comet of 2025-10-14 (7.7 sigma, 1.1 later) would have been thrown out. SOHO C2 is therefore not affected.
+Checked on original frames: all 13 of Greg's filed comets pass without waiting. For seven reported comets of 2026-12-09 to 12-29 in the CCOR cameras, 13 of 14 faint stretches pass (2.3 to 9.8 later); the 14th was a
+path run on past a short report, and the same comet passes on the longer report's path. The false lead has 1.2 and is rejected. Of nine chance paths that passed version 2 and have enough later frames, five are stopped.
+The limits were chosen on these same cases, so this is not a blind test.

@@ -104,3 +104,37 @@ def test_outside_is_measured_only_for_paths_well_pinned_down(fake, cfg):
     assert m["outside_frames"] == 6 and m["outside"] > 4                    # 42 minutes either way: half the length of the track
     assert "outside" not in F.measure(fake("goes on"), POS, cfg)            # nothing before the first frame
     assert "outside" not in F.measure(fake("goes on"), POS[4:9], cfg)       # too few positions to carry the path on
+
+
+def test_a_faint_stacked_find_must_still_be_there_later():
+    m = {"usable": 14, "sigma": 6.0, "rest": 4.5, "beside": 2.8, "specks": 1, "outside": 1.9, "outside_frames": 8, "later": -0.5, "later_frames": 8}
+    assert "taken since" in F.verdict(m, stacked=True)[0]                    # like the false lead of 2026-12-31, which had passed
+    for ok in ({"later": 4.0}, {"later_frames": 3}, {"sigma": 9.2}):        # it goes on; too few frames to say; strong enough by itself
+        assert F.verdict({**m, **ok}, stacked=True) == []
+    assert F.verdict(m) == []                                              # tracks of single detections are judged as before
+
+
+def test_later_frames_are_measured_past_the_end(fake, cfg):
+    on, gone = (F.measure(fake(k), POS[:9], cfg) for k in ("goes on", "comet"))
+    assert on["later_frames"] == 7 and on["later"] > 6 and gone["later"] < on["later"] / 1.5
+    assert F.measure(fake("goes on"), [{**p, "t": iso(TIMES[k + 4]), "y": p["y"] - 32.0, "x": p["x"] + 1.6} for k, p in enumerate(POS)], cfg)["later_frames"] == 0
+
+
+@pytest.mark.parametrize("hours, state", [(0.5, "waiting"), (5, "passed")])
+def test_faint_find_waits_for_later_frames_but_not_for_ever(monkeypatch, cfg, tmp_path, hours, state):
+    m = {"frames": 12, "usable": 12, "specks": 0, "sigma": 6.5, "rest": 4.0, "beside": 2.5, "later_frames": 1}
+    monkeypatch.setattr(F, "measure", lambda *a: dict(m))
+    e = entry(method="stacked", r=[13.4, 11.2])
+    n = F.follow_up(tmp_path, [e], {"C2-1": POS}, lambda *a: object(), cfg, TIMES[11] + timedelta(hours=hours))
+    assert e["look"] and e["followup"]["state"] == state and e["followup"].get("for") == ("later" if state == "waiting" else None)
+    assert n["waiting"] == (state == "waiting") and n["passed"] == (state == "passed")
+
+
+@pytest.mark.parametrize("kw", [{"method": "stacked", "r": [7.4, 5.1]}, {"r": [13.4, 11.2]}])
+def test_no_waiting_close_to_the_sun_where_comets_burn_up(monkeypatch, cfg, tmp_path, kw):
+    m = {"frames": 11, "usable": 11, "specks": 0, "sigma": 7.7, "rest": 5.0, "beside": 2.5, "later": 1.1, "later_frames": 9}     # report_gh_20261230164729
+    for later in (1, 9):
+        monkeypatch.setattr(F, "measure", lambda *a: {**m, "later_frames": later})
+        e = entry(id=f"C2-{later}", **kw)
+        F.follow_up(tmp_path, [e], {e["id"]: POS}, lambda *a: object(), cfg, TIMES[11] + timedelta(hours=0.5))
+        assert e["look"] and e["followup"]["state"] == "passed"
