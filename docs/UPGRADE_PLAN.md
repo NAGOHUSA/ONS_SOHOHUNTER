@@ -590,3 +590,9 @@ Finds closer to the Sun are not asked, because comets burn up there: without tha
 Checked on original frames: all 13 of Greg's filed comets pass without waiting. For seven reported comets of 2026-12-09 to 12-29 in the CCOR cameras, 13 of 14 faint stretches pass (2.3 to 9.8 later); the 14th was a
 path run on past a short report, and the same comet passes on the longer report's path. The false lead has 1.2 and is rejected. Of nine chance paths that passed version 2 and have enough later frames, five are stopped.
 The limits were chosen on these same cases, so this is not a blind test.
+
+**2026-12-31, closing an alert by hand.** `config/cleared_comets.json` lists comet alerts a person has checked and closed (by the SHA-256 of the id, because the
+repository is public). `clear_checked()` in `hunter/triage.py` takes them off the work list, the menu number and the phone alerts and shows them under Ruled out with the reason.
+
+**2026-12-31, endorsements every hour.** `report_status.yml` (started by the timer) reads the Sungrazer page of every filed report with `scripts/report_status.py`, commits new
+endorser names to `web/submitted/reports.json`, deploys, and tells Greg's phone. Confirmations, retractions and new reports stay with the daily check at 9:39 PM Eastern.

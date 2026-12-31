@@ -6,6 +6,7 @@ goes stale, then once a day until it is fresh again. The memory is a small file 
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 import urllib.request
@@ -16,6 +17,7 @@ import notify
 
 HUNT = "https://comets.ournightsky.us/data/public/"
 SITE = "https://raw.githubusercontent.com/NAGOHUSA/ONSLIVE/main/data/"
+RUNS = "https://api.github.com/repos/NAGOHUSA/ONS_SOHOHUNTER/actions/workflows/report_status.yml/runs?status=success&per_page=1"
 AGAIN_H = 24
 PAGE = "https://github.com/NAGOHUSA/ONS_SOHOHUNTER/actions"
 LIVE = "https://github.com/NAGOHUSA/ONSLIVE/actions"
@@ -38,6 +40,7 @@ CHECKS = [
     ("Comet scans", HUNT + "stream.json", lambda d: when((d.get("comets") or {}).get("at")), 5, PAGE),
     ("Deep-sky scans", HUNT + "stream.json", lambda d: when((d.get("deepsky") or {}).get("at")), 12, PAGE),
     ("Planet scans", HUNT + "planets.json", lambda d: when(d.get("last_scan")), 15, PAGE),
+    ("Endorsements of your comet reports", RUNS, lambda d: when(d["workflow_runs"][0]["created_at"]), 8, PAGE),
     ("Video list on live.ournightsky.us", SITE + "videos.json", lambda d: when(d.get("updated")), 9, LIVE),
     ("Comets you can see tonight", SITE + "comets-now.json", lambda d: when(d.get("updated")), 40, LIVE),
     ("Satellite tracker", SITE + "sats.json", lambda d: when(d.get("updated")), 40, LIVE),
@@ -46,7 +49,10 @@ CHECKS = [
 
 
 def fetch(url: str):
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "ons-freshness"}), timeout=30) as r:
+    head = {"User-Agent": "ons-freshness"}
+    if url.startswith("https://api.github.com/") and os.environ.get("GH_TOKEN"):
+        head["Authorization"] = f"Bearer {os.environ['GH_TOKEN']}"
+    with urllib.request.urlopen(urllib.request.Request(url, headers=head), timeout=30) as r:
         return json.loads(r.read())
 
 

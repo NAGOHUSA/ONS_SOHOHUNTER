@@ -11,7 +11,7 @@ NOW = datetime(2026, 12, 28, 12, tzinfo=timezone.utc)
 
 def files(**late):
     iso = lambda k: (NOW - timedelta(hours=late.get(k, 1))).isoformat()
-    return {"stream.json": {"comets": {"at": iso("comets")}, "deepsky": {"at": iso("deepsky")}}, "planets.json": {"last_scan": iso("planets")}, "videos.json": {"updated": iso("videos")},
+    return {F.RUNS.rsplit("/", 1)[1]: {"workflow_runs": [{"created_at": iso("endorsed")}]}, "stream.json": {"comets": {"at": iso("comets")}, "deepsky": {"at": iso("deepsky")}}, "planets.json": {"last_scan": iso("planets")}, "videos.json": {"updated": iso("videos")},
             "comets-now.json": {"updated": iso("now")}, "sats.json": {"updated": NOW.timestamp() * 1000}, "comets-notes.json": {"_about": "x", "2P": {"mags": [["2027-01-20", 8]]}}}
 
 

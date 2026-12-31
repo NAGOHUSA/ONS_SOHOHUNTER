@@ -115,7 +115,7 @@ def build(data: Path, root: Path = ROOT, now: datetime | None = None) -> dict:
         n = len(r.get("endorsed_by") or [])
         steps.append({"program": "comets", "owner": "others", "count": 1, "link": f"report.html?id={quote(r['id'])}", "title": f"Possible {r['group'] + ' ' if r.get('group') else ''}comet of {datetime.fromisoformat(r['first'].replace('Z', '+00:00')):%b %-d}",
                       "why": "Filed with the Sungrazer Project" + (f", endorsed by {_plural(n, 'other hunter')}." if n else "."),
-                      "action": "Nothing to do. Its status is checked every evening."})
+                      "action": "Nothing to do. Endorsements are checked every hour, confirmations every evening."})
     order = {"you": 0, "auto": 1, "others": 2}
     # Fresh single leads first (they go stale), then the rest by score.
     steps.sort(key=lambda s: (order[s["owner"]], "id" not in s, -(s.get("score") or 0)))
