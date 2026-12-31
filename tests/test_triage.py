@@ -78,6 +78,19 @@ def test_a_reported_comet_is_followed_for_hours_and_across_cameras():
     assert es[3]["class"] == "candidate" and es[3]["same_as"]["id"] == "b"        # unreported pair: linked, still worth a look
 
 
+def test_a_report_with_swapped_rows_still_matches():
+    """2026-12-30: C2-20261230-1824-0714-0333 stayed "new" although report_bb_20261230175550 has the same positions."""
+    from hunter.triage import late_reports
+    rep = Report("report_bb_1", "/report/b", datetime(2026, 12, 30, tzinfo=timezone.utc), "C2", "Potential Comet", "Kracht",
+                 [(20, 12, 869.0, 320.0), (20, 0, 854.0, 321.0), (20, 24, 886.0, 319.0), (20, 36, 902.0, 318.0), (20, 48, 918.0, 316.0),
+                  (21, 0, 934.0, 315.0), (21, 12, 949.0, 314.0), (21, 48, 995.0, 311.0)])
+    track = [("18:24", 714.1, 332.5), ("19:12", 783.0, 326.1), ("20:00", 853.0, 320.9), ("20:12", 868.7, 320.3),
+             ("20:36", 902.1, 318.0), ("21:00", 933.9, 315.1), ("21:12", 949.2, 314.1), ("21:48", 995.2, 310.7)]
+    e = {"id": "a", "instrument": "C2", "class": "candidate", "look": False, "match": None, "group": "Kracht"}
+    assert late_reports([e], {"a": [{"t": f"2026-12-30T{t}:00Z", "x": x, "y": y} for t, x, y in track]}, [rep]) == 1
+    assert e["match"]["note"] == "report_bb_1"
+
+
 def test_one_cosmic_ray_on_an_empty_path_is_not_worth_a_look(tmp_path):
     Image.fromarray(tile("dot")).save(tmp_path / "a.png")
     pos = lambda snrs: [{"t": "2026-12-14T15:18:00Z", "x": 1.0, "y": 1.0, "snr": s} for s in snrs]
