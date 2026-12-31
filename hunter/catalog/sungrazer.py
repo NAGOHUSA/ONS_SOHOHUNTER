@@ -45,6 +45,27 @@ class Report:
     origin: str = "Upper Left"
 
 
+MIDNIGHT_H = 6.0     # a step back in time longer than this is a new day, a shorter one is rows out of order
+
+
+def frame_times(rep: Report) -> list[tuple[datetime, float, float]]:
+    """(time, x, y) of each reported position, in time order.
+
+    A report has one date, so positions that run past midnight jump back to 00:xx and belong to the next day.
+    People also type rows out of order (2012, 2000, 2024 in report_bb_20261230175550): a small step back is
+    that, not midnight, and must not move the rest of the report a day on."""
+    out, day, prev = [], 0, None
+    for h, mi, x, y in rep.frames:
+        clock = h + mi / 60.0
+        if prev is not None and clock < prev - MIDNIGHT_H:
+            day += 1
+        elif prev is not None and day and clock > prev + 24.0 - MIDNIGHT_H:      # 2350, 0010, 2355: back before midnight
+            day -= 1
+        prev = clock
+        out.append((rep.date + timedelta(days=day, hours=h, minutes=mi), x, y))
+    return sorted(out, key=lambda q: q[0])
+
+
 def _text(html: str) -> str:
     m = re.search(r"<main.*?</main>", html, re.S)
     t = m.group(0) if m else html
@@ -155,14 +176,7 @@ class SungrazerReportsProvider:
                 except HttpError:
                     pass
             ts, xs, ys = [], [], []
-            prev = None
-            day = rep.date
-            for h, mi, x, y in rep.frames:
-                t = day.replace(hour=h, minute=mi)
-                if prev is not None and t < prev:          # positions ran past midnight
-                    day = day + timedelta(days=1)
-                    t = day.replace(hour=h, minute=mi)
-                prev = t
+            for t, x, y in frame_times(rep):
                 ux, uy = to_pipeline_xy(rep, x, y, ctx.instrument)
                 ts.append(t); xs.append(ux); ys.append(uy)
             if ts[-1] < ctx.start - timedelta(hours=12) or ts[0] > ctx.end + timedelta(hours=12):

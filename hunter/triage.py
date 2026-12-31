@@ -137,22 +137,13 @@ def late_reports(entries: list[dict[str, Any]], positions: dict[str, list[dict]]
     just one) has no speed to compare. It counts when the track's path passes
     that spot at that time, unless the two name different comet groups.
     Returns how many were newly matched."""
-    from .catalog.sungrazer import SITE, to_pipeline_xy
+    from .catalog.sungrazer import SITE
     from .config import INSTRUMENTS
     by_cam: dict[str, list] = {}
     for rep in reports:
         if rep.date is None or rep.camera not in INSTRUMENTS or rep.sighting == "Retracting Report" or not rep.frames:
             continue
-        if rep.camera.startswith("CCOR"):
-            rep.size = 2048                      # the listing omits the size; CCOR reports are measured on the full frame
-        rows, prev = [], None
-        for h, mi, x, y in rep.frames:
-            t = rep.date + timedelta(hours=h, minutes=mi)
-            while prev is not None and t < prev:     # positions that run past midnight keep the first day's date
-                t += timedelta(days=1)
-            prev = t
-            rows.append((t.timestamp() / 3600.0, *to_pipeline_xy(rep, x, y, rep.camera)))
-        by_cam.setdefault(rep.camera, []).append((rep, np.array(rows)))
+        by_cam.setdefault(rep.camera, []).append((rep, _report_rows(rep)))
     n = 0
     for e in entries:
         pos = positions.get(e["id"], ())
@@ -236,17 +227,10 @@ def same_fall(rep: tuple, trk: tuple, noise: tuple[float, float]) -> float | Non
 
 def _report_rows(rep) -> np.ndarray:
     """(hours, x, y) of a filed report in the pipeline's pixels for its camera."""
-    from .catalog.sungrazer import to_pipeline_xy
+    from .catalog.sungrazer import frame_times, to_pipeline_xy
     if rep.camera.startswith("CCOR"):
         rep.size = 2048                          # the listing omits the size; CCOR reports are measured on the full frame
-    rows, prev = [], None
-    for h, mi, x, y in rep.frames:
-        t = rep.date + timedelta(hours=h, minutes=mi)
-        while prev is not None and t < prev:     # positions that run past midnight keep the first day's date
-            t += timedelta(days=1)
-        prev = t
-        rows.append((t.timestamp() / 3600.0, *to_pipeline_xy(rep, x, y, rep.camera)))
-    return np.array(rows)
+    return np.array([(t.timestamp() / 3600.0, *to_pipeline_xy(rep, x, y, rep.camera)) for t, x, y in frame_times(rep)])
 
 
 def _set_reported(e: dict[str, Any], rep) -> None:

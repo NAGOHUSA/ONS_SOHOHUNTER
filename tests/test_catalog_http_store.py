@@ -78,6 +78,18 @@ def test_sungrazer_provider_filters_by_camera_and_date(monkeypatch):
     assert [o.note for o in SungrazerReportsProvider(FakeHttp()).objects(_ctx("C2"))] == ["report_wb_20261209110241"]
 
 
+def test_report_rows_out_of_order_are_not_a_new_day():
+    from hunter.catalog.sungrazer import frame_times
+    day = datetime(2026, 12, 30, tzinfo=UTC)
+    when = lambda *hhmm: [t.strftime("%d %H%M") for t, _, _ in
+                          frame_times(Report("r", "", day, "C2", None, None, [(h // 100, h % 100, float(i), 0.0) for i, h in enumerate(hhmm)]))]
+    # report_bb_20261230175550 as filed: one swapped row put the other seven on 12-31 and hid a reported comet
+    assert when(2012, 2000, 2024, 2148) == ["30 2000", "30 2012", "30 2024", "30 2148"]
+    assert when(1200, 1148, 1136) == ["30 1136", "30 1148", "30 1200"]                        # newest first
+    assert when(2300, 2348, 12, 100) == ["30 2300", "30 2348", "31 0012", "31 0100"]          # a real midnight
+    assert when(2350, 10, 2355, 20) == ["30 2350", "30 2355", "31 0010", "31 0020"]           # both
+
+
 def test_horizons_parser_and_sun_state():
     class FakeHttp:
         def get_text(self, url, **kw):
