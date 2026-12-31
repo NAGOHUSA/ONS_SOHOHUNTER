@@ -2,6 +2,72 @@
  "note": "Comets Greg has filed with the Sungrazer Project and is waiting on. Newest first. status: submitted, endorsed or confirmed. Remove an entry if its report is retracted.",
  "reports": [
   {
+   "id": "report_gh_20261231075154",
+   "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261231075154",
+   "status": "submitted",
+   "checked": "2026-12-31",
+   "camera": "SOHO C2",
+   "group": "Meyer",
+   "first": "2025-06-25T16:00:00Z",
+   "last": "2025-06-25T18:12:00Z",
+   "frames": 12,
+   "r": [4.9, 6.3],
+   "speed": 64,
+   "sigma": 13.1,
+   "review": {
+    "control": 4.3,
+    "controls": "60",
+    "orbit_px": 0.36,
+    "notes": [
+     [
+      "good",
+      "Seen in single frames too",
+      "11 of 12 single pictures are above 1 sigma, and it still reaches 10.6 sigma without its three brightest."
+     ],
+     [
+      "none",
+      "No second camera",
+      "Its path was outside the view of NOAA's CCOR-1, so this rests on SOHO's C2 alone."
+     ],
+     [
+      "good",
+      "Not reported before",
+      "No matching report was found in any camera when Greg filed it, nor in the messages of the SOHO comet group."
+     ]
+    ]
+   },
+   "image": "submitted/gh-20261231075154-stack.webp",
+   "track": "submitted/gh-20261231075154-track.webp",
+   "lapse": {
+    "v": 1,
+    "t": ["2025-06-25T16:00:00Z", "2025-06-25T16:12:00Z", "2025-06-25T16:24:00Z", "2025-06-25T16:36:00Z", "2025-06-25T16:48:00Z", "2025-06-25T17:00:00Z", "2025-06-25T17:12:00Z", "2025-06-25T17:24:00Z", "2025-06-25T17:36:00Z", "2025-06-25T17:48:00Z", "2025-06-25T18:00:00Z", "2025-06-25T18:12:00Z"],
+    "x": [565.3, 557.9, 550.6, 543.2, 535.8, 528.3, 520.8, 513.3, 505.8, 498.3, 490.7, 483.1],
+    "y": [122.9, 111.9, 101.1, 90.4, 79.8, 69.3, 59.0, 48.8, 38.7, 28.8, 19.0, 9.3],
+    "box": [314, 0, 420, 236],
+    "sun": [512.5, 518.7],
+    "rsun": 80.1,
+    "near": 5.0,
+    "signal": [4.0, 5.7, 5.8, 7.0, 7.7, 8.7, 9.6, 8.8, 9.2, 10.0, 10.7, 11.4],
+    "cap": 4.0,
+    "each": [5.1, 5.1, 2.0, 4.1, 3.3, 5.2, 6.7, -0.4, 2.6, 5.2, 4.5, 7.3],
+    "filed": [
+     ["2025-06-25T16:00:00Z", 565, 123],
+     ["2025-06-25T16:12:00Z", 558, 112],
+     ["2025-06-25T16:24:00Z", 551, 101],
+     ["2025-06-25T16:36:00Z", 543, 90],
+     ["2025-06-25T16:48:00Z", 536, 80],
+     ["2025-06-25T17:00:00Z", 528, 69],
+     ["2025-06-25T17:12:00Z", 521, 59],
+     ["2025-06-25T17:24:00Z", 513, 49],
+     ["2025-06-25T17:36:00Z", 506, 39],
+     ["2025-06-25T17:48:00Z", 498, 29],
+     ["2025-06-25T18:00:00Z", 491, 19],
+     ["2025-06-25T18:12:00Z", 483, 9]
+    ],
+    "base": "submitted/gh-20261231075154"
+   }
+  },
+  {
    "id": "report_gh_20261230164801",
    "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261230164801",
    "status": "submitted",
