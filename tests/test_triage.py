@@ -218,3 +218,16 @@ def test_runs_every_20_minutes_are_thinned_to_hourly(tmp_path):
     thin_reports(tmp_path)
     assert all(names[i].exists() for i in range(36)) and names[52].exists()
     assert 36 + 12 <= len(list(d.glob("*.json"))) <= 36 + 15
+
+
+def test_a_cleared_alert_leaves_the_work_list(tmp_path):
+    import hashlib
+    import json
+    from hunter.triage import clear_checked
+    f = tmp_path / "cleared.json"
+    f.write_text(json.dumps({"cleared": {hashlib.sha256(b"a").hexdigest(): "checked by hand"}}))
+    es = [{"id": "a", "class": "candidate", "look": True, "early": 2, "why": []}, {"id": "b", "class": "candidate", "look": True, "why": []}]
+    assert clear_checked(es, f) == 1
+    assert es[0] == {"id": "a", "class": "candidate", "look": False, "why": ["checked by hand"]}
+    assert es[1]["look"]
+    assert clear_checked(es, tmp_path / "missing.json") == 0

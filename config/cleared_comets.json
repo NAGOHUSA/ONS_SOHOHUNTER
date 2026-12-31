@@ -1,0 +1,9 @@
+{
+ "_help": "Comet alerts a person has checked and closed. They leave the work list, the menu number and the phone alerts, and show under Ruled out with this reason. This repository is public and an id holds a time and position, so the key is the SHA-256 of the id: python3 -c \"import hashlib,sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest())\" ID. Never write the id or the position in the reason.",
+ "cleared": {
+  "d247a9ba538f7a82e4c37be704ebddee9c4bcae7bff08232714aa8b9ff1aba08": "checked by hand 2026-12-31: another hunter posted this comet first, so it is not ours to report",
+  "483012a7f25fc0b1ad06833a6bf760b50ca81eb4326f0e289bcb5dff0b0f536b": "checked by hand 2026-12-31: another hunter posted this comet first, so it is not ours to report",
+  "edd0bc8bfe6bf1ce50c8e3e439a54d85f4863fd410f297daff5edc7c55e8d819": "checked by hand 2026-12-31: another hunter posted this comet first, so it is not ours to report",
+  "9a681e2e0fb7b17bd3d0a5cf04dc537fb078a2ba4b0b18531d5eb57ba60a5124": "checked by hand 2026-12-31: another hunter posted this comet first, so it is not ours to report"
+ }
+}
