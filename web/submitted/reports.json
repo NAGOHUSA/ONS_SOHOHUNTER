@@ -4,7 +4,10 @@
   {
    "id": "report_gh_20261231223617",
    "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261231223617",
-   "status": "submitted",
+   "status": "endorsed",
+   "endorsed_by": [
+    "Jiangao Ruan"
+   ],
    "checked": "2026-12-31",
    "camera": "SOHO C2",
    "group": "Meyer",
