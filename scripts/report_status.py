@@ -44,20 +44,23 @@ def endorsers(page: str, rid: str) -> list[str]:
     return names
 
 
-def set_names(text: str, rid: str, names: list[str]) -> str:
-    """Change one entry and keep the rest of the hand-kept file as it is."""
+def set_names(text: str, rid: str, names: list[str], at: str | None = None) -> str:
+    """Change one entry and keep the rest of the hand-kept file as it is. at: when a new name was first seen; the site and the
+    live stream show the report as breaking news for the rest of that day (Eastern time)."""
     a = text.index(f'"id": "{rid}"')
     b = text.find('"id": "report_', a + 10)
     b = len(text) if b < 0 else b
     e = re.sub(r'\s*"endorsed_by": \[[^\]]*\],', "", text[a:b], count=1)
-    block = '"status": "endorsed",\n   "endorsed_by": [\n' + ",\n".join("    " + json.dumps(n, ensure_ascii=False) for n in names) + "\n   ],"
+    if at:
+        e = re.sub(r'\s*"endorsed_at": "[^"]*",', "", e, count=1)
+    block = '"status": "endorsed",\n   "endorsed_by": [\n' + ",\n".join("    " + json.dumps(n, ensure_ascii=False) for n in names) + "\n   ]," + (f'\n   "endorsed_at": "{at}",' if at else "")
     e, n = re.subn(r'"status": "(?:submitted|endorsed)",', lambda _: block, e, count=1)
     if n != 1:
         raise ValueError(f"no status line for {rid}")
     return text[:a] + e + text[b:]
 
 
-def update(path: Path = FILE, get=fetch, pause: float = 1.0) -> tuple[list[tuple[dict, list[str]]], int]:
+def update(path: Path = FILE, get=fetch, pause: float = 1.0, now: float | None = None) -> tuple[list[tuple[dict, list[str]]], int]:
     """([(report, new names)], pages that could not be read)"""
     text, news, failed = path.read_text(), [], 0
     for r in json.loads(text)["reports"]:
@@ -71,8 +74,9 @@ def update(path: Path = FILE, get=fetch, pause: float = 1.0) -> tuple[list[tuple
             continue
         have = r.get("endorsed_by") or []
         if names and names != have:
-            text = set_names(text, r["id"], names)
-            news.append((r, [n for n in names if n not in have]))
+            new = [n for n in names if n not in have]
+            text = set_names(text, r["id"], names, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)) if new else None)
+            news.append((r, new))
         time.sleep(pause)
     if news:
         json.loads(text)

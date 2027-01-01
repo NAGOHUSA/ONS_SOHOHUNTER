@@ -57,6 +57,10 @@ export const report = (r) => ({ id: r.id, program: "comets", state: r.status ===
   href: `report.html?id=${encodeURIComponent(r.id)}`, pic: { kind: "img", src: r.image }, track: r.track, line: `${r.camera} · ${r.r[0]} → ${r.r[1]} R☉ · ${r.frames} frames · stacked ${r.sigma}σ`, tags: [], endorsed: r.status !== "confirmed" && !!r.endorsed_by?.length,
   note: r.status === "confirmed" ? "Confirmed by the Sungrazer Project." : `Filed with the Sungrazer Project${r.endorsed_by?.length ? `, endorsed by ${r.endorsed_by.join(", ")}` : ""}. Waiting for confirmation.` });
 
+const easternDay = (t) => new Date(t).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+/** Breaking news: reports that got a new endorsement today, Eastern time. After midnight they are ordinary reports again. Newest first. */
+export const breaking = (L, now = Date.now()) => (L || []).filter((r) => r.status === "endorsed" && r.endorsed_at && easternDay(r.endorsed_at) === easternDay(now)).sort((a, b) => ms(b.endorsed_at) - ms(a.endorsed_at));
+
 /** Work added by hand (config/open_items.json): it has no detection of its own. */
 export const byHand = (s) => ({ id: `hand-${s.title}`, program: s.program, state: "you", title: s.title, at: ms(s.added), href: s.link || null, ext: /^https:/.test(s.link || ""), pic: null, line: s.why, tags: s.count > 1 ? [`${s.count} to do`] : [], note: s.action, count: s.count });
 

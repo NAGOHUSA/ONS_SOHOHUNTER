@@ -4,6 +4,7 @@ import { CONFIG } from "../config.js";
 import { OWNER, dataUrl, fmtAge, hhmm, loadDetections, loadReviews, loadStatus } from "./data.js";
 import { ReviewStore, markName } from "./reviews.js";
 import { CAMS, OPEN, buildItems, pick, tone, total } from "./items.js";
+import { showBreaking } from "./breaking.js";
 import { badge, scans, skyVerdicts } from "./next.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -75,6 +76,7 @@ const seg = (el, rows, on, count) => { el.innerHTML = rows.map(([k, n]) => `<but
 
 function render() {
   if (!S.src) return;
+  showBreaking($("#breaking"), S.src.reports?.reports);
   const sky = skyVerdicts();
   S.items = buildItems(S.src, { verdictOf: (id) => reviews.get(id)?.status, skyVerdictOf: (id) => sky[id]?.status });
   const you = S.items.filter((i) => i.state === "you"), n = total(you), urgent = you.some((i) => i.fresh), w = total(S.items.filter((i) => i.state === "watch")), f = total(S.items.filter((i) => i.state === "filed"));

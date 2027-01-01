@@ -216,6 +216,7 @@
    "endorsed_by": [
     "Mikolaj Kaszczyk"
    ],
+   "endorsed_at": "2027-01-01T16:02:00Z",
    "checked": "2027-01-01",
    "camera": "SOHO C2",
    "group": "Non-Group",
@@ -288,6 +289,7 @@
    "endorsed_by": [
     "Jiangao Ruan"
    ],
+   "endorsed_at": "2027-01-01T06:54:24Z",
    "checked": "2026-12-31",
    "camera": "SOHO C2",
    "group": "Meyer",
@@ -357,6 +359,7 @@
    "endorsed_by": [
     "Jiangao Ruan"
    ],
+   "endorsed_at": "2027-01-01T07:55:20Z",
    "checked": "2026-12-31",
    "camera": "SOHO C2",
    "group": "Meyer",
@@ -432,6 +435,7 @@
    "endorsed_by": [
     "Jiangao Ruan"
    ],
+   "endorsed_at": "2027-01-01T07:55:20Z",
    "checked": "2026-12-31",
    "camera": "SOHO C2",
    "group": "Meyer",
@@ -506,6 +510,7 @@
    "endorsed_by": [
     "Jiangao Ruan"
    ],
+   "endorsed_at": "2027-01-01T07:55:20Z",
    "checked": "2026-12-31",
    "camera": "SOHO C2",
    "group": "Meyer",

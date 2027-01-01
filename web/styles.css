@@ -234,6 +234,11 @@ a.det:hover { text-decoration: none; border-color: var(--k); }
 .cand.tone.sel, .pl.tone[aria-current="true"] { border-color: var(--k); box-shadow: inset 0 0 0 1px var(--k), inset 4px 0 0 var(--k); background: color-mix(in srgb, var(--k) 24%, var(--panel)); }
 .chip.tone { color: var(--ink); } .chip.tone b { color: var(--k); } .chip.tone[aria-pressed="true"] { background: color-mix(in srgb, var(--k) 26%, var(--panel)); border-color: var(--k); }
 
+/* ---- breaking news: endorsed today (js/breaking.js) ---- */
+.breaking { border: 1px solid var(--red); border-radius: 14px; padding: 14px; background: color-mix(in srgb, var(--red) 8%, var(--panel)); } .breaking[hidden] { display: none; }
+.breaking h2 { margin: 0 0 12px; } .breaking h2 i { font-style: normal; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; background: var(--red); color: #140406; border-radius: 6px; padding: 3px 8px; margin-right: 8px; vertical-align: 2px; }
+.breaking p { margin: 10px 0 0; }
+
 /* ---- one filed report (report.html) ---- */
 .crumbs { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--mute); }
 .rep .head { align-items: center; } .rep .head p { overflow-wrap: anywhere; } .rep h2 { display: block; font-size: 16px; margin: 0; }
