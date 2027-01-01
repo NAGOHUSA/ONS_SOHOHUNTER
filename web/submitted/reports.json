@@ -73,7 +73,10 @@
   {
    "id": "report_gh_20261231221300",
    "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261231221300",
-   "status": "submitted",
+   "status": "endorsed",
+   "endorsed_by": [
+    "Jiangao Ruan"
+   ],
    "checked": "2026-12-31",
    "camera": "SOHO C2",
    "group": "Meyer",
@@ -145,7 +148,10 @@
   {
    "id": "report_gh_20261231221253",
    "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261231221253",
-   "status": "submitted",
+   "status": "endorsed",
+   "endorsed_by": [
+    "Jiangao Ruan"
+   ],
    "checked": "2026-12-31",
    "camera": "SOHO C2",
    "group": "Meyer",
@@ -216,7 +222,10 @@
   {
    "id": "report_gh_20261231220418",
    "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261231220418",
-   "status": "submitted",
+   "status": "endorsed",
+   "endorsed_by": [
+    "Jiangao Ruan"
+   ],
    "checked": "2026-12-31",
    "camera": "SOHO C2",
    "group": "Meyer",
