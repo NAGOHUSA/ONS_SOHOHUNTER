@@ -602,3 +602,5 @@ the site. Before a find is filed: check it by hand, and look for it in the Sungr
 
 **2026-12-31, known-comet check.** `scripts/check_find.py` compares a C2 path with every confirmed comet of those image dates (any confirmation year), NRL's measured positions and all filed
 reports. Made after a find of January 4, 2012 was filed that was SOHO-3785, confirmed in 2019. SOHO has no C2 pictures from about May 3 to 10, 2012.
+
+- 2027-01-01: README, FIREBASE.md and firebase/.firebaserc now describe the live Firebase Hosting site (Pages off since 2026-12-30); default project is nagoh-comethunter.

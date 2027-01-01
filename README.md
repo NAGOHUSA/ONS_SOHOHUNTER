@@ -9,7 +9,7 @@ Every hour a GitHub Action pulls the latest coronagraph frames from the NASA SOH
 archive and NOAA's Space Weather Prediction Center, removes background stars by their shared drift, links what is left into
 multi-frame tracks, scores each track on independent evidence, cross-checks it against
 JPL Horizons and the reports already filed with the NRL Sungrazer Project, and publishes
-a static site where a person can blink, difference and measure the candidates.
+the results to the signed-in site, where a person can blink, difference and measure the candidates.
 
 A candidate here is a lead for a human to check, not a discovery. Confirmations come from
 the [Sungrazer Project](https://sungrazer.nrl.navy.mil/).
@@ -67,11 +67,23 @@ to run on frames already on disk.
 
 * **Git** holds code only. Nothing the pipeline produces is committed (`.gitignore`, and
   CI rejects imagery or any file over 400 KB).
-* **`hunt.yml`** runs the pipeline, carries `data/` between runs in the Actions cache, and
-  publishes `web/` + `data/` as a **GitHub Pages artifact**.
-* **Firebase is optional**: Firestore + Google sign-in for shared review verdicts and the
-  archive-sweep queue. With no Firebase config the site is fully static and verdicts stay
-  in the browser. See `docs/FIREBASE.md`.
+* The live site is **Firebase Hosting** plus the **members** Cloud Function in project
+  `nagoh-comethunter`. The custom domain is `comets.ournightsky.us` (GoDaddy CNAME), in
+  use since 27 December 2026. Visitors sign in with Google. The function serves the pages
+  and the gated `/data` files. See `docs/FIREBASE.md`.
+* **`hunt.yml`** runs the pipeline and carries `data/` between runs in the Actions cache.
+  When the repository variable `MEMBERS_BUCKET` is set, it copies `data/` to that private
+  Cloud Storage bucket. GitHub Pages was switched off on 30 December 2026
+  (`PUBLISH_PAGES=false`). A push to `main` that touches `web/**` still starts this
+  workflow, with a fresh hunt.
+* **`firebase.yml`** deploys Firestore rules and indexes, Hosting, and the members
+  function. It runs on a push to `main` that touches `web/**`, `firebase/**`, or
+  `scripts/build_members.sh`. Auth is keyless Workload Identity Federation. The workflow
+  passes `--project` from the repository variable `FIREBASE_PROJECT_ID`.
+* Pipeline output lives in that private bucket. Firestore holds members, reviews, logs,
+  and the admin settings in `site/config`. Those settings are edited on `/admin`.
+  `/admin` opens only for a verified Google account whose address hash is listed in
+  `firebase/functions/members.js`.
 
 ## Tuning
 
@@ -82,7 +94,7 @@ re-run `python -m hunter inject` afterwards.
 
 * `docs/UPGRADE_PLAN.md`: audit of v1, architecture and decision matrix, quotas, measured
   accuracy, rollout phases, troubleshooting, and what has not been run yet.
-* `docs/FIREBASE.md`: schema, rules, keyless CI auth, costs.
+* `docs/FIREBASE.md`: hosting, members sign-in, Firestore schema, rules, keyless CI auth, costs.
 * `docs/TUNING.md`: what each threshold trades off, with measured numbers.
 
 ## Credits
