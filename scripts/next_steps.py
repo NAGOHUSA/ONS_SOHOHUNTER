@@ -48,7 +48,7 @@ def comets(det: dict, now: datetime) -> tuple[list[dict], int]:
         cam = CAMS.get(d["instrument"], d["instrument"])
         if d["look"]:
             both = (d.get("second") or {}).get("state") == "seen"
-            passed = both or (d.get("followup") or {}).get("state") == "passed"
+            passed = both or bool(d.get("joint")) or (d.get("followup") or {}).get("state") == "passed"
             out.append({**base, "owner": "you" if passed else "auto", "title": f"Possible comet in {cam}, score {round(d['score'])}",
                         "why": f"Seen in {d['n']} frames, closing in on the Sun. " + ("Both NOAA cameras show it." if both else "It passed the follow-up scan." if passed else "The follow-up scan has not finished."),
                         "action": "Blink the frames. If the dot is there in 5 or more in a row, report it to Sungrazer." if passed

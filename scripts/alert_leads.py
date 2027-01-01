@@ -68,6 +68,10 @@ def compose(leads: list[tuple[str, dict]]) -> list[tuple[str, str]]:
             if two.get("state") == "seen":
                 odds = (f"It is in both NOAA cameras: {cam} shows it too, {two['sigma']} sigma along the matching path, more than any of "
                         f"{two['paths']} paths beside it. That makes noise or a camera fault very unlikely.")
+            elif d.get("joint"):
+                a, b = d["joint"]["shares"]
+                odds = (f"Too faint for one camera: it was found by adding up both NOAA cameras ({a} sigma in CCOR-1, {b} in CCOR-2), and a later scan found it again. "
+                        "This search is new, so look carefully before you submit it.")
             elif two.get("state") == "not_seen":
                 odds += f" {cam} does not show it. That is common for faint comets and does not rule it out."
             text = (f"**Unreported comet lead in {d['instrument']}. Please look now, other hunters see the same pictures.** {odds}\n\n"

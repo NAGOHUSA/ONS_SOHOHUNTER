@@ -14,6 +14,7 @@ from PIL import Image
 from . import geometry as G
 from . import fieldsearch as FS
 from . import freefall as FF
+from . import joint as J
 from . import stacksearch as SS
 from .catalog import FieldContext, KnownObject, KnownObjectProvider, match_known
 from .clutter import apply_mask, busy_mask
@@ -70,14 +71,16 @@ HEADER_ECLIPTIC_FRAME = "j2000"
 def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path], cfg: HunterConfig, *,
                strips_dir: Path | None = None, providers: Sequence[KnownObjectProvider] = (),
                sun: G.SunState | None = None, previous: Sequence[dict] = (), watched: Sequence[dict] = (), source_name: str = "",
-               frame_url_prefix: str | None = None, stack=None, stacked: bool = True) -> WindowResult:
+               frame_url_prefix: str | None = None, stack=None, stacked: bool = True, pair: dict | None = None) -> WindowResult:
     """Detect, track, score and cross-check one window of frames.
 
     ``refs``/``paths`` must be time-sorted and the same length. ``sun`` may
     be supplied (e.g. from Horizons); otherwise the built-in ephemeris is used.
     ``stack`` lets callers supply an already-built FrameStack. ``stacked``
     = False leaves out the stacked search (the injection harness measures the
-    single-frame detector, and it would add ~10 s to every trial).
+    single-frame detector, and it would add ~10 s to every trial). ``pair``
+    is shared by the CCOR-1 and the CCOR-2 window of one run: the first leaves
+    its star-free pictures there, the second adds them to its own (joint.py).
     """
     cfg = for_instrument(cfg, instrument)
     inst = INSTRUMENTS[instrument]
@@ -214,7 +217,8 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
                 new = FF.add_leads(found, free, cfg.stacked)
                 result["hits"] = [h for h in result["hits"] if not any(FF.same(h, f) for f in new)] + new
                 found = found + new
-                del sky
+                if pair is not None and instrument == "CCOR1":
+                    pair["held"] = J.hold(sky, stack.times, paths)
             stacked_info = {"threshold": result["threshold"], "control": result["control"], "orbits": result["orbits"],
                             "best": round(result["hits"][0].s, 2) if result["hits"] else None, "leads": len(found)}
             if free:
@@ -223,17 +227,35 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
             stacked_info["watch"], early = SS.update_watch(watched, result["hits"], stack, cfg.stacked)
             strong_enough = {id(h) for h in found}
             early = {id(h): runs for h, runs in early if id(h) not in strong_enough}
+            both: dict[int, list] = {}
+            if instrument == "CCOR2" and sky is not None and (pair or {}).get("held") is not None:
+                try:
+                    two = J.search(pair.pop("held"), sky, stack, paths, corridors, cam, sun, (drift.vx, drift.vy) if drift.measured else expected,
+                                   cfg.stacked, pair.get("watch", ()))
+                except Exception as e:          # an extra search must not cost the run its normal results
+                    two = None
+                    log.exception("two-camera search failed")
+                    pair["error"] = type(e).__name__
+                if two:
+                    fresh = [(h, s) for h, s in two["finds"] if not any(FF.same(h, f) for f in found)]
+                    both = {id(h): s for h, s in fresh}
+                    found = found + [h for h, _ in fresh]
+                    pair["result"] = {"at": pair.get("now") or iso(stack.times[-1]), **two["info"], "leads": len(fresh), "watch": two["watch"]}
+            sky = None
             for h in found + [h for h in result["hits"] if id(h) in early][: cfg.stacked.max_early]:
                 twin = next((c for c in cands if SS.same_path(h, stack, c["positions"])), None)
                 if twin is not None:            # the normal detector has it too: say so, do not list it twice
                     twin["stacked"] = {"sigma": round(h.s_sum, 1), "control": (result["control"] or [0.0])[0]}
                     continue
                 c, forced = build_stacked_candidate(h, stack, cam, sun, km_px, cfg, (result["control"] or [0.0])[0])
+                if id(h) in both:
+                    c["joint"] = {"shares": both[id(h)], "confirmed": bool(h.confirmed)}
+                    c["flags"].append("two_cameras")
                 if id(h) in early:
                     c["early"] = early[id(h)]
                     c["tier"] = "possible"
                     c["flags"].append("early_watch")
-                elif h.s < (cfg.stacked.any_sure_sigma if h.free else cfg.stacked.sure_sigma) and not h.confirmed:
+                elif not h.confirmed and (id(h) in both or h.s < (cfg.stacked.any_sure_sigma if h.free else cfg.stacked.sure_sigma)):
                     c["tier"], c["score"] = "possible", min(c["score"], cfg.score.strong - 1.0)     # below any confirmed run
                     c["flags"].append("unconfirmed")
                 hit = match_known([stack.times[int(f)] for f in h.frames], h.x[h.frames], h.y[h.frames], known, tol_known)
@@ -247,6 +269,9 @@ def run_window(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Path],
         except Exception as e:                  # an extra search must not cost the run its normal results
             stacked_info = {"error": f"{type(e).__name__}: {str(e)[:120]}"}
             log.exception("stacked search failed")
+    if pair is not None and instrument == "CCOR2" and isinstance(stacked_info, dict):
+        last = pair.get("last") or {}
+        stacked_info["joint"] = pair.get("result") or ({**last, "error": pair["error"]} if pair.get("error") else last) or None
     cands.sort(key=lambda c: -c["score"])
     cands = cands[: cfg.score.max_candidates]
     inherit_ids(cands, previous)

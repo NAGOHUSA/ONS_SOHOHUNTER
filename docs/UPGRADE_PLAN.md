@@ -610,3 +610,9 @@ reports. Made after a find of January 4, 2012 was filed that was SOHO-3785, conf
 **2027-01-01, breaking news.** `report_status.py` also writes `endorsed_at`, the time a new endorser was first seen. Until midnight Eastern that day the two Overview pages show the report
 in a Breaking news block (`web/js/breaking.js`, rule in `breaking()` of `web/js/items.js`); after that it is an ordinary report again. The same field is in `reports` of `data/public/stream.json`
 for the live stream. Always "possible comet": an endorsement is another hunter's opinion, not a confirmation.
+
+**2027-01-01, both NOAA cameras in one search.** `hunter/joint.py` turns CCOR-1's star-free full-size pictures into CCOR-2's pixels (pointing difference fitted on about 3,000 star matches:
+cubic over the picture, quadratic in time, 0.4 full-size px left over) and adds them to CCOR-2's picture of the same minute; then the family and any-path searches run on the sum. It runs beside the
+single searches, in every second run. Bar 7.0 sigma with at least 3 from each camera; a find waits until a scan with frames an hour newer has it again. Such finds carry `joint` and are not judged by
+`followup.py` or `twocam.py`: one camera alone is too weak by design, and "the other camera shows it too" would be circular. Test, 89 windows of 8 h, 2026-12-11 to 2027-01-01: three reported comets
+above the bar only together (5.9 to 7.4, 6.5 to 7.4, 6.0 to 7.1), no comet lost, one false find (7.6, gone three hours later). The bar was chosen after seeing that test. It does not help when a comet is in one camera only.

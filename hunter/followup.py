@@ -206,7 +206,7 @@ def follow_up(root: Path, entries: list[dict[str, Any]], positions: dict[str, li
         kept = json.loads(store.read_text())["checks"]
     except (OSError, ValueError, KeyError):
         kept = {}
-    todo = [e for e in entries if e["look"] and e["class"] == "candidate" and len(positions.get(e["id"], ())) >= 2]
+    todo = [e for e in entries if e["look"] and e["class"] == "candidate" and not e.get("joint") and len(positions.get(e["id"], ())) >= 2]
     count = {"checked": 0, "passed": 0, "removed": 0, "waiting": 0}
     out = {}
     for e in todo:

@@ -222,7 +222,7 @@ def second_look(root: Path, entries: list[dict[str, Any]], positions: dict[str, 
     out, count = {}, {"checked": 0, "seen": 0, "not_seen": 0, "no_view": 0}
     for e in entries:
         pos = positions.get(e["id"], ())
-        if e["class"] != "candidate" or e.get("cleared") or e["instrument"] not in OTHER or e.get("method") != "stacked" or len(pos) < MIN_FRAMES:
+        if e["class"] != "candidate" or e.get("cleared") or e["instrument"] not in OTHER or e.get("method") != "stacked" or e.get("joint") or len(pos) < MIN_FRAMES:
             continue
         if now - parse_iso(pos[-1]["t"]) > timedelta(hours=KEEP_H):
             continue
