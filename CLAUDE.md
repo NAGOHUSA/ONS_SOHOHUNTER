@@ -26,3 +26,8 @@ pictures and the time-lapse sheets from the original SOHO C2 frames and fills in
 camera make the two card pictures by hand and leave `lapse` out.
 The report page (`web/report.html`) shows the same data. If a control test, an orbit fit or a look in a second camera was done, add it as `review`
 (format in `docs/UPGRADE_PLAN.md`, 2026-12-30); say what speaks against it too. Never invent a number: leave out what was not measured.
+
+## Before telling Greg about a find, and before any report is filled in
+Run `python3 scripts/check_find.py YYYY-MM-DD "HHMM x y;..."`. It must say CLEAR, or every LOOK line must be settled by hand. It goes by the date of the
+IMAGES in all of NRL's confirmation lists; a comet of 2012 can stand under 2019. Then read the SOHO group's messages of those days. The list ends in January 2025:
+say so, because later finds sent to NRL by e-mail cannot be checked. (Greg, 2026-12-31, after SOHO-3785 was filed a second time: "do not make a mistake like that again".)
