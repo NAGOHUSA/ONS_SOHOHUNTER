@@ -182,3 +182,115 @@ def run_injection(instrument: str, refs: Sequence[FrameRef], paths: Sequence[Pat
                            "note": "candidates on the un-injected window (includes any real objects)"},
             "unmatched_with_injection": {k: round(float(np.mean(v)), 1) for k, v in false_counts.items()},
             "rows": rows}
+
+
+# Weekly accuracy check: a thin window is not a detection regression, and a
+# handful of injections lets one miss flip the 60 % bright-comet gate.
+ACCURACY_HOURS = 8.0
+ACCURACY_MIN_FRAMES_8H = 24         # default floor for the usual 8-hour window
+ACCURACY_FRAME_FILL = 0.75          # share of the camera's nominal frames, capped by the default
+ACCURACY_MIN_RECALL = 0.6
+ACCURACY_BRIGHT_SNR = (8.0, 12.0)
+ACCURACY_TRIALS = 10                # 10 trials x 10 comets / 5 SNR bins = 20 per bin
+ACCURACY_PER_TRIAL = 10
+
+
+def accuracy_min_frames(instrument: str, hours: float = ACCURACY_HOURS, override: int | None = None) -> int:
+    """Frames needed before the injection-recovery check is trusted.
+
+    Default is 24 frames in the usual 8-hour window, scaled with ``hours``
+    and with the camera cadence (75 % of the nominal count), whichever is
+    smaller. CCOR and LASCO both land on 24 for 8 hours; a slower camera
+    gets a lower floor. ``override`` replaces that number.
+    """
+    if override is not None:
+        return max(1, int(override))
+    scaled = max(6, int(round(ACCURACY_MIN_FRAMES_8H * float(hours) / ACCURACY_HOURS)))
+    cadence = INSTRUMENTS[instrument].cadence_min
+    expected = float(hours) * 60.0 / cadence
+    cadence_floor = max(6, int(round(expected * ACCURACY_FRAME_FILL)))
+    return min(scaled, cadence_floor)
+
+
+def insufficient_result(instrument: str, frames: int, min_frames: int, hours: float,
+                        errors: Sequence[str] | None = None) -> dict:
+    """JSON written when the window is too thin to judge recall."""
+    return {"instrument": instrument, "status": "insufficient",
+            "reason": f"only {frames} frames in the {hours:g}-hour window (need {min_frames})",
+            "frames": frames, "min_frames": min_frames, "hours": hours,
+            "errors": list(errors or [])[:8], "recall_by_snr": []}
+
+
+def judge_camera(result: dict, *, min_recall: float = ACCURACY_MIN_RECALL) -> dict:
+    """Pass / fail / insufficient for one camera's injection-recovery JSON.
+
+    ``fail_job`` is true only for a real recall miss. Thin data is reported
+    and does not fail that camera.
+    """
+    if result.get("status") == "insufficient":
+        return {"instrument": result.get("instrument"), "status": "insufficient",
+                "fail_job": False, "reason": result.get("reason", "insufficient data"),
+                "frames": result.get("frames"), "min_frames": result.get("min_frames")}
+    rows = {r["snr"]: r for r in result.get("recall_by_snr") or []}
+    bright = [rows[s]["possible_or_better"] for s in ACCURACY_BRIGHT_SNR if s in rows]
+    frames = (result.get("window") or {}).get("frames", result.get("frames"))
+    if bright and min(bright) < min_recall:
+        recall = min(bright)
+        return {"instrument": result.get("instrument"), "status": "fail", "fail_job": True,
+                "recall": recall, "frames": frames,
+                "reason": f"recall for SNR>=8 fell to {recall:.2f}: check thresholds / upstream format"}
+    return {"instrument": result.get("instrument"), "status": "pass", "fail_job": False,
+            "frames": frames, "reason": "bright-comet recall holds"}
+
+
+def judge_run(results: Sequence[dict], *, min_recall: float = ACCURACY_MIN_RECALL) -> dict:
+    """Combine per-camera verdicts.
+
+    One thin camera does not fail the run. If every camera is thin, the run
+    must not pass as green: ``fail_job`` is true and ``all_insufficient`` is set.
+    """
+    cameras = [judge_camera(r, min_recall=min_recall) for r in results]
+    statuses = [c["status"] for c in cameras]
+    all_insufficient = bool(statuses) and all(s == "insufficient" for s in statuses)
+    any_fail = any(c["fail_job"] for c in cameras)
+    if all_insufficient:
+        return {"status": "insufficient", "fail_job": True, "all_insufficient": True,
+                "reason": "WARNING: all cameras have insufficient data for the accuracy check",
+                "cameras": cameras}
+    if any_fail:
+        failed = [c["instrument"] for c in cameras if c["fail_job"]]
+        return {"status": "fail", "fail_job": True, "all_insufficient": False,
+                "reason": "bright-comet recall failed for " + ", ".join(str(x) for x in failed),
+                "cameras": cameras}
+    thin = [c["instrument"] for c in cameras if c["status"] == "insufficient"]
+    reason = "accuracy check passed"
+    if thin:
+        reason += "; insufficient data for " + ", ".join(str(x) for x in thin)
+    return {"status": "pass", "fail_job": False, "all_insufficient": False,
+            "reason": reason, "cameras": cameras}
+
+
+def judge_coverage(rows: Sequence[dict]) -> dict:
+    """Frame-count gate for the weekly run.
+
+    ``rows`` are ``{instrument, frames, min_frames}``. One thin camera is
+    reported and ignored. If every camera is thin, ``fail_job`` is true so
+    the workflow cannot finish green.
+    """
+    cameras = []
+    for row in rows:
+        thin = int(row["frames"]) < int(row["min_frames"])
+        cameras.append({"instrument": row["instrument"], "frames": row["frames"],
+                        "min_frames": row["min_frames"],
+                        "status": "insufficient" if thin else "ok"})
+    all_insufficient = bool(cameras) and all(c["status"] == "insufficient" for c in cameras)
+    if all_insufficient:
+        return {"status": "insufficient", "fail_job": True, "all_insufficient": True,
+                "reason": "WARNING: all cameras have insufficient data for the accuracy check",
+                "cameras": cameras}
+    thin = [c["instrument"] for c in cameras if c["status"] == "insufficient"]
+    reason = "every camera has enough frames for the accuracy check"
+    if thin:
+        reason = "insufficient data (not a failure): " + ", ".join(str(x) for x in thin)
+    return {"status": "pass", "fail_job": False, "all_insufficient": False,
+            "reason": reason, "cameras": cameras}

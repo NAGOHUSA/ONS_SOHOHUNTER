@@ -2,6 +2,72 @@
  "note": "Comets Greg has filed with the Sungrazer Project and is waiting on. Newest first. status: submitted, endorsed or confirmed. Remove an entry if its report is retracted.",
  "reports": [
   {
+   "id": "report_gh_20261231223617",
+   "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261231223617",
+   "status": "submitted",
+   "checked": "2026-12-31",
+   "camera": "SOHO C2",
+   "group": "Meyer",
+   "first": "2013-06-14T17:24:00Z",
+   "last": "2013-06-14T19:36:00Z",
+   "frames": 12,
+   "r": [5.0, 6.5],
+   "speed": 59,
+   "sigma": 10.0,
+   "review": {
+    "control": 4.8,
+    "controls": "60",
+    "orbit_px": 0.51,
+    "notes": [
+     [
+      "good",
+      "Some light in every image",
+      "All 12 images have light on the path, though it is faint in each one, and it still reaches 8.1 sigma without its two brightest."
+     ],
+     [
+      "none",
+      "No second camera",
+      "NOAA's CCOR cameras were not in space yet in 2013, and SOHO's wider camera C3 was not checked, so this rests on SOHO's C2 alone."
+     ],
+     [
+      "good",
+      "No earlier report found",
+      "Nothing matches it among NRL's confirmed comets of any year up to January 2025, in the C2 reports filed for that date, or in the SOHO comet group's messages. A find sent to NRL by e-mail after January 2025 would not show up there."
+     ]
+    ]
+   },
+   "image": "submitted/gh-20261231223617-stack.webp",
+   "track": "submitted/gh-20261231223617-track.webp",
+   "lapse": {
+    "v": 1,
+    "t": ["2013-06-14T17:24:00Z", "2013-06-14T17:36:00Z", "2013-06-14T17:48:00Z", "2013-06-14T18:00:00Z", "2013-06-14T18:12:00Z", "2013-06-14T18:24:00Z", "2013-06-14T18:36:00Z", "2013-06-14T18:48:00Z", "2013-06-14T19:00:00Z", "2013-06-14T19:12:00Z", "2013-06-14T19:24:00Z", "2013-06-14T19:36:00Z"],
+    "x": [484.0, 477.2, 470.5, 463.9, 457.4, 451.0, 444.6, 438.3, 432.1, 426.0, 419.9, 414.0],
+    "y": [118.9, 108.2, 97.7, 87.3, 77.0, 66.9, 56.9, 47.0, 37.3, 27.7, 18.2, 8.9],
+    "box": [239, 0, 420, 236],
+    "sun": [512.5, 518.7],
+    "rsun": 80.2,
+    "near": 5.0,
+    "signal": [1.4, 3.2, 3.4, 4.1, 5.5, 6.5, 7.5, 8.4, 8.9, 9.6, 9.6, 10.3],
+    "cap": 4.0,
+    "each": [1.4, 3.1, 1.4, 2.4, 9.6, 3.7, 4.6, 4.6, 3.0, 3.6, 1.4, 4.7],
+    "filed": [
+     ["2013-06-14T17:24:00Z", 484, 119],
+     ["2013-06-14T17:36:00Z", 477, 108],
+     ["2013-06-14T17:48:00Z", 471, 98],
+     ["2013-06-14T18:00:00Z", 464, 87],
+     ["2013-06-14T18:12:00Z", 457, 77],
+     ["2013-06-14T18:24:00Z", 451, 67],
+     ["2013-06-14T18:36:00Z", 445, 57],
+     ["2013-06-14T18:48:00Z", 438, 47],
+     ["2013-06-14T19:00:00Z", 432, 37],
+     ["2013-06-14T19:12:00Z", 426, 28],
+     ["2013-06-14T19:24:00Z", 420, 18],
+     ["2013-06-14T19:36:00Z", 414, 9]
+    ],
+    "base": "submitted/gh-20261231223617"
+   }
+  },
+  {
    "id": "report_gh_20261231221300",
    "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261231221300",
    "status": "submitted",
