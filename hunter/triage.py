@@ -78,6 +78,8 @@ def triage(c: dict[str, Any], strip: Path | None) -> dict[str, Any]:
     if c.get("method") == "stacked":            # had to pass its own, stricter tests to be listed at all
         if c.get("early"):
             return {"look": False, "why": [f"early watch: same faint path in {c['early']} runs, too weak to report yet"]}
+        if c.get("joint") and "unconfirmed" in c.get("flags", ()):
+            return {"look": False, "why": ["faint path in both NOAA cameras added together, waiting for a later scan to find it again"]}
         if "unconfirmed" in c.get("flags", ()):
             return {"look": False, "why": ["faint path, waiting for newer frames to confirm it"]}
         if c["tier"] != "strong":
@@ -363,7 +365,7 @@ def clear_checked(entries: list[dict[str, Any]], path: Path = CLEARED) -> int:
     return n
 
 
-KEEP = ("id", "instrument", "class", "tier", "score", "n", "opportunities", "span_min", "first", "last", "method", "stacked", "early")
+KEEP = ("id", "instrument", "class", "tier", "score", "n", "opportunities", "span_min", "first", "last", "method", "stacked", "early", "joint")
 
 
 def build_detections(root: Path, days: float = 30.0, reports=(), check=None) -> dict[str, Any]:

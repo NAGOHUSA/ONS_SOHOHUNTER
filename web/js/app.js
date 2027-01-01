@@ -25,6 +25,7 @@ const FLAG_HELP = {
   reused_spots: "Its pixels light up again at other times, when it should be elsewhere: a fixed spot or coronal structure",
   hugs_mask_edge: "Runs along the edge of the usable image, where noise lines up",
   early_watch: "Early watch: the same faint path keeps coming back from hour to hour, but it is still too weak to report. Check again after the next run",
+  two_cameras: "Too faint for one camera. Found by adding up the pictures of both NOAA cameras, CCOR-1 and CCOR-2",
   stacked_search: "Too faint for single frames. Found by adding the frames along the path a comet of a known group would take, so the positions come from that path, not from measuring each frame",
   degraded_frames: "Relies on frames with missing blocks or a particle storm",
 };

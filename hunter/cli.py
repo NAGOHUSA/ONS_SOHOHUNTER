@@ -22,6 +22,7 @@ from pathlib import Path
 from . import geometry as G
 from .config import INSTRUMENTS, load_config
 from .followup import follow_up, make_loader
+from .joint import due
 from .twocam import second_look
 from .http import HttpClient, HttpError
 from .pipeline import mirror_frame, run_window
@@ -144,6 +145,13 @@ def cmd_hunt(args) -> int:
     start = end - timedelta(hours=args.hours or cfg.window_hours)
     status = {"generated_at": iso(datetime.now(timezone.utc)), "window": {"start": iso(start), "end": iso(end)},
               "instruments": {}, "ok": True}
+    pair = None                     # both NOAA cameras added up (hunter/joint.py), every second run
+    if args.instruments.find("CCOR1") >= 0 and args.instruments.find("CCOR2") > args.instruments.find("CCOR1"):
+        try:
+            last = (json.loads((out / "latest_CCOR2.json").read_text()).get("stacked_search") or {}).get("joint") or {}
+        except (OSError, ValueError):
+            last = {}
+        pair = {"last": last, "watch": last.get("watch", []), "due": due(last, end), "now": iso(end)}
     for inst in args.instruments.split(","):
         entry: dict = {"ok": False}
         try:
@@ -163,7 +171,8 @@ def cmd_hunt(args) -> int:
                              providers=_providers(http, args, Path(args.known)),
                              sun=_sun(http, refs[len(refs) // 2].time, args.offline, inst), previous=previous,
                              watched=(last.get("stacked_search") or {}).get("watch", []),
-                             source_name=src_name, frame_url_prefix=f"frames/{inst}/" if args.mirror != "none" else None)
+                             source_name=src_name, frame_url_prefix=f"frames/{inst}/" if args.mirror != "none" else None,
+                             pair=pair if pair and (pair["due"] or inst == "CCOR2") else None)
             rep = res.report
             rel = f"reports/{inst}/{rep['run_id']}.json"
             write_json(out / rel, rep)
