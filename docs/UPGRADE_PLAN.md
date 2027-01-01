@@ -599,3 +599,6 @@ seen; in simulated noise 2 of 1,000 pass. Limits: the rule was set while looking
 **2026-12-31, archive search.** `archive_search.yml` (manual) runs the C2 sweep, both the normal detector and the stacked family search, over months or years: 15 days per machine
 (`scripts/archive_chunk.py`), at most 6 machines at once, on free standard runners. Logs show counts only; each share leaves one locked artifact (`archive-<first day>`, 30 days). It never touches
 the site. Before a find is filed: check it by hand, and look for it in the Sungrazer reports and in the SOHO group's messages of its own date.
+
+**2026-12-31, known-comet check.** `scripts/check_find.py` compares a C2 path with every confirmed comet of those image dates (any confirmation year), NRL's measured positions and all filed
+reports. Made after a find of January 4, 2012 was filed that was SOHO-3785, confirmed in 2019. SOHO has no C2 pictures from about May 3 to 10, 2012.
