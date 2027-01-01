@@ -602,3 +602,5 @@ the site. Before a find is filed: check it by hand, and look for it in the Sungr
 
 **2026-12-31, known-comet check.** `scripts/check_find.py` compares a C2 path with every confirmed comet of those image dates (any confirmation year), NRL's measured positions and all filed
 reports. Made after a find of January 4, 2012 was filed that was SOHO-3785, confirmed in 2019. SOHO has no C2 pictures from about May 3 to 10, 2012.
+
+**2027-01-01, weekly accuracy check and thin windows.** A camera with too few frames in the 8-hour injection window is marked insufficient data and does not fail the job; if every camera is thin the run is marked and does not pass as green. Injected sample raised from 6 to 20 per SNR (10 trials) so one miss cannot flip the 60% bright-comet gate. Frame floor defaults to 24 for the 8-hour window and is configurable with `--min-frames`.

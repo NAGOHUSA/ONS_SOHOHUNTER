@@ -4,6 +4,7 @@
     sweep       archival date range in overlapping windows -> data/sweeps/<id>/
     sweep-queue run sweep requests queued in Firestore (needs credentials)
     inject      injection-recovery accuracy measurement on real frames
+    accuracy-gate / accuracy-coverage   weekly check helpers (thin windows, all-camera gap)
     sync        push run + candidate summaries to Firestore, pull review state
     selftest    synthetic end-to-end check, no network
 """
@@ -356,26 +357,124 @@ def cmd_sweep_queue(args) -> int:
     return 0
 
 
-def cmd_inject(args) -> int:
-    from .inject import run_injection
-    cfg = load_config(args.config)
-    http = HttpClient(cfg.user_agent, cache_dir=Path(args.cache) / "http")
-    end = parse_iso(args.end) if args.end else datetime.now(timezone.utc)
-    start = end - timedelta(hours=args.hours or cfg.window_hours)
-    refs, paths, _, errs = _gather(_make_sources(args, http), args.instrument, start, end, Path(args.cache))
-    if len(refs) < cfg.detect.min_frames:
-        print("not enough frames:", errs, file=sys.stderr)
-        return 1
-    res = run_injection(args.instrument, refs, paths, cfg, snrs=[float(s) for s in args.snr.split(",")],
-                        per_trial=args.per_trial, trials=args.trials, seed=args.seed)
-    print(f"{args.instrument} {res['window']['start']} .. {res['window']['end']}  ({res['window']['frames']} frames)")
+def _print_injection(res: dict) -> None:
+    print(f"{res['instrument']} {res['window']['start']} .. {res['window']['end']}  ({res['window']['frames']} frames)")
     print(" SNR  injected  linked  >=possible  strong")
     for r in res["recall_by_snr"]:
         print(f"{r['snr']:4.0f}  {r['injected']:8d}  {r['linked']:6.2f}  {r['possible_or_better']:10.2f}  {r['strong']:6.2f}")
     print("candidates on the untouched window:", res["background"])
     print("mean candidates matching no injection:", res["unmatched_with_injection"])
+
+
+def cmd_inject(args) -> int:
+    from .inject import (accuracy_min_frames, insufficient_result, judge_camera, run_injection)
+    cfg = load_config(args.config)
+    http = HttpClient(cfg.user_agent, cache_dir=Path(args.cache) / "http")
+    hours = args.hours or cfg.window_hours
+    end = parse_iso(args.end) if args.end else datetime.now(timezone.utc)
+    start = end - timedelta(hours=hours)
+    refs, paths, _, errs = _gather(_make_sources(args, http), args.instrument, start, end, Path(args.cache))
+    min_frames = args.min_frames
+    if min_frames is None and args.check:
+        min_frames = accuracy_min_frames(args.instrument, hours)
+    if min_frames is None:
+        min_frames = cfg.detect.min_frames
+    thin_ok = bool(args.check or args.min_frames is not None)
+    if len(refs) < min_frames:
+        if thin_ok:
+            res = insufficient_result(args.instrument, len(refs), min_frames, hours, errs)
+            print(f"{args.instrument}: INSUFFICIENT DATA — {res['reason']}")
+            if errs:
+                print("source errors:", "; ".join(errs[:8]))
+            if args.json:
+                write_json(Path(args.json), res)
+            return 0
+        print("not enough frames:", errs, file=sys.stderr)
+        return 1
+    res = run_injection(args.instrument, refs, paths, cfg, snrs=[float(s) for s in args.snr.split(",")],
+                        per_trial=args.per_trial, trials=args.trials, seed=args.seed)
+    res["status"] = "measured"
+    _print_injection(res)
     if args.json:
         write_json(Path(args.json), res)
+    if args.check:
+        verdict = judge_camera(res, min_recall=args.min_recall)
+        print(f"{args.instrument}: {verdict['status'].upper()} — {verdict['reason']}")
+        return 1 if verdict["fail_job"] else 0
+    return 0
+
+
+def _list_frame_count(sources, instrument: str, start: datetime, end: datetime) -> tuple[int, list[str]]:
+    """Count listed frames without downloading them. Used by the coverage gate."""
+    errors = []
+    for src in sources:
+        if instrument not in getattr(src, "instruments", (instrument,)):
+            continue
+        try:
+            refs = src.list_frames(instrument, start, end)
+            if refs:
+                return len(refs), errors
+            errors.append(f"{src.name}: no frames listed")
+        except Exception as e:
+            errors.append(f"{src.name}: {type(e).__name__}: {e}")
+    if not errors:
+        errors.append(f"no source configured for {instrument}")
+    return 0, errors
+
+
+def cmd_accuracy_gate(args) -> int:
+    """Read per-camera result JSON files and decide the weekly run."""
+    from .inject import judge_run
+    results = []
+    missing = []
+    for path in args.results:
+        p = Path(path)
+        if not p.exists():
+            missing.append(str(p))
+            continue
+        results.append(json.loads(p.read_text()))
+    if missing:
+        print("missing accuracy results:", ", ".join(missing), file=sys.stderr)
+        return 1
+    verdict = judge_run(results, min_recall=args.min_recall)
+    print(verdict["reason"])
+    for cam in verdict["cameras"]:
+        print(f"  {cam.get('instrument')}: {cam['status']} — {cam['reason']}")
+    if verdict["all_insufficient"]:
+        print("WARNING: accuracy check did not measure any camera; not a pass", file=sys.stderr)
+    return 1 if verdict["fail_job"] else 0
+
+
+def cmd_accuracy_coverage(args) -> int:
+    """Fail the weekly run when every camera is below the frame floor.
+
+    A single thin camera is reported and ignored here; that camera's inject
+    job records insufficient data and does not fail. This gate exists so a
+    day with no usable frames cannot look like a green accuracy check.
+    """
+    from .inject import accuracy_min_frames, judge_coverage
+    cfg = load_config(args.config)
+    http = HttpClient(cfg.user_agent, cache_dir=Path(args.cache) / "http")
+    hours = args.hours or cfg.window_hours
+    end = parse_iso(args.end) if args.end else datetime.now(timezone.utc)
+    start = end - timedelta(hours=hours)
+    sources = _make_sources(args, http)
+    instruments = [s for s in args.instruments.split(",") if s]
+    rows = []
+    print(f"accuracy coverage {iso(start)} .. {iso(end)}")
+    for inst in instruments:
+        need = args.min_frames if args.min_frames is not None else accuracy_min_frames(inst, hours)
+        n, errs = _list_frame_count(sources, inst, start, end)
+        rows.append({"instrument": inst, "frames": n, "min_frames": need, "errors": errs[:8]})
+        if n < need:
+            print(f"  {inst}: INSUFFICIENT DATA — only {n} frames in the {hours:g}-hour window (need {need})")
+        else:
+            print(f"  {inst}: {n} frames (need {need})")
+    verdict = judge_coverage(rows)
+    print(verdict["reason"])
+    if verdict["all_insufficient"]:
+        print("WARNING: accuracy check did not measure any camera; not a pass", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -450,7 +549,26 @@ def main(argv=None) -> int:
     p.add_argument("--snr", default="4,5,6,8,12"); p.add_argument("--per-trial", type=int, default=10)
     p.add_argument("--trials", type=int, default=3); p.add_argument("--seed", type=int, default=1)
     p.add_argument("--json", default=None)
+    p.add_argument("--min-frames", type=int, default=None,
+                   help="below this many frames, record insufficient data and exit 0 "
+                        "(weekly check default: 24 frames in an 8-hour window)")
+    p.add_argument("--check", action="store_true",
+                   help="weekly accuracy gate: thin windows are insufficient; bright-comet recall below --min-recall fails")
+    p.add_argument("--min-recall", type=float, default=0.6)
     p.set_defaults(fn=cmd_inject)
+
+    p = sub.add_parser("accuracy-gate", help="combine per-camera injection JSON; fail if recall dropped or every camera is thin")
+    p.add_argument("results", nargs="+")
+    p.add_argument("--min-recall", type=float, default=0.6)
+    p.set_defaults(fn=cmd_accuracy_gate)
+
+    p = sub.add_parser("accuracy-coverage", help="list frames; fail if every camera is below the accuracy frame floor")
+    common(p)
+    p.add_argument("--instruments", default=",".join(INSTRUMENTS))
+    p.add_argument("--hours", type=float, default=None); p.add_argument("--end", default=None)
+    p.add_argument("--min-frames", type=int, default=None,
+                   help="same floor for every camera (default: 24 frames in an 8-hour window)")
+    p.set_defaults(fn=cmd_accuracy_coverage, reports=False)
 
     p = sub.add_parser("sync"); common(p)
     p.add_argument("--project", default=None); p.add_argument("--min-tier", default="possible")

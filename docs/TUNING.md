@@ -3,7 +3,7 @@
 ## The loop
 
 1. Change **one** value in `config/hunter.toml`.
-2. `python -m hunter inject --instrument C3` and `--instrument C2` (about 1–2 min each).
+2. `python -m hunter inject --instrument C3` and `--instrument C2` (about 1–2 min each at the default 3 trials; the weekly check uses 10).
 3. Compare with the baseline below. Keep the change only if recall at SNR 5–6 holds or
    improves **and** "candidates matching no injection" does not grow.
 4. `python -m pytest`. The synthetic tests pin behaviour that must not regress (planted
@@ -27,7 +27,11 @@ tails, fading, or fragmenting comets, so real-world recall for diffuse objects i
 
 Candidates on four comet-free windows: 0 strong; possible 0–1 (C2), 4–7 (C3).
 With 12 samples per bin one miss moves a cell by 8 points: use more `--trials` before
-drawing conclusions from small differences.
+drawing conclusions from small differences. The weekly `accuracy.yml` check plants 20
+comets per SNR (10 trials × 10 comets / 5 bins). A camera with fewer than 24 frames
+in the 8-hour window (`--min-frames` overrides; the floor scales with `--hours`) is
+recorded as insufficient data and does not fail that camera. If every camera is
+thin, the run is marked and does not pass as green.
 
 ## What each knob trades
 
