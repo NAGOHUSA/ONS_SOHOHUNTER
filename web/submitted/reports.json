@@ -2,13 +2,223 @@
  "note": "Comets Greg has filed with the Sungrazer Project and is waiting on. Newest first. status: submitted, endorsed or confirmed. Remove an entry if its report is retracted.",
  "reports": [
   {
+   "id": "report_gh_20261231221300",
+   "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261231221300",
+   "status": "submitted",
+   "checked": "2026-12-31",
+   "camera": "SOHO C2",
+   "group": "Meyer",
+   "first": "2012-12-25T02:12:00Z",
+   "last": "2012-12-25T05:48:00Z",
+   "frames": 18,
+   "r": [4.0, 6.2],
+   "speed": 73,
+   "sigma": 10.9,
+   "review": {
+    "control": 5.4,
+    "controls": "60",
+    "orbit_px": 0.38,
+    "notes": [
+     [
+      "good",
+      "Some light in every image",
+      "All 18 images have light on the path, though it is faint in each one, and it still reaches 9.5 sigma without its two brightest."
+     ],
+     [
+      "none",
+      "No second camera",
+      "NOAA's CCOR cameras were not in space yet in 2012, and SOHO's wider camera C3 was not checked, so this rests on SOHO's C2 alone."
+     ],
+     [
+      "good",
+      "No earlier report found",
+      "Nothing matches it among NRL's confirmed comets of any year up to January 2025, in the C2 reports filed for that date, or in the SOHO comet group's messages. A find sent to NRL by e-mail after January 2025 would not show up there."
+     ]
+    ]
+   },
+   "image": "submitted/gh-20261231221300-stack.webp",
+   "track": "submitted/gh-20261231221300-track.webp",
+   "lapse": {
+    "v": 1,
+    "t": ["2012-12-25T02:12:00Z", "2012-12-25T02:24:00Z", "2012-12-25T02:36:00Z", "2012-12-25T02:48:00Z", "2012-12-25T03:12:00Z", "2012-12-25T03:24:00Z", "2012-12-25T03:36:00Z", "2012-12-25T03:48:00Z", "2012-12-25T04:00:00Z", "2012-12-25T04:12:00Z", "2012-12-25T04:24:00Z", "2012-12-25T04:36:00Z", "2012-12-25T04:48:00Z", "2012-12-25T05:00:00Z", "2012-12-25T05:12:00Z", "2012-12-25T05:24:00Z", "2012-12-25T05:36:00Z", "2012-12-25T05:48:00Z"],
+    "x": [383.4, 391.9, 400.4, 408.9, 425.9, 434.4, 442.9, 451.4, 459.8, 468.3, 476.8, 485.2, 493.7, 502.1, 510.6, 519.0, 527.4, 535.9],
+    "y": [218.4, 205.0, 191.7, 178.6, 153.1, 140.6, 128.3, 116.2, 104.3, 92.6, 81.0, 69.7, 58.6, 47.7, 36.9, 26.4, 16.1, 5.9],
+    "box": [191, 0, 538, 303],
+    "sun": [512.5, 518.7],
+    "rsun": 82.8,
+    "near": 3.9,
+    "signal": [2.3, 3.5, 3.7, 4.4, 5.8, 6.9, 7.3, 7.5, 8.4, 8.4, 8.5, 8.8, 9.2, 9.5, 10.1, 10.7, 11.4, 11.8],
+    "cap": 4.0,
+    "each": [2.3, 2.7, 1.4, 2.5, 4.1, 4.0, 2.4, 1.8, 4.1, 1.4, 1.9, 2.2, 2.6, 2.3, 3.5, 4.2, 4.6, 2.9],
+    "filed": [
+     ["2012-12-25T02:12:00Z", 383, 218],
+     ["2012-12-25T02:24:00Z", 392, 205],
+     ["2012-12-25T02:36:00Z", 401, 192],
+     ["2012-12-25T02:48:00Z", 409, 179],
+     ["2012-12-25T03:12:00Z", 426, 153],
+     ["2012-12-25T03:24:00Z", 434, 141],
+     ["2012-12-25T03:36:00Z", 443, 128],
+     ["2012-12-25T03:48:00Z", 451, 116],
+     ["2012-12-25T04:00:00Z", 460, 104],
+     ["2012-12-25T04:12:00Z", 468, 92],
+     ["2012-12-25T04:24:00Z", 477, 81],
+     ["2012-12-25T04:36:00Z", 485, 70],
+     ["2012-12-25T04:48:00Z", 494, 59],
+     ["2012-12-25T05:00:00Z", 502, 48],
+     ["2012-12-25T05:12:00Z", 511, 37],
+     ["2012-12-25T05:24:00Z", 519, 26],
+     ["2012-12-25T05:36:00Z", 527, 16],
+     ["2012-12-25T05:48:00Z", 536, 6]
+    ],
+    "base": "submitted/gh-20261231221300"
+   }
+  },
+  {
+   "id": "report_gh_20261231221253",
+   "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261231221253",
+   "status": "submitted",
+   "checked": "2026-12-31",
+   "camera": "SOHO C2",
+   "group": "Meyer",
+   "first": "2012-11-12T11:48:00Z",
+   "last": "2012-11-12T15:48:00Z",
+   "frames": 17,
+   "r": [4.6, 4.8],
+   "speed": 71,
+   "sigma": 11.9,
+   "review": {
+    "control": 5.6,
+    "controls": "60",
+    "orbit_px": 0.25,
+    "notes": [
+     [
+      "good",
+      "Some light in every image",
+      "All 17 images have light on the path, though it is faint in each one, and it still reaches 10.3 sigma without its two brightest."
+     ],
+     [
+      "none",
+      "No second camera",
+      "NOAA's CCOR cameras were not in space yet in 2012, and SOHO's wider camera C3 was not checked, so this rests on SOHO's C2 alone."
+     ],
+     [
+      "good",
+      "No earlier report found",
+      "Nothing matches it among NRL's confirmed comets of any year up to January 2025, in the C2 reports filed for that date, or in the SOHO comet group's messages. A find sent to NRL by e-mail after January 2025 would not show up there."
+     ]
+    ]
+   },
+   "image": "submitted/gh-20261231221253-stack.webp",
+   "track": "submitted/gh-20261231221253-track.webp",
+   "lapse": {
+    "v": 1,
+    "t": ["2012-11-12T11:48:00Z", "2012-11-12T12:00:00Z", "2012-11-12T12:12:00Z", "2012-11-12T12:24:00Z", "2012-11-12T12:36:00Z", "2012-11-12T12:48:00Z", "2012-11-12T13:26:00Z", "2012-11-12T13:36:00Z", "2012-11-12T13:48:00Z", "2012-11-12T14:00:00Z", "2012-11-12T14:12:00Z", "2012-11-12T14:24:00Z", "2012-11-12T14:36:00Z", "2012-11-12T14:48:00Z", "2012-11-12T15:24:00Z", "2012-11-12T15:36:00Z", "2012-11-12T15:48:00Z"],
+    "x": [863.7, 864.9, 866.1, 867.2, 868.2, 869.2, 871.8, 872.4, 873.0, 873.5, 873.9, 874.3, 874.6, 874.9, 875.2, 875.1, 875.0],
+    "y": [651.1, 636.7, 622.3, 607.9, 593.6, 579.2, 533.9, 522.0, 507.7, 493.5, 479.2, 465.0, 450.8, 436.6, 394.2, 380.0, 365.9],
+    "box": [357, 321, 667, 375],
+    "sun": [512.5, 518.7],
+    "rsun": 82.3,
+    "near": 4.4,
+    "signal": [2.2, 2.7, 3.5, 5.0, 6.0, 7.1, 7.7, 7.6, 8.5, 8.9, 9.7, 10.3, 11.0, 11.1, 11.5, 11.9, 12.4],
+    "cap": 4.0,
+    "each": [2.2, 1.7, 2.2, 6.3, 3.4, 4.9, 2.9, 1.2, 4.8, 2.7, 5.0, 3.4, 4.7, 2.0, 2.9, 3.2, 3.3],
+    "filed": [
+     ["2012-11-12T11:48:00Z", 864, 651],
+     ["2012-11-12T12:00:00Z", 865, 637],
+     ["2012-11-12T12:12:00Z", 866, 622],
+     ["2012-11-12T12:24:00Z", 867, 608],
+     ["2012-11-12T12:36:00Z", 868, 594],
+     ["2012-11-12T12:48:00Z", 869, 579],
+     ["2012-11-12T13:26:00Z", 872, 534],
+     ["2012-11-12T13:36:00Z", 872, 522],
+     ["2012-11-12T13:48:00Z", 873, 508],
+     ["2012-11-12T14:00:00Z", 874, 493],
+     ["2012-11-12T14:12:00Z", 874, 479],
+     ["2012-11-12T14:24:00Z", 874, 465],
+     ["2012-11-12T14:36:00Z", 875, 451],
+     ["2012-11-12T14:48:00Z", 875, 437],
+     ["2012-11-12T15:24:00Z", 875, 394],
+     ["2012-11-12T15:36:00Z", 875, 380],
+     ["2012-11-12T15:48:00Z", 875, 366]
+    ],
+    "base": "submitted/gh-20261231221253"
+   }
+  },
+  {
+   "id": "report_gh_20261231220418",
+   "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261231220418",
+   "status": "submitted",
+   "checked": "2026-12-31",
+   "camera": "SOHO C2",
+   "group": "Meyer",
+   "first": "2012-08-25T00:12:00Z",
+   "last": "2012-08-25T03:12:00Z",
+   "frames": 13,
+   "r": [7.4, 7.1],
+   "speed": 90,
+   "sigma": 9.9,
+   "review": {
+    "control": 4.2,
+    "controls": "60",
+    "orbit_px": 0.51,
+    "notes": [
+     [
+      "good",
+      "Some light in every image",
+      "All 13 images have light on the path, though it is faint in each one, and it still reaches 8.4 sigma without its two brightest. The faintest of these three finds of 2012."
+     ],
+     [
+      "none",
+      "No second camera",
+      "NOAA's CCOR cameras were not in space yet in 2012, and SOHO's wider camera C3 was not checked, so this rests on SOHO's C2 alone."
+     ],
+     [
+      "good",
+      "No earlier report found",
+      "Nothing matches it among NRL's confirmed comets of any year up to January 2025, in the C2 reports filed for that date, or in the SOHO comet group's messages. A find sent to NRL by e-mail after January 2025 would not show up there."
+     ]
+    ]
+   },
+   "image": "submitted/gh-20261231220418-stack.webp",
+   "track": "submitted/gh-20261231220418-track.webp",
+   "lapse": {
+    "v": 1,
+    "t": ["2012-08-25T00:12:00Z", "2012-08-25T00:24:00Z", "2012-08-25T00:36:00Z", "2012-08-25T00:48:00Z", "2012-08-25T01:25:00Z", "2012-08-25T01:36:00Z", "2012-08-25T01:48:00Z", "2012-08-25T02:00:00Z", "2012-08-25T02:12:00Z", "2012-08-25T02:24:00Z", "2012-08-25T02:36:00Z", "2012-08-25T02:48:00Z", "2012-08-25T03:12:00Z"],
+    "x": [1006.0, 992.8, 979.4, 965.8, 923.1, 910.1, 895.8, 881.3, 866.7, 851.9, 837.0, 821.9, 791.2],
+    "y": [182.0, 169.9, 157.9, 146.1, 111.1, 101.0, 90.2, 79.6, 69.2, 59.0, 48.9, 39.1, 20.0],
+    "box": [576, 0, 448, 252],
+    "sun": [512.5, 518.7],
+    "rsun": 80.6,
+    "near": 7.1,
+    "signal": [1.8, 4.0, 5.5, 6.4, 7.5, 8.4, 8.2, 8.6, 8.7, 9.1, 9.7, 10.4, 10.5],
+    "cap": 4.0,
+    "each": [1.8, 3.8, 4.8, 3.2, 4.0, 3.9, 1.0, 2.7, 1.7, 2.9, 3.3, 3.8, 2.0],
+    "filed": [
+     ["2012-08-25T00:12:00Z", 1006, 182],
+     ["2012-08-25T00:24:00Z", 993, 170],
+     ["2012-08-25T00:36:00Z", 979, 158],
+     ["2012-08-25T00:48:00Z", 966, 146],
+     ["2012-08-25T01:25:00Z", 923, 111],
+     ["2012-08-25T01:36:00Z", 910, 101],
+     ["2012-08-25T01:48:00Z", 896, 90],
+     ["2012-08-25T02:00:00Z", 881, 80],
+     ["2012-08-25T02:12:00Z", 867, 69],
+     ["2012-08-25T02:24:00Z", 852, 59],
+     ["2012-08-25T02:36:00Z", 837, 49],
+     ["2012-08-25T02:48:00Z", 822, 39],
+     ["2012-08-25T03:12:00Z", 791, 20]
+    ],
+    "base": "submitted/gh-20261231220418"
+   }
+  },
+  {
    "id": "report_gh_20261231075154",
    "url": "https://sungrazer.nrl.navy.mil/report/reportgh20261231075154",
    "status": "endorsed",
    "endorsed_by": [
     "Jiangao Ruan",
     "Mikolaj Kaszczyk"
-  ],
+   ],
    "checked": "2026-12-31",
    "camera": "SOHO C2",
    "group": "Meyer",
