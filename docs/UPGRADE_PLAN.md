@@ -606,3 +606,7 @@ reports. Made after a find of January 4, 2012 was filed that was SOHO-3785, conf
 **2027-01-01, weekly accuracy check and thin windows.** A camera with too few frames in the 8-hour injection window is marked insufficient data and does not fail the job; if every camera is thin the run is marked and does not pass as green. Injected sample raised from 6 to 20 per SNR (10 trials) so one miss cannot flip the 60% bright-comet gate. Frame floor defaults to 24 for the 8-hour window and is configurable with `--min-frames`.
 
 - 2027-01-01: README, FIREBASE.md and firebase/.firebaserc now describe the live Firebase Hosting site (Pages off since 2026-12-30); default project is nagoh-comethunter.
+
+**2027-01-01, breaking news.** `report_status.py` also writes `endorsed_at`, the time a new endorser was first seen. Until midnight Eastern that day the two Overview pages show the report
+in a Breaking news block (`web/js/breaking.js`, rule in `breaking()` of `web/js/items.js`); after that it is an ordinary report again. The same field is in `reports` of `data/public/stream.json`
+for the live stream. Always "possible comet": an endorsement is another hunter's opinion, not a confirmation.

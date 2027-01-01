@@ -1,6 +1,7 @@
 // The free members' Overview, Planets and Deep sky pages: starts the demos and fills in the real numbers.
 import { esc, get, start } from "./demo.js";
 import { report, tone } from "./items.js";
+import { showBreaking } from "./breaking.js";
 import { transit } from "./transit.js";
 const $ = (s) => document.querySelector(s), n = (v) => (v == null ? "–" : Number(v).toLocaleString("en-US"));
 start(); transit($("#transit"));
@@ -19,5 +20,6 @@ get("/api/overview").then((o) => {
 
 const reports = $("#reports");
 if (reports) get("submitted/reports.json").then(({ reports: R }) => {
+  showBreaking($("#breaking"), R);
   reports.innerHTML = R.map((r) => `<a class="det ${tone(report(r))}" href="report?id=${esc(r.id)}"><span class="dot"><img src="${esc(r.image)}" alt="" width="84" height="84" loading="lazy"></span><span class="txt"><span class="l1"><b>${r.status === "confirmed" ? "" : "Possible "}${esc(r.group || "")} comet</b></span><span class="l2">${esc(r.camera)} · ${new Date(r.last).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" })}</span><span class="l3">${r.status === "confirmed" ? "Confirmed" : r.endorsed_by?.length ? "Endorsed, waiting for the experts" : "Waiting for the experts"}</span></span></a>`).join("");
 }).catch(() => { reports.innerHTML = '<p class="muted">The reports could not be loaded. Reload the page to try again.</p>'; });

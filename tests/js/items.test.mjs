@@ -1,6 +1,6 @@
 // The dashboard list: which detection lands where, and that open work is never hidden by its age.
 import assert from "node:assert/strict";
-import { buildItems, pick, report, tone, total } from "../../web/js/items.js";
+import { breaking, buildItems, pick, report, tone, total } from "../../web/js/items.js";
 
 const now = Date.parse("2026-12-28T14:00:00Z");
 const c = (id, x = {}) => ({ id, instrument: "C2", class: "candidate", look: false, why: ["seen in only 4 frames"], score: 60, n: 8, speed: 10, r: [9, 7], first: "2026-12-28T08:00:00Z", last: "2026-12-28T10:00:00Z", run: "reports/a.json", strip: "a.png", ...x });
@@ -35,4 +35,8 @@ assert.equal(ids({ days: 365 }).length, items.length);                          
 assert.equal(new Set(items.map((i) => i.id)).size, items.length);
 assert.ok(pick(items, { state: "watch", program: "all", days: 7 }, now)[0].program === "comets");
 assert.deepEqual(buildItems({}), []);
+const B = (id, endorsed_at, status = "endorsed") => ({ id, status, endorsed_at }), today = Date.parse("2027-01-02T04:30:00Z");   // 11:30 PM Eastern on Jan 1
+const R = [B("morning", "2027-01-01T06:54:24Z"), B("yesterday", "2027-01-01T04:59:00Z"), B("evening", "2027-01-02T01:00:00Z"), B("official", "2027-01-01T12:00:00Z", "confirmed"), B("undated")];
+assert.deepEqual(breaking(R, today).map((r) => r.id), ["evening", "morning"]);
+assert.deepEqual(breaking(R, today + 36e5), []);                                                   // the day is over
 console.log("dashboard list: ok");
