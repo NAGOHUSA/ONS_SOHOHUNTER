@@ -212,7 +212,10 @@
   {
    "id": "report_gh_20270101090858",
    "url": "https://sungrazer.nrl.navy.mil/report/reportgh20270101090858",
-   "status": "submitted",
+   "status": "endorsed",
+   "endorsed_by": [
+    "Mikolaj Kaszczyk"
+   ],
    "checked": "2027-01-01",
    "camera": "SOHO C2",
    "group": "Non-Group",
