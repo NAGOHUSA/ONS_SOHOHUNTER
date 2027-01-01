@@ -1,0 +1,33 @@
+name: Joint bench (test branch only)
+on:
+  push:
+    branches: [joint-bench]
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        k: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install --disable-pip-version-check -q -r requirements.txt
+      - run: python scripts/joint_bench.py ${{ matrix.k }} 10 bench
+      - name: Lock the results
+        if: always()
+        run: mkdir -p bench && tar cz bench | openssl cms -encrypt -binary -aes-256-cbc -outform DER -out bench.enc config/site-data-cert.pem
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-${{ matrix.k }}
+          path: bench.enc
+          retention-days: 5
