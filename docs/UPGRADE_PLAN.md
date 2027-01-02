@@ -616,3 +616,5 @@ cubic over the picture, quadratic in time, 0.4 full-size px left over) and adds 
 single searches, in every second run. Bar 7.0 sigma with at least 3 from each camera; a find waits until a scan with frames an hour newer has it again. Such finds carry `joint` and are not judged by
 `followup.py` or `twocam.py`: one camera alone is too weak by design, and "the other camera shows it too" would be circular. Test, 89 windows of 8 h, 2026-12-11 to 2027-01-01: three reported comets
 above the bar only together (5.9 to 7.4, 6.5 to 7.4, 6.0 to 7.1), no comet lost, one false find (7.6, gone three hours later). The bar was chosen after seeing that test. It does not help when a comet is in one camera only.
+
+**2027-01-02, open leads stay private.** Public `stream.json`, `planets.json` and `data/public/img/` now carry only counts and generic wording for anything not yet filed. A missing *Keep open leads private* setting holds leads for the owner only.

@@ -1,7 +1,7 @@
 """Write data/public/stream.json: what the public live stream may say about the comet and deep-sky searches.
 
 The rest of the data needs a sign-in. This file is built from an allow-list, field by field:
-  * an unconfirmed lead gets its score and evidence, never its time, position, direction, id or star field;
+  * an open lead (not yet filed or passed on) appears only as a count and generic wording: no score, method, frames, speed, picture or star field;
   * detections the follow-up scans ruled out appear only as counts;
   * known asteroids and stars are public already and come with their pictures;
   * "next" is the shared work list without ids or links (scripts/next_steps.py); "reports" are reports already filed in public.
@@ -70,25 +70,14 @@ def comets(data: Path, pics: Pictures) -> dict | None:
         return None
     cams = {k: v for k, v in st["instruments"].items() if v.get("ok") and v.get("report")}
     L = det["detections"]
+    # Open leads stay private: counts only. No pictures, scores, methods or motion.
     leads = []
-    picked = sorted((d for d in L if d["look"] and d["class"] == "candidate"), key=lambda d: (d["last"][:10], d["score"]), reverse=True)[:3]
-    for d in picked:
-        c = next((c for c in (load(data / d["run"]) or {}).get("candidates", []) if c["id"] == d["id"]), None)
-        if not c:
-            continue
-        m, ev, s = c.get("motion") or {}, c.get("evidence") or {}, c.get("strip")
-        img = pics.add(data / "strips" / s["file"], lossless=True) if s else None
-        leads.append({"camera": c["instrument"], "tier": c["tier"], "score": round(c["score"]), "n": c["n"], "of": c.get("opportunities") or c["n"],
-                      "span_min": c.get("span_min"), "speed": m.get("speed_km_s_sky"), "sunward": bool(m.get("sunward")), "vs_escape": m.get("speed_vs_escape"),
-                      "rms": (c.get("fit") or {}).get("rms_px"), "snr": ev.get("median_snr"), "compact": ev.get("compactness"), "brightening": ev.get("brightening"),
-                      "chance": ev.get("expected_chance"), "flags": list(c.get("flags") or []), "group": (c.get("group") or {}).get("name"),
-                      "strip": {"img": img, "n": s["n"], "tile": s["tile"], "detected": s["detected"]} if img else None})
     why = Counter(w.removeprefix("follow-up scan: ") for d in L if d["class"] == "candidate" and not d["look"] for w in d["why"] if not w.startswith("early watch"))
     by_camera = {k: {"ok": bool(v.get("ok")), "last_frame": v.get("last_frame"), "checked": sum(1 for d in L if d.get("instrument") == k),
                      "known": sum(1 for d in L if d.get("instrument") == k and d["class"] != "candidate"),
                      "open": sum(1 for d in L if d.get("instrument") == k and d["class"] == "candidate" and d["look"])} for k, v in st["instruments"].items()}
     # Newest pictures of one camera. They are public at NASA and NOAA, and nothing on them is marked.
-    show = next((x["camera"] for x in leads if x["camera"] in cams), None) or ("C3" if "C3" in cams else next(iter(cams), None))
+    show = "C3" if "C3" in cams else next(iter(cams), None)
     frames = []
     if show:
         for f in [f for f in (load(data / cams[show]["report"]) or {}).get("frames", []) if f.get("url")][-FRAMES:]:
@@ -118,12 +107,7 @@ def deep_sky(data: Path, pics: Pictures, slot: int) -> dict | None:
     good = sorted((c for c in reg["candidates"] if c["class"] != "ARTIFACT_SUSPECT" and (c.get("review") or {}).get("status") != "artifact" and c.get("epochs")),
                   key=lambda c: -c["score"])
     base = lambda c: {"archive": c["archive"], "regime": c.get("regime"), "score": round(c["score"])}
-    leads = []
-    for c in [c for c in good if c["class"] == "UNCATALOGED_CANDIDATE"][:2]:
-        m = c.get("motion") or {}
-        leads.append({**base(c), "class": "UNCATALOGED_CANDIDATE", "review": (c.get("review") or {}).get("status"), "flags": list(c.get("flags") or []),
-                      "motion": {k: m.get(k) for k in ("rate", "fit_rms_arcsec", "pa_from_ecliptic")}, "epochs": _epochs(c, False),
-                      "jpl_clear": any("SB-Ident" in x and "no match" in x for x in c.get("vetting_log") or [])})
+    leads = []                                  # open deep-sky leads: the uncataloged count only
     known, seen = [], set()
     for c in good:
         name = (c.get("match") or {}).get("designation")
@@ -160,7 +144,8 @@ def main(data: Path) -> None:
     doc |= {"next": next_steps.public(todo), "reports": next_steps.reports()}
     write(out / "stream.json", doc)
     pics.prune(out / "img-used.json")
-    print(f"public summary: {len((doc['comets'] or {}).get('leads', []))} comet leads, {len((doc['deepsky'] or {}).get('leads', []))} deep-sky leads, {len(pics.used)} pictures")
+    open_comets = sum(v.get("open") or 0 for v in ((doc["comets"] or {}).get("by_camera") or {}).values())
+    print(f"public summary: {open_comets} open comet leads (counts only), {(doc['deepsky'] or {}).get('uncataloged', 0)} uncataloged deep-sky, {len(pics.used)} pictures")
 
 
 if __name__ == "__main__":

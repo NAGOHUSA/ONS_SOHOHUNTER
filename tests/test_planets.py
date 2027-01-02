@@ -112,6 +112,9 @@ def test_merge_counts_once_and_hides_lead_stars(tmp_path):
     assert json.loads((tmp_path / "d/cursor.json").read_text())["done"] == [5]
     pub = (tmp_path / "pub.json").read_text()
     assert "987654" not in pub and "ph-1" not in pub and "X b" in pub
+    feed = json.loads(pub)
+    assert feed["leads"] == [] and feed["totals"]["lead"] == 1
+    assert "2026-12-28T04:30:00Z" not in json.dumps(feed["leads"])
 
 
 def test_file_names():

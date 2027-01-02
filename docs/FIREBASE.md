@@ -143,7 +143,7 @@ extras are not:
 |---|---|---|
 | `functions: frameProxy` | pixel read-back on archival frames (set `frameProxy` in `web/config.js` to the function URL) | allow-list of two hosts and exact path patterns, GET only, 3 MB cap, `maxInstances: 3`, year-long immutable cache |
 | `functions: dispatchSweep` | queued sweeps start immediately | needs secret `GITHUB_PAT` (fine-grained token, **Actions: read and write** on this repository only); `maxInstances: 1`; request stays queued if the dispatch fails |
-| `storage.rules` | long-term curated strips / reviewer uploads | public read only under `curated/`; uploads ≤ 2 MB images, own folder |
+| `storage.rules` | long-term curated strips / reviewer uploads | curated paths are closed; uploads ≤ 2 MB images, own folder |
 
 `index.js` loads `frameProxy` and `dispatchSweep` only when `OPTIONAL_FUNCTIONS=1`.
 Keep a **budget alert** and the `maxInstances` values. A manual **Firebase deploy**

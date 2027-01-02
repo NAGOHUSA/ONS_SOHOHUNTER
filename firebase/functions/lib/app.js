@@ -44,7 +44,7 @@ function createApp(deps) {
     value.catch(() => kept.delete(key));          // a failure is never remembered
     return value;
   }
-  const config = () => keep("config", async () => ({ levels: false, holdLeads: false, released: [], ...(await store.config()) }));
+  const config = () => keep("config", async () => ({ levels: false, holdLeads: true, released: [], ...(await store.config()) }));
   const readJson = async (p) => { const b = await files.read(p); return b ? JSON.parse(b) : null; };
   const lists = () => keep("lists", async () => {
     const [detections, registry, held, planets] = await Promise.all(["detections.json", "deepsky/registry.json", "deepsky/held.json", "planets/registry.json"].map(readJson));
@@ -116,11 +116,20 @@ function createApp(deps) {
       if (!level) return json(res, 401, { error: "sign_in" });
       if (level === "blocked") return json(res, 403, { error: "blocked" });
       if (level === "free") rule = A.freeRule(path);
-      else if (level === "full" && cfg.holdLeads) rule = A.fullRule(path, A.visibleIds(await lists(), cfg.released, now()));
+      else if (level === "full" && A.holdLeads(cfg)) rule = A.fullRule(path, A.visibleIds(await lists(), cfg.released, now()));
       if (!rule) return json(res, 403, { error: level === "free" ? "supporters_only" : "held" });
     }
     let body = await files.read(path);
     if (!body) return json(res, 404, { error: "not_found" });
+    if (open && path === "public/stream.json") body = Buffer.from(JSON.stringify(A.publicStream(JSON.parse(body))));
+    if (open && path === "public/planets.json") body = Buffer.from(JSON.stringify(A.publicPlanets(JSON.parse(body))));
+    if (open && path.startsWith("public/img/")) {
+      const allowed = await keep("public-img", async () => {
+        const raw = await files.read("public/stream.json");
+        return A.publicImages(raw ? A.publicStream(JSON.parse(raw)) : {});
+      });
+      if (!allowed.has(path.slice("public/img/".length))) return json(res, 404, { error: "not_found" });
+    }
     if (typeof rule === "function") body = Buffer.from(JSON.stringify(rule(JSON.parse(body))));
     const ext = path.split(".").pop();
     res.set("Content-Type", TYPES[ext] || "application/octet-stream").set("X-Content-Type-Options", "nosniff");
