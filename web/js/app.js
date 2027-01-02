@@ -179,7 +179,7 @@ function visibleCandidates(tier = S.tier) {
 
 function candLine(c) {
   const m = c.motion;
-  if (c.method === "stacked") return `${c.stacked.sigma}σ over ${c.n} frames · ${m.speed_px_h.toFixed(1)} px/h · ${m.r_rsun[0].toFixed(1)}→${m.r_rsun[1].toFixed(1)} R☉ · sunward`;
+  if (c.method === "stacked") return `${c.stacked.sigma}σ over ${c.n} frames · ${m.speed_px_h.toFixed(1)} px/h · ${m.r_rsun[0].toFixed(1)}→${m.r_rsun[1].toFixed(1)} R☉ · ${m.sunward ? "sunward" : "outbound"}`;
   return `${c.n} det · ${m.speed_px_h.toFixed(1)} px/h · ${m.r_rsun[0].toFixed(1)}→${m.r_rsun[1].toFixed(1)} R☉ · ${m.sunward ? "sunward" : "outbound"}`;
 }
 

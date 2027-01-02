@@ -618,3 +618,7 @@ single searches, in every second run. Bar 7.0 sigma with at least 3 from each ca
 above the bar only together (5.9 to 7.4, 6.5 to 7.4, 6.0 to 7.1), no comet lost, one false find (7.6, gone three hours later). The bar was chosen after seeing that test. It does not help when a comet is in one camera only.
 
 **2027-01-02, open leads stay private.** Public `stream.json`, `planets.json` and `data/public/img/` now carry only counts and generic wording for anything not yet filed. A missing *Keep open leads private* setting holds leads for the owner only.
+
+**2027-01-01, no more lost planet results.** The hunt, sweep, planet and deep-sky jobs wait for one lock, `site`. GitHub kept a single waiting job, so a hunt starting every 20 minutes could cancel
+a planet or deep-sky result that was waiting to be published (planet runs of Dec 30, Dec 31 and Jan 1). All four now have `queue: max`: each job waits its turn. Tried first on a throwaway branch with four
+jobs on one lock: the old setting cancelled two, the new one none. The comet page also said "sunward" for every find of the faint search; it now says which way the find moves.
