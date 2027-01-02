@@ -628,3 +628,5 @@ bytes, and every picture was tried five times, so a server that answers very slo
 requests is not asked again in that run: kept copies serve where there are any, and the other cameras go on. Slow answers are written to the log. The Detect step ends after 20 minutes, the job after 35.
 Tried with the real hunt and a picture server that drips: the old code was still waiting after 7 minutes, the new one gave the server up after 282 seconds and scanned CCOR-2. That NASA's server
 stalled in the three hunts is inferred; their logs say nothing.
+
+- 2027-01-02: Added Greg's six archival C2 reports of 2017-01-06/07, 2017-04-29, 2018-06-19, 2018-09-14 and 2018-12-11 to `web/submitted/reports.json`, with time-lapse pictures.
