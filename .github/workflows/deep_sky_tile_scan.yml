@@ -117,6 +117,7 @@ jobs:
     concurrency:
       group: site
       cancel-in-progress: false
+      queue: max          # every job waits its turn; without it a new job cancels the one already waiting
     environment:
       name: github-pages
       url: ${{ steps.publish.outputs.url }}
