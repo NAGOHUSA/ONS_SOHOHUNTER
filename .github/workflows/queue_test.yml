@@ -1,0 +1,14 @@
+name: Queue test (temporary)
+on: {push: {branches: [queue-test]}}
+permissions: {}
+jobs:
+  kept:
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3, 4]}}
+    runs-on: ubuntu-latest
+    concurrency: {group: queue-test-kept, cancel-in-progress: false, queue: max}
+    steps: [{run: sleep 25}]
+  today:
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3, 4]}}
+    runs-on: ubuntu-latest
+    concurrency: {group: queue-test-today, cancel-in-progress: false}
+    steps: [{run: sleep 25}]
