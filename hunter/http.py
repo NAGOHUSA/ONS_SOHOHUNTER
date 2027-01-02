@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import http.client
 import json
+import logging
 import random
 import time
 import urllib.error
@@ -15,6 +16,9 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+
+
+log = logging.getLogger("hunter")
 
 
 class HttpError(RuntimeError):
@@ -37,9 +41,12 @@ class HttpClient:
     backoff: float = 1.5            # seconds; doubled each attempt, +-30 % jitter
     min_interval: float = 0.15      # seconds between requests to the same host
     cache_dir: Path | None = None
+    longest: float = 90.0           # seconds for one whole answer; ``timeout`` only limits the wait for the next bytes
+    give_up_after: float | None = None   # seconds lost on one server before the rest of the run does without it
 
     def __post_init__(self):
         self._last: dict[str, float] = {}
+        self._lost: dict[str, float] = {}
         if self.cache_dir:
             Path(self.cache_dir).mkdir(parents=True, exist_ok=True)
 
@@ -71,6 +78,22 @@ class HttpClient:
             time.sleep(self.min_interval - dt)
         self._last[host] = time.monotonic()
 
+    def _body(self, resp) -> bytes:
+        """The whole answer, but not for ever: a server that sends a few bytes now and then never trips ``timeout``."""
+        t0, parts = time.monotonic(), []
+        while part := resp.read1(1 << 16):
+            parts.append(part)
+            if time.monotonic() - t0 > self.longest:
+                raise TimeoutError(f"still not complete after {self.longest:.0f} s")
+        body = b"".join(parts)
+        left = getattr(resp, "length", None)                 # file:// answers have none
+        if left:                                             # cut off half-way
+            raise http.client.IncompleteRead(body, left)
+        return body
+
+    def _given_up(self, host: str) -> bool:
+        return self.give_up_after is not None and self._lost.get(host, 0.0) >= self.give_up_after
+
     def get(self, url: str, *, max_age: float | None = 0.0, timeout: float | None = None) -> bytes:
         """GET with caching.
 
@@ -78,6 +101,8 @@ class HttpClient:
         the cached copy is younger; ``None`` = cache forever (immutable URLs
         such as dated frames); ``0`` = always revalidate (ETag/Last-Modified).
         On network failure a stale cached copy is returned if there is one.
+        With ``give_up_after`` a server that cost that much time in failed
+        requests is not asked again: cached copies or an error, at once.
         """
         cp = self._cache_paths(url)
         meta: dict = {}
@@ -97,11 +122,15 @@ class HttpClient:
         host = urllib.parse.urlsplit(url).netloc
         last_err: Exception | None = None
         for attempt in range(self.retries + 1):
+            if self._given_up(host):
+                last_err = last_err or TimeoutError("server given up for this run")
+                break
             self._wait(host)
+            t0 = time.monotonic()
             try:
                 req = urllib.request.Request(url, headers=headers)
                 with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:
-                    body = resp.read()
+                    body = self._body(resp)
                     if cp and len(body) <= MAX_KEPT_BYTES:
                         tmp = cp[0].with_suffix(".tmp")
                         tmp.write_bytes(body)
@@ -120,12 +149,19 @@ class HttpClient:
                 last_err = e
             except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError, OSError) as e:   # HTTPException: cut off half-way
                 last_err = e
-            if attempt < self.retries:
-                time.sleep(self.backoff * (2 ** attempt) * random.uniform(0.7, 1.3))
+            took = time.monotonic() - t0
+            if took > 20:
+                log.warning("%s: no answer after %.0f s (%s)", host, took, last_err)
+            pause = self.backoff * (2 ** attempt) * random.uniform(0.7, 1.3) if attempt < self.retries else 0.0
+            self._lost[host] = self._lost.get(host, 0.0) + took + pause
+            if self._given_up(host):
+                log.warning("%s cost %.0f s in failed requests: not asked again in this run", host, self._lost[host])
+                continue
+            time.sleep(pause)
         if cp and cp[0].exists():
             return cp[0].read_bytes()                        # stale beats nothing
         status = getattr(last_err, "code", None)
-        raise HttpError(url, status, f"failed after {self.retries + 1} attempts: {last_err}")
+        raise HttpError(url, status, f"failed after {attempt + 1} attempts: {last_err}")
 
     def get_text(self, url: str, **kw) -> str:
         return self.get(url, **kw).decode("utf-8", errors="replace")

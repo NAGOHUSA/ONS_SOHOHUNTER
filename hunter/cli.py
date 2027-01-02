@@ -136,7 +136,7 @@ def _make_sources(args, http: HttpClient):
 def cmd_hunt(args) -> int:
     cfg = load_config(args.config)
     out, cache = Path(args.out), Path(args.cache)
-    http = HttpClient(cfg.user_agent, cache_dir=cache / "http")
+    http = HttpClient(cfg.user_agent, cache_dir=cache / "http", give_up_after=240.0)     # one stalled server must not keep the other cameras waiting
     dropped = http.prune()
     if dropped:
         log.info("dropped %d old or oversized cached downloads", dropped)
