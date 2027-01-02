@@ -485,7 +485,7 @@ def merge(a) -> None:
 
 def public_feed(st: dict, items: list[dict], data: Path) -> dict:
     """The one file anyone may read (live stream). Counts, and dips that are already public knowledge.
-    A lead is announced without its star's name or position until astronomers have confirmed it."""
+    An open lead appears only in the totals, never with a period, depth, date or star."""
     show = []
     clean = [i for i in items if i["class"] in ("planet", "candidate") and i["match"] and all(v[0] for v in i["checks"].values())]
     for it in sorted(clean, key=lambda i: (i["class"] == "planet", i["found"]), reverse=True)[:60]:
@@ -495,10 +495,8 @@ def public_feed(st: dict, items: list[dict], data: Path) -> dict:
                          "rp": it["match"].get("rade") or it["rp"], "star_rad": it["star"].get("rad"), "teff": it["star"].get("teff"), "dips": it["dips"], "found": it["found"], "fold": c["fold"]})
         if len(show) == 12:
             break
-    leads = [{"period": i["period"], "rp": i["rp"], "dur_h": i["dur_h"], "depth_ppm": i["depth_ppm"], "found": i["found"], "months": i["months"]["ok"] + 1}
-             for i in items if i["class"] == "lead"][:5]
     return {"generated_at": st["generated_at"], "last_scan": st["last_scan"], "since": st["since"], "sector": st["sector"], "totals": st["totals"], "now": st["now"],
-            "days": dict(list(st["days"].items())[-14:]), "impostors": st["impostors"], "refound": show, "leads": leads}
+            "days": dict(list(st["days"].items())[-14:]), "impostors": st["impostors"], "refound": show, "leads": []}
 
 
 def main(argv=None) -> None:

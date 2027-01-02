@@ -5,7 +5,7 @@
     others   filed, waiting for the experts
 
 ``build`` returns the full list (data/next_steps.json, behind the sign-in: ids and links to the exact item).
-``public`` strips it for data/public/stream.json: no id, link target, time or position of anything unconfirmed.
+``public`` strips it for data/public/stream.json: no id, link target, time, position, camera, score, frame count or picture of anything unconfirmed.
 Called by scripts/public_summary.py on every publish.
 """
 from __future__ import annotations
@@ -49,8 +49,10 @@ def comets(det: dict, now: datetime) -> tuple[list[dict], int]:
         if d["look"]:
             both = (d.get("second") or {}).get("state") == "seen"
             passed = both or bool(d.get("joint")) or (d.get("followup") or {}).get("state") == "passed"
+            sun = d.get("sunward")
+            heading = ", closing in on the Sun" if sun is True else ", moving away from the Sun" if sun is False else ""
             out.append({**base, "owner": "you" if passed else "auto", "title": f"Possible comet in {cam}, score {round(d['score'])}",
-                        "why": f"Seen in {d['n']} frames, closing in on the Sun. " + ("Both NOAA cameras show it." if both else "It passed the follow-up scan." if passed else "The follow-up scan has not finished."),
+                        "why": f"Seen in {d['n']} frames{heading}. " + ("Both NOAA cameras show it." if both else "It passed the follow-up scan." if passed else "The follow-up scan has not finished."),
                         "action": "Blink the frames. If the dot is there in 5 or more in a row, report it to Sungrazer." if passed
                                   else "Nothing yet. The original frames are being fetched and checked again."})
         elif d.get("early"):
@@ -123,6 +125,22 @@ def build(data: Path, root: Path = ROOT, now: datetime | None = None) -> dict:
             "totals": {o: sum(s["count"] for s in steps if s["owner"] == o) for o in order}}
 
 
+# Open leads on the public stream: counts and generic wording only. Filed reports (owner "others") stay as they are.
+_GENERIC = {
+    ("comets", "you"): ("Open comet lead", "A possible comet is waiting for review.", "The owner looks at open leads before anything is filed."),
+    ("comets", "auto"): ("Comet check in progress", "The software is still checking a possible comet.", "Nothing to do yet."),
+    ("deepsky", "you"): ("Open deep-sky lead", "A moving object is waiting for review.", "The owner looks at open leads before anything is sent on."),
+    ("planets", "you"): ("Open planet lead", "A dip is waiting for review.", "The owner looks at open leads before asking for help."),
+}
+
+
 def public(doc: dict) -> dict:
-    """Allow-list. A lead keeps its camera or archive and score, which stream.json already gives."""
-    return {"totals": doc["totals"], "faded": doc["faded"], "by_hand": doc["by_hand"], "steps": [{k: s.get(k) for k in PUBLIC} for s in doc["steps"]]}
+    """Allow-list. Open leads keep only a count and generic wording. Filed reports keep their public titles."""
+    steps = []
+    for s in doc["steps"]:
+        row = {k: s.get(k) for k in PUBLIC}
+        generic = None if s.get("owner") == "others" or s.get("added") else _GENERIC.get((s.get("program"), s.get("owner")))
+        if generic:
+            row["title"], row["why"], row["action"] = generic
+        steps.append(row)
+    return {"totals": doc["totals"], "faded": doc["faded"], "by_hand": doc["by_hand"], "steps": steps}

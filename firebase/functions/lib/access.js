@@ -1,6 +1,6 @@
 // Who may see what. No Firebase in here, so tests can run it.
 //   admin  everything, plus /admin
-//   full   coordinates and tools. The owner's open leads are taken out while "hold leads" is on
+//   full   coordinates and tools. Open leads stay hidden unless the owner turns "hold leads" off
 //   free   pictures, counts and filed reports: no times, positions or ids of any detection
 "use strict";
 const crypto = require("node:crypto");
@@ -91,6 +91,50 @@ function freeRule(path) {
   return null;
 }
 
+/** Missing "hold leads" means private. Only an explicit false opens leads to full members. */
+function holdLeads(cfg) {
+  return cfg?.holdLeads !== false;
+}
+
+const IMG = /^[0-9a-f]{16}\.webp$/;
+const GENERIC_STEP = {
+  "comets/you": ["Open comet lead", "A possible comet is waiting for review.", "The owner looks at open leads before anything is filed."],
+  "comets/auto": ["Comet check in progress", "The software is still checking a possible comet.", "Nothing to do yet."],
+  "deepsky/you": ["Open deep-sky lead", "A moving object is waiting for review.", "The owner looks at open leads before anything is sent on."],
+  "planets/you": ["Open planet lead", "A dip is waiting for review.", "The owner looks at open leads before asking for help."],
+};
+
+/** Public stream.json: open leads become counts and generic wording. Filed reports stay. */
+function publicStream(doc) {
+  if (!doc || typeof doc !== "object") return {};
+  const out = { ...doc };
+  if (out.comets && typeof out.comets === "object") out.comets = { ...out.comets, leads: [] };
+  if (out.deepsky && typeof out.deepsky === "object") out.deepsky = { ...out.deepsky, leads: [] };
+  if (out.next && typeof out.next === "object") {
+    out.next = { ...out.next, steps: (out.next.steps || []).map((s) => {
+      if (!s || s.owner === "others") return s;
+      const g = GENERIC_STEP[`${s.program}/${s.owner}`];
+      return g ? { ...s, title: g[0], why: g[1], action: g[2] } : s;
+    }) };
+  }
+  return out;
+}
+
+/** Pictures the public stream may name: unmarked camera frames and known-object strips, never an open-lead strip. */
+function publicImages(doc) {
+  const names = new Set();
+  const add = (img) => { if (typeof img === "string" && IMG.test(img)) names.add(img); };
+  for (const f of doc?.comets?.frames || []) add(f?.img);
+  for (const k of doc?.deepsky?.known || []) add(k?.strip?.img);
+  return names;
+}
+
+/** Public planets.json: drop per-lead period, depth, date. Counts stay in totals. */
+function publicPlanets(doc) {
+  if (!doc || typeof doc !== "object") return {};
+  return { ...doc, leads: [] };
+}
+
 /** Numbers for the free overview page. */
 function overview({ detections, registry, planets, status, planetStatus, skyStatus }, now) {
   const D = detections?.detections || [], open = D.filter((d) => d.class === "candidate" && d.look);
@@ -104,4 +148,4 @@ function overview({ detections, registry, planets, status, planetStatus, skyStat
   };
 }
 
-module.exports = { cleanPath, isAdmin, levelFor, openLeads, visibleIds, fullRule, freeRule, overview };
+module.exports = { cleanPath, isAdmin, levelFor, openLeads, visibleIds, fullRule, freeRule, overview, holdLeads, publicStream, publicImages, publicPlanets };

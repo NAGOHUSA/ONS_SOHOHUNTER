@@ -31,7 +31,7 @@ A lead is never made while any catalogue failed to load.
 ## Data (`data/planets/`, never in git)
 `status.json` (totals, 90 days by New York date), `registry.json`, `curves/<id>.json`, `cursor.json`, `signals.json` (every strong
 signal, to spot the same dip on two stars), `alerted.json`. `data/public/planets.json` is readable without a sign-in
-(`PUBLIC_FEED` in `firebase/functions/lib/app.js`): counts and already known planets; a lead appears without its star.
+(`OPEN` in `firebase/functions/lib/app.js`): counts and already known planets. An open lead is a count only.
 `proof/<id>.<lead|held>.json` + `proof/index.json`: the dated reports, see "Team up".
 Artifacts and logs of this public repository can be read by others, so `site-data` is one locked file
 (`scripts/lock_site_data.sh`), the run is handed

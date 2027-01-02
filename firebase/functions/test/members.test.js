@@ -2,7 +2,15 @@ const test = require("node:test"), assert = require("node:assert"), http = requi
 const { createApp } = require("../lib/app");
 const NOW = Date.parse("2026-12-27T22:30:00Z"), SITE = "https://comets.ournightsky.us", KEY = "k".repeat(40);
 const FILES = { "status.json": {}, "detections.json": { detections: [1, 2] }, "deepsky/registry.json": {}, "strips/a.png": 1, "planets/registry.json": {} };
-const PIC = "public/img/0123456789abcdef.webp", OPEN = ["public/planets.json", "public/stream.json", PIC];
+const PIC = "public/img/0123456789abcdef.webp", LEADPIC = "public/img/ffffffffffffffff.webp";
+const STREAM = { comets: { frames: [{ img: "0123456789abcdef.webp" }], leads: [{ camera: "C2", score: 91, n: 8, speed: 12, flags: ["stacked"], strip: { img: "ffffffffffffffff.webp" } }] },
+  deepsky: { leads: [{ archive: "ZTF", score: 80 }], known: [] },
+  next: { totals: { you: 1, auto: 0, others: 1 }, steps: [
+    { program: "comets", owner: "you", count: 1, title: "Possible comet in SOHO C2, score 91", why: "Seen in 8 frames, closing in on the Sun.", action: "Blink the frames." },
+    { program: "comets", owner: "others", count: 1, title: "Possible comet of Jan 1", why: "Filed with the Sungrazer Project.", action: "Nothing to do." }] },
+  reports: [{ id: "filed", lapse: { t: [1] }, image: "submitted/x.webp" }] };
+const PLANETS = { totals: { lead: 1 }, leads: [{ period: 3.3, depth_ppm: 900, found: "2026-12-28T04:30:00Z" }] };
+const OPEN = ["public/planets.json", "public/stream.json", PIC];
 
 const sha = (x) => require("node:crypto").createHash("sha256").update(x).digest("hex");
 function world({ files = FILES, cfg = {} } = {}) {
@@ -22,7 +30,7 @@ function world({ files = FILES, cfg = {} } = {}) {
       createSessionCookie: async (t) => t.split("|")[0] },
     store,
     admins: [sha("owner@x")],
-    files: { read: async (p) => (OPEN.includes(p) || p === "public/img-used.json" ? Buffer.from("{}") : p in files ? Buffer.from(JSON.stringify(files[p])) : null) }, sites: [SITE], monitorKey: () => KEY,
+    files: { read: async (p) => (p === "public/stream.json" ? Buffer.from(JSON.stringify(STREAM)) : p === "public/planets.json" ? Buffer.from(JSON.stringify(PLANETS)) : p === PIC || p === LEADPIC || p === "public/img-used.json" ? Buffer.from("webp") : p in files ? Buffer.from(JSON.stringify(files[p])) : null) }, sites: [SITE], monitorKey: () => KEY,
     pages: { welcome: "TEASER", index: "<body>APP", free: "FREE", "free-planets": "FREE", "free-deepsky": "FREE", admin: "ADMIN", detections: "DET", deepsky: "DEEP", planets: "PLANETS", report: "REPORT" }, now: () => clock.t, log: { info() {}, error: (...a) => errors.push(a) } });
   return { app, members, cfg, clock, log, activity, views, mails, errors, broken };
 }
@@ -47,7 +55,7 @@ test("signed out or forged cookie: teaser page, every data file refused", async 
   for (const p of Object.keys(FILES)) { assert.equal((await call(w.app, `/data/${p}`)).code, 401, p); assert.equal((await call(w.app, `/data/${p}`, as("forged"))).code, 401, p); }
 });
 test("sign in, use everything, sign out", async () => {
-  const w = world();
+  const w = world({ cfg: { holdLeads: false } });
   const r = await call(w.app, "/api/login", login("n|google.com"));
   assert.equal(r.code, 200); assert.match(r.headers.get("set-cookie"), /^__session=n;.*HttpOnly; Secure; SameSite=Lax/);
   assert.equal(w.members.n.googleSub, "sub1");
@@ -64,7 +72,7 @@ test("login refuses other providers, stale sign-ins and other sites", async () =
   assert.deepEqual(w.members, {});
 });
 test("path tricks, missing files, monitor key", async () => {
-  const w = world(); w.members.p = {};
+  const w = world({ cfg: { holdLeads: false } }); w.members.p = {};
   for (const p of ["%2e%2e%2fsecret", "a%2f..%2f..%2fb", "a%00b", "%zz", "a//b"]) assert.equal((await call(w.app, `/data/${p}`, as("p"))).code, 400, p);
   assert.equal((await call(w.app, "/data/none.json", as("p"))).code, 404);
   const mon = (k) => ({ headers: { authorization: `Bearer ${k}` } });
@@ -77,6 +85,20 @@ test("the stream's summaries are open to all, its neighbours are not", async () 
   for (const p of ["public/other.json", "public/img-used.json", "public/img/x.webp", "public/img/0123456789abcdef.webp.json", "x/public/stream.json", "strips/a.png", "public/planets.json/x", "planets/registry.json", "public%2f..%2fstatus.json"]) assert.notEqual((await call(w.app, `/data/${p}`)).code, 200, p);
   w.members.p = {}; assert.equal((await call(w.app, "/planets", as("p"))).text, "PLANETS");
   assert.equal((await call(w.app, "/data/status.json", as("p"))).headers.get("access-control-allow-origin"), null);
+});
+test("public summaries hide open-lead pictures and details, and keep filed reports", async () => {
+  const w = world();
+  const stream = JSON.parse((await call(w.app, "/data/public/stream.json")).text);
+  assert.deepEqual(stream.comets.leads, []); assert.deepEqual(stream.deepsky.leads, []);
+  assert.equal(stream.comets.frames[0].img, "0123456789abcdef.webp");
+  assert.equal(stream.reports[0].lapse.t[0], 1); assert.equal(stream.next.steps[1].title, "Possible comet of Jan 1");
+  const you = stream.next.steps[0];
+  assert.equal(you.title, "Open comet lead"); assert.ok(!/C2|score|frames|Sun|stacked/.test(JSON.stringify(you)));
+  assert.ok(!JSON.stringify(stream).includes("ffffffffffffffff"));
+  assert.equal((await call(w.app, `/data/${PIC}`)).code, 200);
+  assert.equal((await call(w.app, `/data/${LEADPIC}`)).code, 404);
+  const planets = JSON.parse((await call(w.app, "/data/public/planets.json")).text);
+  assert.deepEqual(planets.leads, []); assert.equal(planets.totals.lead, 1);
 });
 
 // ---- levels and held leads ---------------------------------------------------
@@ -98,8 +120,15 @@ const DATA = {
 const setup = (cfg) => { const w = world({ files: DATA, cfg }); w.members.boss = { email: "Owner@x" }; w.members.old = { createdAt: NOW - 9e8 }; w.members.neu = { createdAt: NOW - 1e3 }; return w; };
 const post = (u, body, origin = SITE) => ({ method: "POST", headers: { origin, cookie: `__session=${u}`, "content-type": "application/json" }, body: JSON.stringify(body) });
 
-test("both switches off: members see exactly what they saw before", async () => {
+test("missing holdLeads keeps open leads private; only the owner sees them", async () => {
   const w = setup({});
+  assert.equal((await call(w.app, "/data/strips/SECRET-live.png", as("neu"))).code, 403);
+  assert.equal((await call(w.app, "/data/detections.json", as("neu"))).text.includes("SECRET"), false);
+  assert.equal((await call(w.app, "/data/strips/SECRET-live.png", as("boss"))).code, 200);
+  assert.equal((await call(w.app, "/data/detections.json", as("boss"))).text, JSON.stringify(DATA["detections.json"]));
+});
+test("holdLeads off: full members see what they saw before", async () => {
+  const w = setup({ holdLeads: false });
   for (const p of Object.keys(DATA)) assert.equal((await call(w.app, `/data/${p}`, as("neu"))).text, JSON.stringify(DATA[p]), p);
 });
 test("held leads never reach a member, in any file, and reach the owner", async () => {
@@ -125,7 +154,7 @@ test("the owner releases a lead", async () => {
   assert.match(w.log[0].change, /Released lead/);
 });
 test("free accounts: pictures and counts, no ids, no coordinates; joining early gives nothing, given access does", async () => {
-  const w = setup({ levels: true, levelsSince: NOW - 1e6 });
+  const w = setup({ levels: true, levelsSince: NOW - 1e6, holdLeads: false });
   assert.equal((await call(w.app, "/", as("neu"))).text, '<body data-level="free">APP'); assert.equal((await call(w.app, "/planets", as("neu"))).text, "FREE");
   for (const p of Object.keys(DATA)) { const r = await call(w.app, `/data/${p}`, as("neu")); assert.ok(!/SECRET|ruled-out|filed|ceres|wasp/.test(r.text), p); }
   const run = JSON.parse((await call(w.app, "/data/latest_C3.json", as("neu"))).text);

@@ -8,7 +8,7 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     match /curated/{candidateId}/{file} {
-      allow read: if true;                      // public, served with long cache headers
+      allow read: if false;                     // open leads stay private; filed pictures live on the site
       allow write: if false;                    // Admin SDK only
     }
     match /uploads/{uid}/{file} {

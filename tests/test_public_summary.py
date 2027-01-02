@@ -34,15 +34,20 @@ def test_leads_give_nothing_away(tmp_path):
     world(tmp_path)
     P.main(tmp_path)
     doc = json.loads((tmp_path / "public/stream.json").read_text())
-    assert len(doc["comets"]["leads"]) == 1 and doc["comets"]["leads"][0]["score"] == 91        # the ruled-out 99 is only a count
+    assert doc["comets"]["leads"] == [] and doc["comets"]["by_camera"]["C3"]["open"] == 1        # open leads are a count only
     assert doc["comets"]["ruled_out"] == 1 and doc["comets"]["reasons"] == [["streaks, like cosmic rays", 1]]
     hidden = json.dumps([doc["comets"]["leads"], doc["deepsky"]["leads"], [s for s in doc["next"]["steps"] if s["owner"] != "others"]])
-    for secret in ("685", "625", "0842", "2026-12", "11.5", "77.1", "38.3", "14.4", "58785", "2019", "258.9", "0.571", "ds-lead", "C3-2026"):
+    for secret in ("685", "625", "0842", "2026-12", "11.5", "77.1", "38.3", "14.4", "58785", "2019", "258.9", "0.571", "ds-lead", "C3-2026",
+                   "210.5", "stacked", "score 91", "Possible comet"):
         assert secret not in hidden, secret
-    assert "strip" not in doc["deepsky"]["leads"][0] and "ra0" not in json.dumps(doc)
+    assert "strip" not in json.dumps(doc["comets"]["leads"])
+    assert doc["deepsky"]["leads"] == [] and "ra0" not in json.dumps(doc)
+    pics = {p.name for p in (tmp_path / "public/img").glob("*.webp")}
     k = doc["deepsky"]["known"][0]
     assert k["match"]["designation"] == "9098 Toshihiko" and (tmp_path / "public/img" / k["strip"]["img"]).exists()
     assert all((tmp_path / "public/img" / f["img"]).exists() for f in doc["comets"]["frames"])
+    allowed = {f["img"] for f in doc["comets"]["frames"]} | {k["strip"]["img"]}
+    assert pics <= allowed                                                               # no open-lead strip in public/img
 
 
 def test_old_pictures_go_after_a_while(tmp_path, monkeypatch):
@@ -78,6 +83,30 @@ def test_next_steps_sort_the_work(tmp_path):
     assert got == {a["id"]: "you", "ds-lead": "you", "wait": "auto", "watch": "auto", "2 unproven spots set aside": "auto", "1 star dip waiting for proof": "auto"}
     assert doc["faded"] == 1 and doc["totals"] == {"you": 2, "auto": 5, "others": 0}
     assert all(set(s) == set(P.next_steps.PUBLIC) for s in P.next_steps.public(doc)["steps"])
+    pub = P.next_steps.public(doc)
+    you = next(s for s in pub["steps"] if s["owner"] == "you" and s["program"] == "comets")
+    assert you["title"] == "Open comet lead" and "C3" not in json.dumps(you) and "score" not in you["title"]
+    assert "frames" not in you["why"] and "Sun" not in you["why"]
+
+
+def test_sunward_wording_follows_the_lead(tmp_path):
+    from datetime import datetime, timezone
+    world(tmp_path)
+    now = datetime(2026, 12, 28, 14, tzinfo=timezone.utc)
+    det = json.loads((tmp_path / "detections.json").read_text())
+    lead = {**det["detections"][0], "followup": {"state": "passed"}}
+    for flag, phrase in ((True, "closing in on the Sun"), (False, "moving away from the Sun"), (None, None)):
+        det["detections"] = [{**lead, **({} if flag is None else {"sunward": flag})}]
+        if flag is None:
+            det["detections"][0].pop("sunward", None)
+        (tmp_path / "detections.json").write_text(json.dumps(det))
+        why = P.next_steps.build(tmp_path, root=tmp_path, now=now)["steps"][0]["why"]
+        if phrase:
+            assert phrase in why
+        else:
+            assert "Sun" not in why
+        if flag is False:
+            assert "closing in on the Sun" not in why
 
 
 def test_open_items_give_no_dates():
