@@ -622,3 +622,5 @@ above the bar only together (5.9 to 7.4, 6.5 to 7.4, 6.0 to 7.1), no comet lost,
 **2027-01-01, no more lost planet results.** The hunt, sweep, planet and deep-sky jobs wait for one lock, `site`. GitHub kept a single waiting job, so a hunt starting every 20 minutes could cancel
 a planet or deep-sky result that was waiting to be published (planet runs of Dec 30, Dec 31 and Jan 1). All four now have `queue: max`: each job waits its turn. Tried first on a throwaway branch with four
 jobs on one lock: the old setting cancelled two, the new one none. The comet page also said "sunward" for every find of the faint search; it now says which way the find moves.
+
+- 2027-01-02: Added Greg's six archival C2 reports of 2017-01-06/07, 2017-04-29, 2018-06-19, 2018-09-14 and 2018-12-11 to `web/submitted/reports.json`, with time-lapse pictures.
