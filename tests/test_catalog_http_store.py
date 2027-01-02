@@ -238,6 +238,9 @@ def test_config_overrides(tmp_path):
     cfg = load_config(p)
     assert cfg.window_hours == 6.0 and cfg.detect.k_detect == 5.0 and cfg.track.min_points == 4
     assert for_instrument(cfg, "C2").track.min_points == 6 and for_instrument(cfg, "C3").track.min_points == 4
+    p.write_text("[bright]\nmin_median_snr = 25.0\nmax_sends = 2\n")
+    cfg = load_config(p)
+    assert cfg.bright.min_median_snr == 25.0 and cfg.bright.max_sends == 2 and cfg.bright.min_frames == 6
     bad = tmp_path / "bad.toml"
     bad.write_text("[detect]\nno_such_key = 1\n")
     with pytest.raises(KeyError):

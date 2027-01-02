@@ -74,6 +74,38 @@ Open a candidate: the seven bars are the components, the chips are the penalties
 Real comets seen so far score 83–100 with every bar near full. The best non-comet track
 in the same windows scored 59–76.
 
+## BRIGHT COMET alert
+
+`scripts/alert_leads.py` sends a third, louder level when a lead looks bright enough
+that it could become visible without a telescope. LOOK NOW and Early watch are unchanged.
+The pipeline has no visual-magnitude estimate, so the trigger uses the single-frame
+matched-filter SNR the ordinary detector already stores (`evidence.median_snr`, copied
+onto `detections.json` as `snr`).
+
+Defaults live in `hunter/config.py` (`BrightAlertParams`) and `config/hunter.toml` `[bright]`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | true | Off: no BRIGHT COMET alerts |
+| `min_median_snr` | 20.0 | Typical single-frame SNR. The score's SNR bar already saturates at 10.5; stacked finds are ~1–4 per frame |
+| `min_frames` | 6 | Same floor as an ordinary "worth a look" track |
+| `min_score` | 70.0 | `score.strong` |
+| `require_followup` | true | Follow-up scan must have **passed**. Waiting is not enough |
+| `repeat_minutes` | 30 | At most one reminder this often |
+| `max_sends` | 3 | First alert plus reminders, then stop |
+
+All of these must hold: unreported `candidate`, not a catalog / JPL / Sungrazer match,
+not cleared by hand, ordinary detector (not `method=stacked`), not early watch, not a
+joint CCOR find, `look` true, follow-up passed, and the SNR / frames / score bars above.
+A known bright comet already identified by the catalog therefore never fires it.
+
+The phone message uses ntfy priority 5, title `BRIGHT COMET`, tags `rotating_light,comet`,
+and the same private lead link as LOOK NOW. It is repeated until the lead is filed or
+no longer worth a look, at most every `repeat_minutes`, at most `max_sends` times.
+Two-camera sightings (`same_as` from C2/C3 or the CCOR pair) are named in the text when
+present; they do not lower the SNR bar. Compactness is stored but not used as a trigger:
+coronal blobs are also diffuse. There is no tail/coma measure in the published list.
+
 ## Constants that are measurements, not preferences
 
 `hunter/config.py` holds plate scales and default Sun centres. The pipeline re-measures

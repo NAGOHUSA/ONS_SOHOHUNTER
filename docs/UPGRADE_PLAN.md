@@ -630,3 +630,4 @@ Tried with the real hunt and a picture server that drips: the old code was still
 stalled in the three hunts is inferred; their logs say nothing.
 
 - 2027-01-02: Added Greg's six archival C2 reports of 2017-01-06/07, 2017-04-29, 2018-06-19, 2018-09-14 and 2018-12-11 to `web/submitted/reports.json`, with time-lapse pictures.
+- 2027-01-02: BRIGHT COMET alert in `scripts/alert_leads.py` (ntfy priority 5, repeats at most every 30 min, up to 3 times) for unreported ordinary-detector tracks with median single-frame SNR ≥ 20 that passed follow-up; stacked finds and catalog matches stay quiet.

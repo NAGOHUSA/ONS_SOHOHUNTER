@@ -59,6 +59,17 @@ def test_list_covers_all_cameras_once_and_picks_up_late_reports(tmp_path):
     assert json.loads((tmp_path / "detections.json").read_text())["detections"]
 
 
+def test_detections_keep_single_frame_snr_for_the_bright_alert(tmp_path):
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    (tmp_path / "strips").mkdir()
+    (tmp_path / "reports" / "C3").mkdir(parents=True)
+    c = cand("C3-1", instrument="C3", evidence={"median_snr": 22.5, "compactness": 0.8})
+    Image.fromarray(tile("dot")).save(tmp_path / "strips" / "C3-1.png")
+    (tmp_path / "reports" / "C3" / "0.json").write_text(json.dumps({"window": {"end": now}, "candidates": [c]}))
+    d = build_detections(tmp_path)["detections"][0]
+    assert d["snr"] == 22.5 and d["compactness"] == 0.8
+
+
 def test_a_reported_comet_is_followed_for_hours_and_across_cameras():
     """2026-12-17: the comet of report_zy_20261217091925 (last position 12:45) came back as new at 17:15."""
     from hunter.triage import late_reports, link_cameras

@@ -17,18 +17,19 @@ import urllib.request
 from email.message import EmailMessage
 
 
-def phone(title: str, text: str, link: str, urgent: bool) -> None:
+def phone(title: str, text: str, link: str, urgent: bool, tags: list[str] | None = None) -> None:
     body = {"topic": os.environ["NTFY_TOPIC"].strip(), "title": title, "message": text, "click": link,
-            "priority": 5 if urgent else 3, "tags": ["comet"]}
+            "priority": 5 if urgent else 3, "tags": tags or ["comet"]}
     req = urllib.request.Request("https://ntfy.sh/", json.dumps(body).encode(), {"Content-Type": "application/json"})
     urllib.request.urlopen(req, timeout=20).close()
 
 
-def email(title: str, text: str, link: str, urgent: bool) -> None:
+def email(title: str, text: str, link: str, urgent: bool, bright: bool = False) -> None:
     me = os.environ["ALERT_EMAIL"].strip()
     m = EmailMessage()
-    m["From"], m["To"], m["Subject"] = f"Comet Hunter <{me}>", me, f"[COMET ALERT] {title}"
-    if urgent:
+    prefix = "[BRIGHT COMET]" if bright else "[COMET ALERT]"
+    m["From"], m["To"], m["Subject"] = f"Comet Hunter <{me}>", me, f"{prefix} {title}"
+    if urgent or bright:
         m["X-Priority"], m["Importance"] = "1", "high"
     m.set_content(f"{text}\n\n{link}\n")
     with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as s:
@@ -39,14 +40,18 @@ def email(title: str, text: str, link: str, urgent: bool) -> None:
 CHANNELS = {"phone": (phone, ("NTFY_TOPIC",)), "email": (email, ("ALERT_EMAIL", "ALERT_EMAIL_APP_PASSWORD"))}
 
 
-def send(title: str, text: str, link: str, urgent: bool = False) -> dict[str, bool]:
+def send(title: str, text: str, link: str, urgent: bool = False, tags: list[str] | None = None,
+         bright: bool = False) -> dict[str, bool]:
     """Try every channel that is set up. Returns {channel: delivered}; one failing never stops the other."""
     out = {}
     for name, (fn, needs) in CHANNELS.items():
         if not all(os.environ.get(k, "").strip() for k in needs):
             continue
         try:
-            fn(title, text, link, urgent)
+            if name == "phone":
+                fn(title, text, link, urgent or bright, tags)
+            else:
+                fn(title, text, link, urgent or bright, bright)
             out[name] = True
         except Exception as e:      # the type only: the message could hold an address
             print(f"::warning::{name} alert failed ({type(e).__name__} {getattr(e, 'code', '') or getattr(e, 'smtp_code', '')})")
