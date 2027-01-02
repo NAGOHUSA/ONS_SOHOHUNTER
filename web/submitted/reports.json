@@ -4,7 +4,11 @@
   {
    "id": "report_gh_20270101210402",
    "url": "https://sungrazer.nrl.navy.mil/report/reportgh20270101210402",
-   "status": "submitted",
+   "status": "endorsed",
+   "endorsed_by": [
+    "Conor Farrell"
+   ],
+   "endorsed_at": "2027-01-02T03:11:14Z",
    "checked": "2027-01-01",
    "camera": "SOHO C2",
    "group": "Meyer",
