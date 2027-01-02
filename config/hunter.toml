@@ -18,6 +18,18 @@ strong = 70.0
 possible = 50.0
 keep_min = 35.0
 
+# Urgent BRIGHT COMET alert (scripts/alert_leads.py). See docs/TUNING.md.
+# Fires only for unreported ordinary-detector tracks that are strong in single frames
+# and have passed the follow-up scan. Stacked / early-watch / catalog matches never qualify.
+[bright]
+enabled = true
+min_median_snr = 20.0
+min_frames = 6
+min_score = 70.0
+require_followup = true
+repeat_minutes = 30.0
+max_sends = 3
+
 # C2 has ~50x more seed pairs than C3 (fast objects => wide search radius),
 # so 4-point tracks there are dominated by chance alignments.
 [C2.track]

@@ -202,12 +202,30 @@ class StackSearchParams:
 
 
 @dataclass(frozen=True)
+class BrightAlertParams:
+    """Urgent BRIGHT COMET phone alert (scripts/alert_leads.py). Conservative on purpose.
+
+    The ordinary detector's SNR score already saturates at median 10.5 sigma, and LOOK NOW
+    fires for much fainter stacked finds. This bar is for objects that are strong in
+    single frames, not only after stacking. The pipeline has no visual-magnitude estimate.
+    """
+    enabled: bool = True
+    min_median_snr: float = 20.0    # typical single-frame matched-filter SNR; demo point sources sit near 17-21
+    min_frames: int = 6             # same floor as a "worth a look" ordinary track
+    min_score: float = 70.0         # ScoreParams.strong
+    require_followup: bool = True   # follow-up scan must have passed; waiting is not enough
+    repeat_minutes: float = 30.0    # at most this often while the lead is still open
+    max_sends: int = 3              # first alert plus reminders, then stop
+
+
+@dataclass(frozen=True)
 class HunterConfig:
     detect: DetectParams = field(default_factory=DetectParams)
     drift: DriftParams = field(default_factory=DriftParams)
     track: TrackParams = field(default_factory=TrackParams)
     score: ScoreParams = field(default_factory=ScoreParams)
     stacked: StackSearchParams = field(default_factory=StackSearchParams)
+    bright: BrightAlertParams = field(default_factory=BrightAlertParams)
     window_hours: float = 8.0       # frames per detection window
     user_agent: str = "ONS_SOHOHUNTER/2.0 (+https://github.com/NAGOHUSA/ONS_SOHOHUNTER; comets.ournightsky.us)"
 

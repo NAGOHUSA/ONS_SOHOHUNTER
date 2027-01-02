@@ -408,12 +408,14 @@ def build_detections(root: Path, days: float = 30.0, reports=(), check=None) -> 
                 t = {"look": False, "why": [BAD_FLAGS["near_sidereal"], *t["why"]]}
         except (ValueError, KeyError, IndexError) as e:
             t = {"look": False, "why": [f"could not be checked ({type(e).__name__})"]}
+        ev = c.get("evidence") or {}
+        extra = {k: ev[src] for k, src in (("snr", "median_snr"), ("compactness", "compactness")) if ev.get(src) is not None}
         out.append({**{k: c[k] for k in KEEP if c.get(k) is not None},
                     "speed": m["speed_px_h"], "r": m["r_rsun"], "sunward": m["sunward"],
                     "group": (c.get("group") or {}).get("name"),
                     "match": {k: c["match"].get(k) for k in ("name", "kind", "ref", "note")} if c.get("match") else None,
                     "strip": strip if strip and (root / "strips" / strip).exists() else None,
-                    "run": c["_run"], "runs": runs[cid], "look": t["look"], "why": t["why"]})
+                    "run": c["_run"], "runs": runs[cid], "look": t["look"], "why": t["why"], **extra})
     pos = {cid: c.get("positions", []) for cid, c in best.items()}
     whole = {cid: merge_positions([q for _, q in sorted(v, key=lambda s: -s[0])]) for cid, v in seen.items()}
     cals = {cid: c["_cal"] for cid, c in best.items() if c.get("_cal")}
