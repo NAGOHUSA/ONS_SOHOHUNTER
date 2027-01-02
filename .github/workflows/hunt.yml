@@ -39,7 +39,7 @@ concurrency:
 jobs:
   hunt:
     runs-on: ubuntu-latest
-    timeout-minutes: 40   # normally 5-9; a slow runner took 21 on 2026-12-30
+    timeout-minutes: 35   # normally 5-9; a slow runner took 21 on 2026-12-30
     environment:
       name: github-pages
       url: ${{ steps.publish.outputs.url }}
@@ -62,6 +62,7 @@ jobs:
           python scripts/restore_archive.py "$RUNNER_TEMP/old/data" data
 
       - name: Detect
+        timeout-minutes: 20      # normally 5-9; three scans hung here for 40 minutes on 2027-01-01, with the others waiting behind them
         env:                       # inputs go through the environment, never straight into the shell line
           HOURS: ${{ inputs.hours || '8' }}
           END: ${{ inputs.end }}

@@ -622,3 +622,9 @@ above the bar only together (5.9 to 7.4, 6.5 to 7.4, 6.0 to 7.1), no comet lost,
 **2027-01-01, no more lost planet results.** The hunt, sweep, planet and deep-sky jobs wait for one lock, `site`. GitHub kept a single waiting job, so a hunt starting every 20 minutes could cancel
 a planet or deep-sky result that was waiting to be published (planet runs of Dec 30, Dec 31 and Jan 1). All four now have `queue: max`: each job waits its turn. Tried first on a throwaway branch with four
 jobs on one lock: the old setting cancelled two, the new one none. The comet page also said "sunward" for every find of the faint search; it now says which way the find moves.
+
+**2027-01-01, scans that hang.** Three hunts stopped while fetching the C2 pictures, with no message, until the 40-minute limit ended them. A download only had a limit on the silence between two
+bytes, and every picture was tried five times, so a server that answers very slowly could hold a scan for hours. Now a whole answer may take 90 seconds, and a server that has cost a hunt 240 seconds in failed
+requests is not asked again in that run: kept copies serve where there are any, and the other cameras go on. Slow answers are written to the log. The Detect step ends after 20 minutes, the job after 35.
+Tried with the real hunt and a picture server that drips: the old code was still waiting after 7 minutes, the new one gave the server up after 282 seconds and scanned CCOR-2. That NASA's server
+stalled in the three hunts is inferred; their logs say nothing.
